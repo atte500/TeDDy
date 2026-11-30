@@ -1,10 +1,10 @@
 # Slice: Interrupt Cluster Vocabulary and Persistence
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None (ad-hoc; no active milestone owns the skip and interrupt surfaces)
 - **Depends On:** None
 - **Specs:** None
 - **Prototype:** None
-- **Component Docs:** [ExecutionOrchestrator](../../architecture/core/services/execution_orchestrator.md), [SessionOrchestrator](../../architecture/core/services/session_orchestrator.md), [ConsoleInteractor](../../architecture/adapters/outbound/console_interactor.md); `SessionLifecycleManager` has no design doc yet (created in the As-Built update).
+- **Component Docs:** [ExecutionOrchestrator](../../architecture/core/services/execution_orchestrator.md), [SessionOrchestrator](../../architecture/core/services/session_orchestrator.md), [SessionLifecycleManager](../../architecture/core/services/session_lifecycle_manager.md), [SessionNotices](../../architecture/core/utils/session_notices.md), [ConsoleInteractor](../../architecture/adapters/outbound/console_interactor.md).
 - **Scope Slug:** `interrupt-cluster`
 
 ## Goal
@@ -253,6 +253,19 @@ Rename map, kept because the earlier Implementation Notes and the Debugger case 
 - `test_abort_handling_regression.py` → `test_interrupt_handling_regression.py`
 
 The slice's earlier notes and the case file keep their old spellings on purpose: they are the record of the state those deliverables found, and rewriting them would claim the vocabulary was already unified. What must not stay stale is a **contract** claim, which is why the architecture docs this slice falsified are corrected in the As-Built pass that closes it.
+
+### As-Built Update
+
+Closing the slice required correcting the contracts the implementation falsified and registering the two components it touched that the Component Map never listed.
+
+**Contracts corrected.** `execution_report.md` no longer enumerates `RunStatus.ABORTED`; `execution_orchestrator.md` names `_handle_interrupted_execution` and states that an interrupt returns an `INTERRUPTED` report and writes no marker; `session_orchestrator.md` describes `IUserInteractor` as prompting on an interrupt rather than an abort; and `user_interactor.md` no longer claims a one-line `[SKIPPED] {type}: {reason}` rendering, which the canonical two-line narration retired. Two additions carry knowledge that previously existed only in this slice: `interrupt_source_is_consumed_once` on the producer, `interrupt_prompt_ownership` and `interrupt_persistence` on the consumer, and the `report.metadata["interrupt_source"]` data contract on both.
+
+**Components registered.** `session_lifecycle_manager.md` and `session_notices.md` were authored from the component template and linked from the Component Map. The lifecycle manager had no page because it was never registered as a component at all, and its edge direction came from source rather than from sibling prose, which described it as driving `SessionOrchestrator` when the orchestrator in fact delegates to it. `markdown_report_formatter.md` claimed the service "has no component doc yet"; that sentence retired with the page.
+
+**System laws added.** The bracketed-status-prefix hook had a `PROJECT.md` tooling row and its own CI step but no decision entry, so it now sits beside its money and traceback siblings. The interrupt vocabulary is recorded as its own law, because no single component page states that one status, one skip shape, one prompt, and one persistence rule all describe one event.
+
+**Known gaps carried forward.** `ExecutionStatus`, the reviewer's node state, has no `INTERRUPTED` member, so an interrupted manual action renders `FAILURE` in the tree while its `ActionLog` records `INTERRUPTED`. `_handle_interrupted_session` prompts without gating on User Presence, so a pipeline run that derives `INTERRUPTED` could reach `ask_question`; presence gating is milestone 05's subject, so it is recorded rather than fixed here.
+
 
 ## Verification
 1. **Reviewer quit leaves a report:**
