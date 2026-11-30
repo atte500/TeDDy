@@ -173,15 +173,17 @@ class LiteLLMAdapter(ILlmClient):
                 if response:
                     return response
 
-                if not self._is_transient_completion_error(e):
+                # A permanent verdict and a spent window both end the loop the
+                # same way, so one guard covers both.
+                retry_delay = (
+                    budget.delay_before_retry()
+                    if self._is_transient_completion_error(e)
+                    else None
+                )
+                if retry_delay is None:
                     self._raise_specific_completion_errors(e)
                     break
-
-                delay = budget.delay_before_retry()
-                if delay is None:
-                    self._raise_specific_completion_errors(e)
-                    break
-                self._sleep_before_retry(delay)
+                self._sleep_before_retry(retry_delay)
 
         final_msg = str(last_exception) if last_exception else "Unknown error"
         raise LlmApiError(
@@ -263,6 +265,10 @@ class LiteLLMAdapter(ILlmClient):
         candidate = getattr(self._get_litellm(), "AuthenticationError", None)
         return isinstance(candidate, type) and isinstance(error, candidate)
 
+    # The builtin ``ConnectionError`` and ``TimeoutError`` are deliberately
+    # absent: both are ``OSError`` subclasses, so the arm above classifies them
+    # before this list is consulted, and listing them here would suggest the
+    # name check is load-bearing for them.
     _TRANSIENT_ERROR_TYPE_NAMES = frozenset(
         {
             "APIConnectionError",
@@ -270,14 +276,12 @@ class LiteLLMAdapter(ILlmClient):
             "BadGatewayError",
             "ConnectError",
             "ConnectTimeout",
-            "ConnectionError",
             "InternalServerError",
             "RateLimitError",
             "ReadTimeout",
             "RemoteProtocolError",
             "ServiceUnavailableError",
             "Timeout",
-            "TimeoutError",
             "TransportError",
         }
     )
