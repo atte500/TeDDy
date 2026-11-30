@@ -80,7 +80,7 @@ def test_resume_with_session_path(tmp_path, monkeypatch):
     adapter.run_start(["my-session"], input="prompt\ny\n")
 
     result = adapter.run_cli_command(
-        ["resume", ".teddy/sessions/20260417_120000-session"], input="prompt\ny\n"
+        ["resume", ".teddy/sessions/20260417_120000-my-session"], input="prompt\ny\n"
     )
 
     assert result.exit_code == 0
@@ -106,7 +106,7 @@ def test_resume_with_turn_path(tmp_path, monkeypatch):
     adapter.run_start(["my-session"], input="prompt\ny\n")
 
     result = adapter.run_cli_command(
-        ["resume", ".teddy/sessions/20260417_120000-session/01"], input="prompt\ny\n"
+        ["resume", ".teddy/sessions/20260417_120000-my-session/01"], input="prompt\ny\n"
     )
 
     assert result.exit_code == 0
@@ -166,7 +166,7 @@ def test_resume_with_file_path(tmp_path, monkeypatch):
     adapter.run_start(["my-session"], input="prompt\ny\n")
 
     result = adapter.run_cli_command(
-        ["resume", ".teddy/sessions/20260417_120000-session/01/meta.yaml"],
+        ["resume", ".teddy/sessions/20260417_120000-my-session/01/meta.yaml"],
         input="prompt\ny\n",
     )
 
