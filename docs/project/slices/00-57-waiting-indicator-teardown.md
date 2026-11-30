@@ -1,5 +1,5 @@
 # Slice: Waiting-Indicator Teardown, Drawing Surface, and Banner Contraction
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None (ad-hoc)
 - **Depends On:** None
 - **Specs:** None
@@ -11,7 +11,7 @@
 A user waiting on a slow model sees the persona named twice within three lines, an interrupt notice glued onto the spinner's own line, and the spinner's redraw byte stream inside `history.log`. Remove all three at their sources — the banner's duplicate copy, the erase moving to the interrupt-receiving thread, and the transient line drawing on the terminal behind the log mirror — while adding the elapsed wait time the transient line was missing.
 
 ## Context
-- `docs/project/debugging/05-waiting-indicator-teardown-and-logs.md`: the case file for this defect, with all three causes and both behavioural fixes proven in sandbox replicas. Its `## Solution` is the specification this slice implements; nothing in `src/` has been touched yet.
+- `docs/project/debugging/05-waiting-indicator-teardown-and-logs.md`: the case file for this defect, with all three causes and both behavioural fixes proven in sandbox replicas. Its `## Solution` is the specification this slice implements, and the case file now records its delivery.
 - `core/utils/io.py`: `Tee.__enter__` replaces `sys.stdout` and `sys.stderr` with `_TeeWriter` for the whole turn, and `_TeeWriter` keeps the replaced stream as `_original`. `presentation_stream(stream)` unwraps it and returns any other stream unchanged.
 - `adapters/outbound/console_waiting_indicator.py`: `WaitingIndicator(console, live_factory, exit_hooks)` gates on the **injected** console's `is_terminal`, builds its region through the injected factory, renders `{glyph} {message}` from a frame counter, and erases through `_teardown` after clearing `_live` and unregistering the hook.
 - `adapters/outbound/console_interactor.py:54`: the console is built as `Console(theme=inline_code_theme(), stderr=True)` with **no explicit `file`**, so rich resolves `sys.stderr` at write time — after `Tee` has wrapped it.
@@ -156,6 +156,15 @@ And the cursor is visible at the shell prompt
 - `test_session_orchestration_integration.py:596` lost its `| Waiting for ...` parenthetical: the assertion beneath it checks only `"[01]"`, so the comment described bytes no surface emits.
 - `format_elapsed`'s documented contract (floor to whole seconds, no padding, every unit from the highest nonzero) matches the shipped helper, and `SECONDS_PER_MINUTE`/`SECONDS_PER_HOUR` are registered under the existing presentation-frames exception to Centralized Configuration rather than as new settings — a calendar-arithmetic boundary, not a tunable.
 - Evidence: `make test` unfiltered ran 2945 passed / 5 skipped — unchanged, as a docs-only deliverable must be. The sweep's classification stands: every surviving `Waiting for` in `src/` and `tests/` is a live transient label (`waiting_label` itself, seven test constants across five files, two port-contract calls), and every occurrence under `docs/` is a delivered historical record (`debugging/05-*`, `slices/04-02`, this slice's own notes).
+
+### Verification Audit
+- **Footprint.** The slice's diff confines itself to its declared surfaces: `core/utils/io.py` (`presentation_stream`), `adapters/outbound/console_waiting_indicator.py`, `core/services/planning_service.py`, the five test modules the migration named plus one test comment, four documentation pages, and the probe under `spikes/`. The excluded `core/ports/outbound/user_interactor.py` and `adapters/outbound/console_interactor.py` were never touched.
+- **Production doubles.** No stub marker (`TODO`, `FIXME`, `XXX`, `NotImplementedError`, `placeholder`) survives in the three changed production modules, and everything the transient line renders derives from production logic: the glyph from `SPINNER_FRAMES`, the elapsed field from the injected clock through `format_elapsed`, the wording from the caller.
+- **Upstream and downstream seams.** Each new symbol is defined once and consumed — `presentation_stream` by `presentation_console`, `presentation_console` by `begin`, `format_elapsed` by `_render`, `_claim_live` by `_teardown` — and no orphaned helper or dead parameter was left behind: `waiting_label`, `_run_planning_phase`, and `_perform_generation_with_retry` all keep live callers. `create_indicator` remains the single production bind site, so both of its callers needed no change.
+- **Test-suite hygiene.** The five waiting suites split on what only each can observe, so none duplicates another's execution path: the unit indicator suite drives injected doubles (wiring, the elapsed format, the mirror unwrap), the live integration suite pins what no double can (rich's own `Live` accepting the factory's kwargs, `start` not redirecting the process streams), and the interaction, harness, and planning suites pin delegation, the double's own contract, and the banner/interrupt rules respectively. Its 15 `def test_` functions are 21 pytest cases because `format_elapsed`'s seven parametrised rows add six. No assertion grew obsolete in this slice, so nothing was pruned.
+- **Rule Ratchet: no new rule, recorded rather than skipped.** The defect class is a console resolving its file late while `Tee` mirrors the streams. A structural rule banning `Console(` without an explicit `file=` would flag the interactor's own legitimate construction of the drawing console, so the guard stays where it is verifiable instead: the mirrored-console unit case plus the `presentation_surface` invariant on the component page.
+- **Completion.** Every deliverable is `[x]`. This is an ad-hoc slice (`Milestone: None (ad-hoc)`), so there is no milestone slice item to check and no roadmap status to sync.
+- **Final gate.** `make test` reports 2945 passed, 5 skipped.
 
 ## Verification
 1. **Elapsed prefix:**
