@@ -82,7 +82,7 @@ And the run reports `INTERRUPTED`
 ## Deliverables
 - [x] **Refactor** - Truth-up the three skip-narration docstrings (`print_skipped_action`, `ConsoleInteractorAdapter.notify_skipped_action`, `IUserInteractor.notify_skipped_action`) so they describe the canonical two-line narration and the debug-level reason instead of a "colorized warning".
 - [x] **Core** - Call `_emit_preexecuted_console_prelude(plan)` from `_handle_aborted_execution` before the untouched actions are skipped, so a hand-executed action narrates on the reviewer-quit path exactly as it does under `_process_plan_actions`.
-- [ ] **Core** - Replace the fabricated `"Execution aborted by user."` literal with the shared `INTERRUPT_REASON`, migrating the reason assertion that pins the old string, so the quit path and the SIGINT drain describe one event in one vocabulary.
+- [x] **Core** - Replace the fabricated `"Execution aborted by user."` literal with the shared `INTERRUPT_REASON`, migrating the reason assertion that pins the old string, so the quit path and the SIGINT drain describe one event in one vocabulary.
 - [ ] **Migration** - Widen `_handle_aborted_session` to accept `INTERRUPTED` alongside `ABORTED` and pin both branches, so the producer can flip without a broken consumer.
 - [ ] **Core** - Flip `_handle_aborted_execution` to force `RunStatus.INTERRUPTED`, keeping it an explicit producer decision rather than a value derived from an action log, and update the run-status assertions that follow it.
 - [ ] **Cleanup** - Retire the `ABORTED` arm and the `RunStatus.ABORTED` enum member, migrating every remaining fixture and assertion, so the console and `report.md` render one interrupt vocabulary end to end.
@@ -103,6 +103,10 @@ Scope held at the three predicted docstrings. A `git grep -i 'colorized warning'
 ### Deliverable 2 - Prelude on the reviewer-quit path
 
 One call added at the head of `_handle_aborted_execution`, before the loop that routes untouched actions through `handle_skipped_action`, mirroring where `_process_plan_actions` already places it. Two properties made it safe to call standalone: the prelude selects only actions that are `executed` with a log, so it cannot reorder the handler's plan-ordered log list; and it emits through the orchestrator logger (`teddy_executor.core.services.execution_orchestrator`) while the skip funnel narrates through the interactor, so the two channels do not interleave in an assertion. The new test `test_aborted_review_narrates_manually_executed_action` reuses the file's existing `caplog` pattern from `test_preexecuted_console_lines_follow_execution_sequence` rather than inventing an assertion style. The fabricated skip reason and the forced `RunStatus.ABORTED` were deliberately left untouched: they belong to deliverables 3 and 5, so this deliverable stays a single observable behaviour change.
+
+### Deliverable 3 - One interrupt reason
+
+`INTERRUPT_REASON` (`"Interrupted by user."`) was already imported at module scope in `execution_orchestrator.py` for the drain loop, so the Green change was a one-line literal swap with no new import. The pinned assertion moved with it and was tightened from `in` to `==`, so it now imports the single source of truth instead of holding a shadow copy of the production string and would catch a regression that appended text to the reason. A `git grep 'aborted by user'` over `src` and `tests` confirms the retired literal has no remaining site; the one hit left is `session_orchestrator.py:536`'s separate boundary line `Plan aborted by user.`, owned by the session-prompt deliverables and deliberately untouched here. The forced `RunStatus.ABORTED` also stayed in place: deliverables 4-6 own the status migration, and `test_aborted_plan_preserves_manually_executed_logs` keeps pinning it until then. The suite count is unchanged because this deliverable migrates one assertion rather than adding a test.
 
 ## Verification
 1. **Reviewer quit leaves a report:**

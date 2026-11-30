@@ -330,9 +330,7 @@ class ExecutionOrchestrator(IRunPlanUseCase):
                 action_logs.append(a.action_log)
             else:
                 action_logs.append(
-                    self._action_executor.handle_skipped_action(
-                        a, "Execution aborted by user."
-                    )
+                    self._action_executor.handle_skipped_action(a, INTERRUPT_REASON)
                 )
 
         report = self._report_assembler.assemble(

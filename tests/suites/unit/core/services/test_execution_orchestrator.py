@@ -231,7 +231,7 @@ def test_aborted_plan_preserves_manually_executed_logs(env, mock_plan_reviewer):
     assert report.action_logs[0].details == "Manually harvested log"
 
     assert report.action_logs[1].status == ActionStatus.SKIPPED
-    assert "Execution aborted by user." in report.action_logs[1].details
+    assert report.action_logs[1].details == INTERRUPT_REASON
 
     # The run is now explicitly marked as ABORTED even if some actions were successful
     assert report.run_summary.status == RunStatus.ABORTED
