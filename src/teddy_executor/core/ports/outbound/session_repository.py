@@ -48,10 +48,6 @@ class ISessionRepository(Protocol):
         """Identifies and returns the path to the latest turn in a session."""
         ...
 
-    def rename_session(self, old_name: str, new_name: str) -> str:
-        """Renames a session directory on the filesystem."""
-        ...
-
     def resolve_context_paths(self, plan_path: str) -> Dict[str, list[str]]:
         """Locates and returns the contents of session and turn context files."""
         ...

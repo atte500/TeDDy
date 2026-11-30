@@ -9,7 +9,7 @@ Defines the outbound port for the stateful lifecycle of a session: creating sess
 ## Consumers
 - [`SessionOrchestrator`](../../services/session_orchestrator.md): Drives the turn transition algorithm.
 - [`SessionPlanner`](../../services/session_planner.md): Reads session state during interactive planning.
-- [CLI Adapter](../../../adapters/inbound/cli.md): Starts, resumes, and renames sessions.
+- [CLI Adapter](../../../adapters/inbound/cli.md): Starts and resumes sessions.
 
 ## Dependencies
 - **`SessionOptions`** (`teddy_executor.core.domain.models.session`): The creation DTO passed to `create_session`.
@@ -17,7 +17,7 @@ Defines the outbound port for the stateful lifecycle of a session: creating sess
 
 ## Class Invariants
 - `runtime_checkable`: The protocol supports `isinstance` checks.
-- `single_folder_lifetime`: A session keeps one folder for its lifetime; a turn may rename it once.
+- `single_folder_lifetime`: A session keeps one folder for its lifetime; its name is fixed at creation.
 - `usage_counter_contract`: Turn metadata always carries the four usage counters as integers; the first turn seeds them to `0` and each transition accumulates, so a whole-meta reader renders the cache ratio without a missing-key branch.
 
 ## Inbound Ports
@@ -34,8 +34,10 @@ None — this is an outbound (driven) port.
 ## Operations
 
 ### `create_session(options) -> str`
-- **Preconditions:** `options` is a valid `SessionOptions`.
-- **Postconditions:** Creates the session directory, bootstraps Turn 1, and returns its path.
+- **Preconditions:** `options.name` is exactly one portable path segment, submitted verbatim as the folder fragment; neither the port nor its implementation slugifies or normalizes it.
+- **Postconditions:** Creates the session directory as `<YYYYmmdd_HHMMSS>-<options.name>`, bootstraps Turn 1, and returns its path.
+- **Exceptions:**
+  - `InvalidSessionNameError`: `options.name` cannot serve as one portable path segment; no directory is created.
 
 ### `get_latest_turn(session_name) -> str`
 - **Preconditions:** The session exists.
@@ -64,12 +66,6 @@ None — this is an outbound (driven) port.
 ### `resolve_context_paths(plan_path) -> dict[str, list[str]]`
 - **Preconditions:** `plan_path` exists.
 - **Postconditions:** Returns context paths and their contents resolved relative to the plan.
-
-### `rename_session(old_name, new_name) -> str`
-- **Preconditions:** `old_name` exists.
-- **Postconditions:** Renames the session directory and returns the new path.
-- **Exceptions:**
-  - `ValueError`: Target `new_name` already exists.
 
 ### `get_latest_session_name() -> str`
 - **Preconditions:** None.

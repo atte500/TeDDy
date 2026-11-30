@@ -14,7 +14,7 @@ The primary inbound (driving) adapter. It parses user commands with `Typer`, res
 - [`IGetContextUseCase`](../../core/ports/inbound/get_context_use_case.md): Drives the `context` command.
 - [`IInitUseCase`](../../core/ports/inbound/init.md): Runs auto-initialization and the `init` subcommands.
 - [`IPlanValidator`](../../core/ports/inbound/plan_validator.md): Drives validation in the manual `execute` flow.
-- [`ISessionManager`](../../core/ports/outbound/session_manager.md): Resolves and renames sessions.
+- [`ISessionManager`](../../core/ports/outbound/session_manager.md): Creates and resolves sessions.
 - [`ISessionLoopGuard`](../../core/ports/outbound/session_loop_guard.md): Gates the session loop.
 - [`IConfigService`](../../core/ports/outbound/config_service.md): Reads and persists settings during `init`, `start`, and `resume`, and reads `update.index_url` read-only during `update`.
 - [`IMarkdownReportFormatter`](../../core/ports/outbound/markdown_report_formatter.md): Renders the execution report.

@@ -201,26 +201,6 @@ class SessionRepository(ISessionRepository):
         latest_turn_id = max(turns, key=int)
         return f"{session_root}/{latest_turn_id}"
 
-    def rename_session(self, old_name: str, new_name: str) -> str:
-        """Renames a session directory on the filesystem."""
-        # Preserve date prefix if present
-        prefix_match = re.match(r"^(\d{8}_\d{6}-)", old_name)
-        prefix = prefix_match.group(1) if prefix_match else ""
-
-        # Ensure new name doesn't double-prefix
-        clean_new_name = re.sub(r"^\d{8}_\d{6}-", "", new_name)
-
-        old_path = f".teddy/sessions/{old_name}"
-        new_path = f".teddy/sessions/{prefix}{clean_new_name}"
-
-        if not self._file_system_manager.path_exists(old_path):
-            raise ValueError(f"Session '{old_name}' not found.")
-        if self._file_system_manager.path_exists(new_path):
-            raise ValueError(f"Session '{new_name}' already exists.")
-
-        self._file_system_manager.move_path(old_path, new_path)
-        return new_path
-
     def resolve_context_paths(self, plan_path: str) -> Dict[str, list[str]]:
         """Locates and returns the contents of session and turn context files."""
         plan_p = Path(plan_path)

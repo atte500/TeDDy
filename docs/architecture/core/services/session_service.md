@@ -9,7 +9,7 @@ Implements the `ISessionManager` outbound port. It manages the on-disk lifecycle
 ## Consumers
 - [`SessionOrchestrator`](./session_orchestrator.md): Drives the turn transition algorithm.
 - [`SessionPlanner`](./session_planner.md): Reads session state during interactive planning.
-- [CLI Adapter](../../adapters/inbound/cli.md): Starts, resumes, and renames sessions.
+- [CLI Adapter](../../adapters/inbound/cli.md): Starts and resumes sessions.
 - [Composition Root](/src/teddy_executor/container.py): Registers `SessionService` and binds it to `ISessionManager`.
 
 ## Dependencies
@@ -21,7 +21,9 @@ Implements the `ISessionManager` outbound port. It manages the on-disk lifecycle
 - [`IConfigService`](../ports/outbound/config_service.md): Reads the message-turn preservation toggle.
 
 ## Class Invariants
-- `single_folder_lifetime`: A session keeps one folder for its lifetime; a turn may rename it once.
+- `single_folder_lifetime`: A session keeps one folder for its lifetime; its name is fixed at creation.
+- `verbatim_folder_fragment`: `options.name` is the final folder fragment and is never slugified here; deriving a slug from a message is the caller's job, so a typed `Auth 2.0 Rewrite` reaches the folder unchanged.
+- `validate_before_claim`: The fragment is validated as exactly one portable path segment before any root is claimed, so a rejected name creates no directory and cannot escape `.teddy/sessions/`.
 - `exclusive_root_claim`: Session roots are claimed atomically, so concurrent creators never merge ledgers.
 - `primitive_serialization`: All metadata is cast to primitive types before serialization.
 - `model_override_is_the_resolution_input`: An explicit `--model` writes `model_override` at session creation and is carried across turns; `model` records the per-turn effective value and is never a resolution input.
@@ -36,7 +38,8 @@ None — the service implements an outbound port and is consumed through `ISessi
 - **`ISessionManager`**: The implemented contract; see Operations for the exposed behavior.
 
 ## Data Contracts
-- **`SessionOptions`** (`teddy_executor.core.domain.models.session`): The session creation DTO.
+- **`SessionOptions`** (`teddy_executor.core.domain.models.session`): The session creation DTO; `name` is the final single-segment folder fragment, kept verbatim.
+- **`InvalidSessionNameError`** (`teddy_executor.core.domain.models.exceptions`): Raised when `options.name` cannot serve as one portable path segment; carries the rejected `fragment` and the `reason`.
 - **`SessionState`** (str Enum): `EMPTY`, `PENDING_PLAN`, `COMPLETE_TURN`.
 - **`ExecutionReport`** (`teddy_executor.core.domain.models`): Carried into `transition_to_next_turn`.
 - **`TURN_USAGE_META_KEYS`** (`teddy_executor.core.ports.outbound.session_manager`): The four usage counters seeded to `0` on turn 1 and accumulated on each transition.
@@ -44,8 +47,10 @@ None — the service implements an outbound port and is consumed through `ISessi
 ## Operations
 
 ### `create_session(options) -> str`
-- **Preconditions:** `options` is a valid `SessionOptions`.
-- **Postconditions:** Atomically claims a session root, bootstraps Turn 1, seeds `session.context`, writes the composed system prompt, records an explicit `options.model` as `model_override`, and returns the claimed root path.
+- **Preconditions:** `options.name` is exactly one portable path segment: non-empty, free of `..` traversal, path separators, the Windows-reserved characters, control characters, and a trailing dot or space. A message-derived name arrives already slugified.
+- **Postconditions:** Atomically claims `<YYYYmmdd_HHMMSS>-<options.name>` with the fragment kept verbatim, bootstraps Turn 1, seeds `session.context`, writes the composed system prompt, records an explicit `options.model` as `model_override`, and returns the claimed root path.
+- **Exceptions:**
+  - `InvalidSessionNameError`: `options.name` cannot serve as one portable path segment; raised before any directory is claimed.
 
 ### `get_session_state(session_name) -> tuple[SessionState, str]`
 - **Preconditions:** The session exists.
@@ -54,12 +59,6 @@ None — the service implements an outbound port and is consumed through `ISessi
 ### `transition_to_next_turn(plan_path, execution_report=None, turn_cost=0.0, is_validation_failure=False, pruned_paths=None) -> str`
 - **Preconditions:** `plan_path` points to the current turn's plan.
 - **Postconditions:** Creates the next turn directory within the same session, prunes and re-seeds context, persists cumulative cost and accumulates the cumulative usage counters, carries `model_override`/`model`/`actual_model`/`provider` forward, and returns the next directory path. Before the fork, every successful `MOVE` or `DELETE` log rewrites the live `turn.context` and `session.context` entries — a moved path becomes its new name and its whole subtree follows, a removed path and everything beneath its prefix disappears — so no manifest ever points at a path the turn renamed or deleted. Only the live manifests are rewritten, and only when a rewrite changes something, because archived session directories are history and an unlisted path must leave the session manifest byte-identical.
-
-### `rename_session(old_name, new_name) -> str`
-- **Preconditions:** `old_name` exists.
-- **Postconditions:** Renames the session directory and returns the new path.
-- **Exceptions:**
-  - `ValueError`: Target `new_name` already exists.
 
 ### `load_turn_meta(turn_dir) -> dict` and `save_turn_meta(turn_dir, data) -> None`
 - **Preconditions:** None, and `turn_dir` exists respectively.

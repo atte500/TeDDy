@@ -99,13 +99,6 @@ class ISessionManager(Protocol):
         """
         ...
 
-    def rename_session(self, old_name: str, new_name: str) -> str:
-        """
-        Safely renames a session directory on the filesystem.
-        Returns the new path to the session directory.
-        """
-        ...
-
     def get_latest_session_name(self) -> str:
         """
         Identifies and returns the name of the most recently modified session.

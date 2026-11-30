@@ -37,9 +37,6 @@ class DummyManager:
     def resolve_context_paths(self, plan_path: str) -> dict[str, list[str]]:
         return {}
 
-    def rename_session(self, old_name: str, new_name: str) -> str:
-        return ""
-
     def get_latest_session_name(self) -> str:
         return ""
 

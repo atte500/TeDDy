@@ -668,12 +668,6 @@ class SessionService(ISessionManager):
                 meta["user_request"] = current_meta["user_request"]
         self._repository.save_meta(f"{next_dir}/meta.yaml", meta)
 
-    def rename_session(self, old_name: str, new_name: str) -> str:
-        """
-        Safely renames a session directory on the filesystem.
-        """
-        return self._repository.rename_session(old_name, new_name)
-
     def resolve_context_paths(self, plan_path: str) -> dict[str, list[str]]:
         """
         Locates session.context and turn.context relative to plan_path
