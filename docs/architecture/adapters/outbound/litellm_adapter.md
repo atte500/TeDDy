@@ -4,23 +4,27 @@
 - **Source:** [`src/teddy_executor/adapters/outbound/litellm_adapter.py`](/src/teddy_executor/adapters/outbound/litellm_adapter.py)
 
 ## Purpose
-Implements the `ILlmClient` outbound port using the `litellm` library. It provides multi-provider completions, token counts, context-window lookups, and cost telemetry, with lazy initialization, config validation, and bounded retries.
+Implements the `ILlmClient` outbound port using the `litellm` library. It provides multi-provider completions, token counts, context-window lookups, and cost telemetry, with lazy initialization, config validation, and a completion retry loop bounded by a window of elapsed monotonic time.
 
 ## Consumers
 - [`PlanningService`](../../core/services/planning_service.md): Requests plan completions and computes the context-window and token budgets.
-- [Composition Root](/src/teddy_executor/container.py): Registers `LiteLLMAdapter` against `ILlmClient`.
+- [Composition Root](/src/teddy_executor/registries/infrastructure.py): Registers `LiteLLMAdapter` against `ILlmClient` and supplies the production `time.monotonic` the retry budget measures its window against.
 
 ## Dependencies
 - [`IConfigService`](../../core/ports/outbound/config_service.md): Reads the `llm.*` settings and the API key.
 - **`IOpenRouterHydrator`** (`teddy_executor.adapters.outbound.litellm_adapter`): An internal adapter-layer protocol that fetches live model metadata from OpenRouter.
 - **`ITimeService`** (`teddy_executor.core.ports.outbound.time_service`): Injectable; supplies the retry backoff sleep. The composition root injects the shared `SystemTimeAdapter`, so a container-resolved client sleeps through the seam. A direct construction without it falls back to the real `time.sleep`.
+- **`monotonic`** (`Callable[[], float]`): Injectable; the clock the [`RetryBudget`](../../core/utils/retry_budget.md) measures its window against. The composition root supplies `time.monotonic` explicitly in `registries/infrastructure.py`, matching how it wires the `InterruptGuard`, so production wiring is stated at the boundary instead of inherited from a fallback. A direct construction without it falls back to `time.monotonic`.
 - **`litellm`** (external): Imported lazily and silenced before and after import.
 - **`tiktoken`** (external): Imported lazily for the text token count.
 
 ## Class Invariants
 - `lazy_initialization`: The `litellm` import and the `ThreadPoolExecutor` are created lazily under `_init_lock`.
 - `validated_flag`: `_validated` is guarded by `_init_lock`, so concurrent first calls validate exactly once.
-- `auth_not_retried`: Authentication errors are never retried; they surface immediately as `ConfigurationError`.
+- `auth_not_retried`: Authentication errors are never retried; they surface immediately as `ConfigurationError`, because an auth failure carries a 401 and the shared status vocabulary classifies it as permanent.
+- `transient_only`: Only a transport failure earns another attempt. The predicate reads a status code first, then `OSError`, then the status-less type-name allow-list; every other failure — a permanent 4xx, a budget or PII violation, a guardrail rejection — stops the loop immediately, because retrying a verdict repeats a request that cannot work and pays for it again.
+- `window_bounded`: The loop is bounded by a [`RetryBudget`](../../core/utils/retry_budget.md) window of elapsed monotonic time, never by an attempt count and never by `llm.max_retries`, so a run that wakes from an idle suspend keeps its whole recovery budget instead of burning an attempt ceiling while the interface reassociates.
+- `params_forwarded_untouched`: The merged completion parameters are assembled once and forwarded to `litellm.completion` byte-identically on every attempt. The budget reads and derives no completion parameter, so no key is added, removed, or overridden.
 - `error_translation`: Provider failures surface as `LlmApiError` or `ConfigurationError`, never as a raw provider exception.
 - `stream_rejected`: No completion request is issued with a truthy `stream`, whether it arrives in the global `llm` block, a persona overlay, or a runtime kwarg.
 - `cost_never_raises`: `get_completion_cost` returns `0.0` on any failure and never raises.
@@ -47,10 +51,10 @@ None — this is an outbound (driven) adapter.
 
 ### `get_completion(messages, model=None, llm_overrides=None, **kwargs) -> Any`
 - **Preconditions:** The config carries a model and, when the provider requires one, an API key. The merged parameters carry no truthy `stream`.
-- **Postconditions:** Returns the provider completion object. The first call validates the config once; later calls skip validation. The `llm_overrides` overlay layers between the global `llm` block and the per-call `model`.
+- **Postconditions:** Returns the provider completion object. The first call validates the config once; later calls skip validation. The `llm_overrides` overlay layers between the global `llm` block and the per-call `model`. A transient failure is retried until the budget's window is spent, and every attempt forwards the same merged parameters unchanged.
 - **Exceptions:**
   - `ConfigurationError`: Model missing, required API key missing, authentication failure detected, or a truthy `stream` in the merged parameters, whether global or persona-level.
-  - `LlmApiError`: Downstream API provider failure persisting after retries are exhausted.
+  - `LlmApiError`: A transient provider failure persisting until the retry window is exhausted; the message names the attempts made and the window used.
 
 ### `get_token_count(messages, model=None) -> int`
 - **Postconditions:** Returns the token count from `litellm.token_counter`.
@@ -105,8 +109,18 @@ The zero-code route past the Cloudflare ceiling is a DNS-only (grey cloud) subdo
 
 Both hops only buy time. `llm.timeout` defaults to 300 seconds and still kills a 30-minute generation client-side, so raise it alongside the proxies. Nothing client-side prevents the timeout: a heartbeat has no addressee, because both hops measure response-direction silence, and reconnecting restarts prompt evaluation from zero, because chat completions is stateless with no job handle to resume.
 
-### Retry and authentication handling
-The retry loop attempts `llm.max_retries` times with exponential backoff (`0.5 * 2**attempt`). `_is_auth_error` detects an auth failure by message hint or by the `litellm.AuthenticationError` type, so a wrong or expired key fails on the first attempt with no backoff.
+### Retry window and classification
+`get_completion` constructs one [`RetryBudget`](../../core/utils/retry_budget.md) over the injected clock per call. Each iteration records an attempt, and a failed attempt either stops the loop or yields the delay to sleep before the next one: a doubling backoff capped at five seconds and truncated to the remaining window, floored at half a second, plus exactly one grace retry when the window is already spent. The loop ends when the budget answers `None`, and the raise site names the attempts made and the window used.
+
+`llm.max_retries` is no longer read as an attempt ceiling. It keeps its remaining job — how many times the provider client retries inside one attempt — so the adapter's outer loop and the client's inner loop no longer multiply, and `llm.max_retries: 0` stops meaning "send nothing at all".
+
+Classification splits by what can succeed on another attempt. A status code wins when the exception carries one, and the generic HTTP semantics live in core: 408, 409, 429 and any 5xx retry, while every other 4xx and any 3xx stop immediately. A status-less failure falls to `OSError` — the raw socket layer an idle suspend leaves behind — and then to the `_TRANSIENT_ERROR_TYPE_NAMES` allow-list, which carries the library's status-less connection and server-error class names. Everything else is permanent by default, because litellm derives its budget, PII and guardrail exceptions from bare `Exception`, so retrying one repeats a policy violation and spends the window with no chance of success.
+
+### Authentication handling
+`_is_auth_error` keeps its two-pronged fast-fail: a `_AUTH_ERROR_HINTS` substring match or an `isinstance` against `litellm.AuthenticationError`. A match raises `ConfigurationError` with the original message preserved. An auth failure reaches that arm through classification rather than ahead of it, because a 401 fails the shared status vocabulary, so a wrong or expired key costs exactly one request and no backoff.
+
+### What the window does not bound
+The window bounds when an attempt may start and how long to sleep between attempts. It never bounds a running attempt, so `llm.timeout` remains the only bound on a single generation, and the client inside one attempt applies that timeout per HTTP request and retries it itself. A socket that accepts the connection and never answers therefore costs up to `timeout × (max_retries + 1)` for one outer attempt — roughly 1200 seconds at the bundled `llm.timeout: 300` — with the window consulted only afterwards. Lowering `llm.timeout` is the remedy for that shape; the window is not.
 
 ### OpenRouter metadata hydration
 `OpenRouterMetadataHydrator` implements `IOpenRouterHydrator`. It fetches the OpenRouter catalog for models absent from `litellm.model_cost`, caches the catalog at `.teddy/.model_registry_cache.json` with a 7-day TTL, writes atomically, and treats a missing or corrupt cache as empty. On a `NotFoundError`, the adapter extracts the model ID, hydrates `litellm.model_cost`, and retries once. The `:nitro` and `:floor` OpenRouter routing suffixes are stripped when deriving the base model ID.

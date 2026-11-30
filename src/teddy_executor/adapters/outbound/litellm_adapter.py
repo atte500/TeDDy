@@ -8,6 +8,11 @@ from teddy_executor.core.domain.models.exceptions import ConfigurationError
 from teddy_executor.core.domain.models.token_usage import TokenUsage
 from teddy_executor.core.ports.outbound.llm_client import ILlmClient, LlmApiError
 from teddy_executor.core.ports.outbound.time_service import ITimeService
+from teddy_executor.core.utils.retry_budget import (
+    RETRY_WINDOW_SECONDS,
+    RetryBudget,
+    is_transient_status_code,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -16,15 +21,6 @@ _STREAM_REJECTION_MESSAGE = (
     "be enabled: streaming is unsupported because plan generation reads one "
     "complete, non-streamed response."
 )
-
-# Completion retry budget, in monotonic seconds. A code constant per the
-# documented product decision that a retry window is calendar arithmetic rather
-# than a tunable setting. Elapsed monotonic time is the right clock because it
-# does not advance while the machine suspends, so a run that wakes from sleep
-# keeps the whole budget instead of spending it asleep.
-RETRY_WINDOW_SECONDS = 30.0
-BACKOFF_CAP_SECONDS = 5.0
-MINIMUM_USEFUL_DELAY_SECONDS = 0.5
 
 
 class IOpenRouterHydrator(Protocol):
@@ -159,15 +155,16 @@ class LiteLLMAdapter(ILlmClient):
             model, llm_overrides=llm_overrides, **kwargs
         )
 
-        # The budget is elapsed monotonic time, never an attempt count: an
-        # attempt ceiling both multiplies with the provider client's own retry
-        # loop and makes ``llm.max_retries`` mean two different things at once.
-        window_started_at = self._monotonic()
-        attempts = 0
+        # The budget bounds the loop by elapsed monotonic time, never by an
+        # attempt count: an attempt ceiling both multiplies with the provider
+        # client's own retry loop and burns out while a woken machine is still
+        # reassociating. It reads no completion parameter, so ``final_params``
+        # reaches the provider unchanged on every attempt.
+        budget = RetryBudget(self._monotonic)
         last_exception: Optional[Exception] = None
 
         while True:
-            attempts += 1
+            budget.begin_attempt()
             try:
                 return litellm.completion(messages=messages, **final_params)
             except Exception as e:
@@ -176,11 +173,11 @@ class LiteLLMAdapter(ILlmClient):
                 if response:
                     return response
 
-                delay = self._completion_retry_delay(
-                    e,
-                    elapsed=self._monotonic() - window_started_at,
-                    attempts=attempts,
-                )
+                if not self._is_transient_completion_error(e):
+                    self._raise_specific_completion_errors(e)
+                    break
+
+                delay = budget.delay_before_retry()
                 if delay is None:
                     self._raise_specific_completion_errors(e)
                     break
@@ -188,7 +185,7 @@ class LiteLLMAdapter(ILlmClient):
 
         final_msg = str(last_exception) if last_exception else "Unknown error"
         raise LlmApiError(
-            f"LLM Completion failed after {attempts} attempt(s) within a "
+            f"LLM Completion failed after {budget.attempts} attempt(s) within a "
             f"{RETRY_WINDOW_SECONDS:g}s retry window: {final_msg}"
         ) from last_exception
 
@@ -284,53 +281,27 @@ class LiteLLMAdapter(ILlmClient):
             "TransportError",
         }
     )
-    _TRANSIENT_STATUS_CODES = frozenset({408, 409, 429})
-    _SERVER_ERROR_MIN_STATUS_CODE = 500
 
     def _is_transient_completion_error(self, error: Exception) -> bool:
         """Classifies a completion failure as an outage, not a verdict.
 
-        Only a transport failure can succeed on another attempt. ``litellm``
-        leaves its connection and 5xx classes status-less and its budget, PII,
-        and guardrail classes deriving from bare ``Exception``, so an allow-list
-        stops a policy violation from spending the window. A status code wins
-        when the exception carries one, so a future class classifies without a
-        code change, and a builtin ``OSError`` is the raw socket layer a
-        suspended machine leaves behind.
+        Only a transport failure can succeed on another attempt, so every other
+        failure is refused outright: ``litellm`` derives its budget, PII, and
+        guardrail classes from bare ``Exception``, and retrying a policy
+        violation spends the window with no chance of success. A status code is
+        generic HTTP semantics, so it is classified by the shared core
+        vocabulary and a future class carrying a code needs no change here. A
+        builtin ``OSError`` is the raw socket layer a suspended machine leaves
+        behind, and the type-name allow-list carries the library's status-less
+        connection classes, which is provider naming and therefore stays in this
+        adapter.
         """
         status_code = getattr(error, "status_code", None)
         if isinstance(status_code, int):
-            return (
-                status_code in self._TRANSIENT_STATUS_CODES
-                or status_code >= self._SERVER_ERROR_MIN_STATUS_CODE
-            )
+            return is_transient_status_code(status_code)
         if isinstance(error, OSError):
             return True
         return type(error).__name__ in self._TRANSIENT_ERROR_TYPE_NAMES
-
-    def _completion_retry_delay(
-        self, error: Exception, elapsed: float, attempts: int
-    ) -> Optional[float]:
-        """Returns the sleep before another attempt, or ``None`` to stop.
-
-        The delay grows exponentially but never past ``BACKOFF_CAP_SECONDS`` and
-        never past the remaining window, so a retry cannot idle beyond its own
-        deadline. A sub-minimum remainder still sleeps the minimum useful delay,
-        because a zero-length retry fires a request that cannot observe the
-        network returning and each one is a potential double bill.
-        """
-        if not self._is_transient_completion_error(error):
-            return None
-        remaining = RETRY_WINDOW_SECONDS - elapsed
-        if remaining <= 0:
-            # A platform whose monotonic clock advances while the machine
-            # suspends can spend the whole window asleep. One immediate retry
-            # still reopens a fresh connection, so the first failure gets it.
-            return MINIMUM_USEFUL_DELAY_SECONDS if attempts == 1 else None
-        backoff = min(
-            MINIMUM_USEFUL_DELAY_SECONDS * (2 ** (attempts - 1)), BACKOFF_CAP_SECONDS
-        )
-        return max(MINIMUM_USEFUL_DELAY_SECONDS, min(backoff, remaining))
 
     def _sleep_before_retry(self, delay: float) -> None:
         """Sleeps the computed delay through the injected time service."""

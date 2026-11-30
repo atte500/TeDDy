@@ -1,4 +1,7 @@
 from __future__ import annotations
+
+import time
+
 import punq
 
 from teddy_executor.core.domain.models.config_schema import DEFAULT_APP_CONFIG
@@ -156,6 +159,10 @@ def register_infrastructure(container: punq.Container) -> None:
             config_service=container.resolve(IConfigService),
             hydrator=container.resolve(IOpenRouterHydrator),
             time_service=container.resolve(ITimeService),
+            # The retry budget measures a window of elapsed monotonic time, so
+            # the composition root states the production clock explicitly
+            # instead of leaving the adapter to fall back to one.
+            monotonic=time.monotonic,
         ),
         scope=punq.Scope.transient,
     )

@@ -403,3 +403,66 @@ def test_authentication_error_type_is_not_retried(container: Any) -> None:
     assert mock_time.sleep_calls == [], (
         f"Expected no backoff sleeps but got {mock_time.sleep_calls}"
     )
+
+
+# =========== Test 6: Status Codes Classify Through The Shared Vocabulary ======
+
+
+def test_status_coded_outage_is_retried(container: Any) -> None:
+    """
+    Given a provider failure carrying a transient status code,
+    When get_completion runs,
+    Then the adapter retries it and the budget's first delay is slept.
+
+    The status arm is generic HTTP semantics, so the adapter classifies it
+    through the shared core vocabulary rather than a private copy of the codes.
+    """
+    # Arrange
+    adapter, mock_litellm, mock_time = _create_adapter(container)
+
+    class ServerError(Exception):
+        """A provider 5xx, status-less by name but carrying its code."""
+
+        status_code = 503
+
+    success_response = POSIXPathMock()
+    success_response.choices = [POSIXPathMock()]
+    success_response.choices[0].message.content = "Hello!"
+    mock_litellm.completion.side_effect = [
+        ServerError("upstream unavailable"),  # Attempt 1
+        success_response,  # Attempt 2 (success)
+    ]
+
+    # Act
+    result = adapter.get_completion(messages=[{"role": "user", "content": "test"}])
+
+    # Assert
+    assert result is success_response, "Returned response is not the successful mock"
+    assert mock_litellm.completion.call_count == 2
+    assert mock_time.sleep_calls == [0.5]
+
+
+def test_status_coded_verdict_is_not_retried(container: Any) -> None:
+    """
+    Given a provider failure carrying a permanent client status code,
+    When get_completion runs,
+    Then exactly one request is made and nothing is slept.
+    """
+    # Arrange
+    adapter, mock_litellm, mock_time = _create_adapter(container)
+
+    class UnprocessableEntity(Exception):
+        """A 422: the request itself is wrong, so no retry can fix it."""
+
+        status_code = 422
+
+    mock_litellm.completion.side_effect = UnprocessableEntity("malformed request")
+
+    # Act / Assert
+    with pytest.raises(LlmApiError, match="LLM Completion failed"):
+        adapter.get_completion(messages=[{"role": "user", "content": "test"}])
+
+    assert mock_litellm.completion.call_count == 1, (
+        f"Expected 1 litellm call but got {mock_litellm.completion.call_count}"
+    )
+    assert mock_time.sleep_calls == []
