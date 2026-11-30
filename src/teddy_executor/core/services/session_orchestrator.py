@@ -368,8 +368,17 @@ class SessionOrchestrator(IRunPlanUseCase):
                 turn_meta["awaiting_reply"] = True
                 self._session_service.save_turn_meta(turn_dir, turn_meta)
             elif is_session and plan_path:
+                # Keep the report reachable: the handler returns None to signal
+                # termination, and a session that ends here still has to record
+                # what ran, or a later resume would replay the whole plan.
+                interrupted_report = report
                 report = self._handle_aborted_session(report, plan)
                 if report is None:
+                    # Persistence only, never `finalize_turn`: transitioning
+                    # would fabricate a next turn for a session that is ending.
+                    self._lifecycle_manager.persist_report(
+                        plan_path, interrupted_report
+                    )
                     typer.secho(
                         format_termination_notice("Session terminated."),
                         fg=typer.colors.YELLOW,

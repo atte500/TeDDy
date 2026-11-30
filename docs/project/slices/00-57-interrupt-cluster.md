@@ -87,7 +87,7 @@ And the run reports `INTERRUPTED`
 - [x] **Core** - Flip `_handle_aborted_execution` to force `RunStatus.INTERRUPTED`, keeping it an explicit producer decision rather than a value derived from an action log, and update the run-status assertions that follow it.
 - [x] **Cleanup** - Retire the `ABORTED` arm and the `RunStatus.ABORTED` enum member, migrating every remaining fixture and assertion, so the console and `report.md` render one interrupt vocabulary end to end.
 - [x] **Refactor** - Split `finalize_turn` into `persist_report` (format, write, clear the in-flight marker) and the next-turn transition, with `finalize_turn` delegating to both; behaviour unchanged.
-- [ ] **Core** - Persist the report on the interrupt path before terminating: invoke only the persistence half on an empty reply so a later `teddy resume` never replays a half-executed plan, and migrate the existing "finalize_turn not called" expectation.
+- [x] **Core** - Persist the report on the interrupt path before terminating: invoke only the persistence half on an empty reply so a later `teddy resume` never replays a half-executed plan, and migrate the existing "finalize_turn not called" expectation.
 - [ ] **Interface** - Add the interrupt prompt contract to `core/utils/session_notices`: `format_interrupt_prompt(source)` rendering `Plan interrupted (pressed `<key>`). How do you want to proceed?`, with unit tests covering the recorded-key and Ctrl+C default branches.
 - [ ] **Migration** - Drive one prompt flow from all four notice sites: render `format_interrupt_prompt` through `ask_question` when a human is present, print `format_termination_notice("Session terminated.")` on an empty reply, keep the one-line notice where no human can answer, and retire `format_interrupt_notice` and its pinned tests once neither file emits it.
 - [ ] **Adapter** - Record `INTERRUPTED` for a hand-executed interrupt: inject the shared `InterruptGuard` into the reviewer execution seam at the composition root and bracket `_execute_silently` with `enter_executing()`, so SIGINT drains instead of raising and the killed action logs `ActionStatus.INTERRUPTED` rather than degrading to `FAILURE`.
@@ -145,6 +145,20 @@ Statement order is unchanged, not merely equivalent. The original body read `met
 One hazard is now on record rather than left as a surprise for the next deliverable: `tests/suites/unit/core/services/test_session_primary_path_pruning.py:63` hand-writes a fake with its own `finalize_turn` signature instead of a spec'd mock, so it will not grow `persist_report` on its own, and `test_session_orchestrator_empty_message.py:86` still asserts `finalize_turn` is *not* called on an empty reply — both are deliverable 8's migrations.
 
 `SessionLifecycleManager` gained a documented seam without gaining a design doc, which remains recorded against the As-Built pass.
+
+### Deliverable 8 - Report persistence on the interrupt path
+
+Typed **Core**, so the Red step added one assertion rather than migrating one: `persist_report.assert_called_once_with("session/turn1/plan.md", report)` beside the existing `finalize_turn.assert_not_called()`. It failed as a single, clean `AssertionError: Expected 'persist_report' to be called once. Called 0 times.`, with the non-empty-reply scenario green throughout — proof that the gap was one missing call and not a broken seam.
+
+Which object to persist was decided by reading the handler, not by guessing. `_handle_aborted_session` returns `None` on an empty reply *before* its only rebuild (`replace(report, user_request=new_message)`, on the non-empty branch), so the pre-call report is already the complete audit trail. The real obstacle was `execute`'s `report = self._handle_aborted_session(...)` reassignment destroying the last handle to that object, which is why the Green change keeps `interrupted_report = report`.
+
+Placement is persistence *before* the notice. If the write raises, the operator must not already have been told the session ended cleanly, and the notice stays the last line a user sees on the success path. The call is the narrow `persist_report(plan_path, interrupted_report)` — never `finalize_turn`, which delegates to persistence **and** transitions and would fabricate a successor turn for a session that is ending. The non-empty-reply branch is untouched: `finalize_turn` still owns persistence there, so no turn is written twice.
+
+Two hazards recorded in earlier deliverables turned out to be non-events, and both are now settled empirically rather than by assumption. The hand-written fake in `test_session_primary_path_pruning.py` never reaches the interrupt branch because its `RecordingExecutionOrchestrator` returns `SUCCESS`, so it needs no `persist_report`. And the empty-**message** early return at the top of `execute` legitimately writes no report, because nothing has executed yet — that branch is distinct from the interrupt path, and `test_empty_message_termination.py` therefore stays untouched.
+
+The scenario's name now states its whole contract: `test_abort_always_prompts_persists_and_guards_transition` replaces `…guards_finalize`, which described only the half that was already true.
+
+The suite total is unchanged at 2930 passed / 5 skipped, which is the expected signature of migrating an existing scenario. As a result, a `teddy resume` on a session interrupted with an empty reply finds `report.md` and does not replay the plan.
 
 ## Verification
 1. **Reviewer quit leaves a report:**
