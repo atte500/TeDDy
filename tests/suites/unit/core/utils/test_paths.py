@@ -8,9 +8,14 @@ stripping (leading dots such as ``.hidden`` are preserved), and format-character
 scrubbing, so a path never names a different file than the one it displays.
 """
 
+from pathlib import Path
+
 import pytest
 
-from teddy_executor.core.utils.paths import normalize_resource_path
+from teddy_executor.core.utils.paths import (
+    match_prompt_stem,
+    normalize_resource_path,
+)
 
 
 @pytest.mark.parametrize(
@@ -53,3 +58,36 @@ def test_normalize_resource_path_scrubs_invisible_codepoints():
 def test_normalize_resource_path_preserves_shaping_joiners():
     emoji_sequence = "\U0001f469\u200d\U0001f4bb.md"
     assert normalize_resource_path(emoji_sequence) == emoji_sequence
+
+
+PROMPT_NAMES = ["architect.xml", "developer.md", "listener.md"]
+
+
+@pytest.mark.parametrize(
+    ("candidates", "prompt_name", "expected"),
+    [
+        (PROMPT_NAMES, "architect", "architect.xml"),
+        (PROMPT_NAMES, "developer", "developer.md"),
+        (PROMPT_NAMES, "Developer", "developer.md"),
+        (PROMPT_NAMES, "DEVELOPER", "developer.md"),
+        (["pathfinder.xml", "pathfinder.md"], "pathfinder", "pathfinder.md"),
+        (["Pathfinder.MD"], "pathfinder", "Pathfinder.MD"),
+        (PROMPT_NAMES, "missing", None),
+        ([], "any", None),
+        (
+            [Path("architect.md"), Path("listener.xml")],
+            "listener",
+            Path("listener.xml"),
+        ),
+    ],
+)
+def test_match_prompt_stem_selects_one_candidate_by_casefolded_stem(
+    candidates, prompt_name, expected
+):
+    """Resolution reads the candidates present, never a guessed file name.
+
+    A case-insensitive filesystem answers ``exists()`` for the wrong casing, so
+    a resolver that guesses hides the difference; comparing stems casefolded is
+    the rule the session's own prompt writer already relies on.
+    """
+    assert match_prompt_stem(candidates, prompt_name) == expected

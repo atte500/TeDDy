@@ -79,6 +79,27 @@ def prefer_markdown(candidates: Iterable[_T]) -> Optional[_T]:
     return ordered[0] if ordered else None
 
 
+def match_prompt_stem(candidates: Iterable[_T], prompt_name: str) -> Optional[_T]:
+    """Returns the candidate whose file stem names the given prompt.
+
+    Every prompt resolver compares the stem casefolded, because a session writes
+    its prompt files from the agent name it was given while the payload carrying
+    that name may spell it differently. Resolution therefore has to select from
+    the candidates actually present rather than from a guessed file name: a
+    case-insensitive filesystem answers ``exists()`` for a wrong casing and
+    hides the difference. The caller's type is preserved, so a resolver working
+    on paths and one working on names share this one rule, and
+    ``prefer_markdown`` settles a same-stem tie the way it does everywhere else.
+    """
+    wanted = prompt_name.casefold()
+    matches = [
+        candidate
+        for candidate in candidates
+        if Path(candidate).stem.casefold() == wanted
+    ]
+    return prefer_markdown(matches)
+
+
 def session_root_from_turn_dir(turn_dir: str) -> str:
     """Returns the session root for a turn directory path.
 

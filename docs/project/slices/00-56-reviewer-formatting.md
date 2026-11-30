@@ -90,7 +90,7 @@ Every module below pins a shape this slice retires, so it moves inside the deliv
 ## Deliverables
 
 - [x] **Core** - Add `format_cached_share` to `core/utils/money.py` covering the recorded-cost guard, the zero token pair, the clamping, and the empty suffix.
-- [ ] **Core** - Add `match_prompt_stem` to `core/utils/paths.py` covering the casefolded match, the Markdown-wins tie, and the no-match case.
+- [x] **Core** - Add `match_prompt_stem` to `core/utils/paths.py` covering the casefolded match, the Markdown-wins tie, and the no-match case.
 - [ ] **Migration** - Route `PlanningService._display_telemetry`, `PromptManager._find_prompt_file`, and `prompts._search_prompt_in_dir` through the two new helpers, keeping every existing assertion green.
 - [ ] **Adapter** - Drop the two literal label prefixes in `format_system_prompt_label` and `format_context_item_label`, migrating the `"  src/core.py"` expectation in `test_reviewer_app_core.py`.
 - [ ] **Adapter** - Switch all three `format_node_label` branches to the en dash separator, migrating the colon expectations in `test_reviewer_app_core.py` and `test_tui_label_formatting.py`.
@@ -112,6 +112,15 @@ The order of the two guards is load-bearing. Testing the cost first means an unm
 The Red step failed with the exact expected `ImportError: cannot import name 'format_cached_share'`, and the Green step reported `21 passed` — the nine pre-existing money tests plus eight branch cases: 25%, 33%, the exact 100% ceiling, a clamped over-100% report, an unrecorded `None`, a recorded `0.0`, and each zero half of the token pair.
 
 Nothing in `src/` calls the new helper yet, which is what makes this commit additive: `_display_telemetry` still carries its own copy until the Migration deliverable routes it here, and the acceptance telemetry tests that pin the console cost lines therefore stay green unchanged.
+
+### `match_prompt_stem` (Core)
+Added to `core/utils/paths.py` directly after `prefer_markdown`, which it delegates the same-stem tie to. The rule it encodes is the one both resolvers already implemented by hand: filter candidates by `Path(candidate).stem.casefold() == prompt_name.casefold()`, then let `prefer_markdown` pick the Markdown file when a stale sibling shares the stem.
+
+The helper needed no twin for its two future callers. `paths.py` already declares `_T = TypeVar("_T", str, Path)` for `prefer_markdown`, and `Path(candidate).stem` accepts both a `Path` and a bare name, so one function serves `prompts._search_prompt_in_dir` (iterating `Path` objects from `iterdir()`) and `PromptManager._find_prompt_file` (iterating name strings from `IFileSystemManager`) while returning the caller's own type. A hand-rolled conversion at either call site would have reintroduced exactly the drift this slice removes.
+
+Resolution must select from the candidates actually present, never from a guessed file name. The Case File recorded why: macOS's case-insensitive filesystem answers `exists()` for a capitalised guess and thereby hides the difference between the spelling on disk and the spelling in the payload, which is what made the persona leaf hand the editor `Developer.md` while the session held `developer.md`.
+
+The Red step failed with the exact expected `ImportError: cannot import name 'match_prompt_stem'`, and the Green step reported `20 passed` — the eleven pre-existing path tests plus nine branch cases: a non-Markdown match, an exact match, two case variations of the same name, the Markdown-wins tie across extensions, an uppercase `.MD` suffix, a missing name, an empty candidate list, and `Path` candidates keeping their type.
 
 ## Verification
 1. **Context root panel:**
