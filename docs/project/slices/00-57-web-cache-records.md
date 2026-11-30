@@ -1,5 +1,5 @@
 # Slice: Record-Based Web Content Cache
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None (ad-hoc)
 - **Depends On:** [Session-Scoped Content Cache for Every Remote Fetch](00-55-web-cache.md)
 - **Specs:** None
