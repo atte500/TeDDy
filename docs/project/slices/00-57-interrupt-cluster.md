@@ -83,7 +83,7 @@ And the run reports `INTERRUPTED`
 - [x] **Refactor** - Truth-up the three skip-narration docstrings (`print_skipped_action`, `ConsoleInteractorAdapter.notify_skipped_action`, `IUserInteractor.notify_skipped_action`) so they describe the canonical two-line narration and the debug-level reason instead of a "colorized warning".
 - [x] **Core** - Call `_emit_preexecuted_console_prelude(plan)` from `_handle_aborted_execution` before the untouched actions are skipped, so a hand-executed action narrates on the reviewer-quit path exactly as it does under `_process_plan_actions`.
 - [x] **Core** - Replace the fabricated `"Execution aborted by user."` literal with the shared `INTERRUPT_REASON`, migrating the reason assertion that pins the old string, so the quit path and the SIGINT drain describe one event in one vocabulary.
-- [ ] **Migration** - Widen `_handle_aborted_session` to accept `INTERRUPTED` alongside `ABORTED` and pin both branches, so the producer can flip without a broken consumer.
+- [x] **Migration** - Widen `_handle_aborted_session` to accept `INTERRUPTED` alongside `ABORTED` and pin both branches, so the producer can flip without a broken consumer.
 - [ ] **Core** - Flip `_handle_aborted_execution` to force `RunStatus.INTERRUPTED`, keeping it an explicit producer decision rather than a value derived from an action log, and update the run-status assertions that follow it.
 - [ ] **Cleanup** - Retire the `ABORTED` arm and the `RunStatus.ABORTED` enum member, migrating every remaining fixture and assertion, so the console and `report.md` render one interrupt vocabulary end to end.
 - [ ] **Refactor** - Split `finalize_turn` into `persist_report` (format, write, clear the in-flight marker) and the next-turn transition, with `finalize_turn` delegating to both; behaviour unchanged.
@@ -107,6 +107,12 @@ One call added at the head of `_handle_aborted_execution`, before the loop that 
 ### Deliverable 3 - One interrupt reason
 
 `INTERRUPT_REASON` (`"Interrupted by user."`) was already imported at module scope in `execution_orchestrator.py` for the drain loop, so the Green change was a one-line literal swap with no new import. The pinned assertion moved with it and was tightened from `in` to `==`, so it now imports the single source of truth instead of holding a shadow copy of the production string and would catch a regression that appended text to the reason. A `git grep 'aborted by user'` over `src` and `tests` confirms the retired literal has no remaining site; the one hit left is `session_orchestrator.py:536`'s separate boundary line `Plan aborted by user.`, owned by the session-prompt deliverables and deliberately untouched here. The forced `RunStatus.ABORTED` also stayed in place: deliverables 4-6 own the status migration, and `test_aborted_plan_preserves_manually_executed_logs` keeps pinning it until then. The suite count is unchanged because this deliverable migrates one assertion rather than adding a test.
+
+### Deliverable 4 - Widened interrupt consumer
+
+`git grep 'RunStatus.ABORTED'` over `src` and `tests` confirmed the consumer is single-sited (`session_orchestrator._handle_aborted_session`) with one producer (`execution_orchestrator._handle_aborted_execution`), so the consumer-first half of the ordered migration is a two-file change. The predicate became an explicit membership test over the two names rather than a `!=` on a tuple, so deliverable 6's pruning is a visible deletion of the `ABORTED` arm instead of a rewrite of the comparison shape.
+
+Because deliverable 4 is typed **Migration**, no new behavioural test file was written. Instead the two existing abort scenarios were parameterized over the dual-vocabulary window `(ABORTED, INTERRUPTED)` and `create_abort_report` gained a `status` parameter, so each scenario now runs twice and both statuses are proven to take the identical prompt-and-terminate path. The Red step failed for exactly the two `INTERRUPTED` cases on `ask_question` never being called, which isolated the predicate as the only gap. `test_q_cancel_message_terminal_output.py` and `test_session_termination_notices.py` stayed untouched because they pin the prompt copy and notice text that later deliverables own; their remaining hardcoded `ABORTED` fixtures move with the enum retirement.
 
 ## Verification
 1. **Reviewer quit leaves a report:**
