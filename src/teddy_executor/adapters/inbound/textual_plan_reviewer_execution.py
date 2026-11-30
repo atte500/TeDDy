@@ -181,9 +181,22 @@ async def orchestrate_execution(app: ReviewerApp, node: Any, update_fn: Any) -> 
 
         from teddy_executor.core.domain.models.execution_report import ActionStatus
 
-        log = await anyio.to_thread.run_sync(
-            _execute_silently, app._action_dispatcher, action
+        # A hand-executed action runs on a worker thread while SIGINT is
+        # delivered to the main thread, so the guard must already be in its
+        # EXECUTING phase when the worker starts polling: a press then drains
+        # (the shell adapter kills the child and reports interrupted) instead of
+        # raising out of the dispatch. A caller that injects no guard keeps the
+        # previous behaviour unchanged.
+        interrupt_guard = getattr(app, "_interrupt_guard", None)
+        bracket = (
+            interrupt_guard.enter_executing()
+            if interrupt_guard is not None
+            else contextlib.nullcontext()
         )
+        with bracket:
+            log = await anyio.to_thread.run_sync(
+                _execute_silently, app._action_dispatcher, action
+            )
 
         action.executed, action.action_log = True, log
         action.state = (

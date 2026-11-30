@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from teddy_executor.core.ports.outbound.system_environment import ISystemEnvironment
     from teddy_executor.core.services.action_dispatcher import ActionDispatcher
     from teddy_executor.core.services.web_content_service import WebContentService
+    from teddy_executor.core.utils.interrupt_guard import InterruptGuard
 
 
 class TextualPlanReviewer(IPlanReviewer):
@@ -37,6 +38,7 @@ class TextualPlanReviewer(IPlanReviewer):
         config_service: Optional[IConfigService] = None,
         agent_catalog: Optional[IAgentCatalog] = None,
         session_manager: Optional[ISessionManager] = None,
+        interrupt_guard: Optional[InterruptGuard] = None,
     ):
         self._system_env = system_env
         self._file_system = file_system
@@ -46,6 +48,7 @@ class TextualPlanReviewer(IPlanReviewer):
         self._config_service = config_service
         self._agent_catalog = agent_catalog
         self._session_manager = session_manager
+        self._interrupt_guard = interrupt_guard
 
     def review(
         self, plan: Plan, project_context: Optional[ProjectContext] = None
@@ -86,6 +89,7 @@ class TextualPlanReviewer(IPlanReviewer):
             config_service=self._config_service,
             agent_catalog=self._agent_catalog,
             session_manager=self._session_manager,
+            interrupt_guard=self._interrupt_guard,
         )
         # The session-level quit-key reader polls stdin for the whole turn
         # loop; Textual owns the keyboard for the app's lifetime, so claim

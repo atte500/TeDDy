@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     from teddy_executor.adapters.outbound.console_tooling import ConsoleToolingHelper
     from teddy_executor.core.services.action_dispatcher import ActionDispatcher
     from teddy_executor.core.services.web_content_service import WebContentService
+    from teddy_executor.core.utils.interrupt_guard import InterruptGuard
 
 T = TypeVar("T")
 
@@ -112,6 +113,7 @@ class ReviewerApp(App):
         config_service: Optional[IConfigService] = None,
         agent_catalog: Optional[IAgentCatalog] = None,
         session_manager: Optional[ISessionManager] = None,
+        interrupt_guard: Optional[InterruptGuard] = None,
     ):
         super().__init__()
         self.plan = plan
@@ -124,6 +126,7 @@ class ReviewerApp(App):
         self.config_service = config_service
         self._agent_catalog = agent_catalog
         self._session_manager = session_manager
+        self._interrupt_guard = interrupt_guard
         self._edit_simulator = EditSimulator()
         self._user_message_cache: Optional[str] = None
         self._log_preview_files: list[str] = []

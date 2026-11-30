@@ -26,6 +26,7 @@ def register_reviewer(container: punq.Container) -> None:
             TextualPlanReviewer,
         )
         from teddy_executor.core.services.web_content_service import WebContentService
+        from teddy_executor.core.utils.interrupt_guard import InterruptGuard
 
         return TextualPlanReviewer(
             system_env=container.resolve(ISystemEnvironment),
@@ -36,6 +37,7 @@ def register_reviewer(container: punq.Container) -> None:
             config_service=container.resolve(IConfigService),
             agent_catalog=container.resolve(IAgentCatalog),
             session_manager=container.resolve(ISessionManager),
+            interrupt_guard=container.resolve(InterruptGuard),
         )
 
     container.register(IPlanReviewer, factory=tui_factory)
