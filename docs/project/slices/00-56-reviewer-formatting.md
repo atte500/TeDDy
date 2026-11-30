@@ -98,7 +98,7 @@ Every module below pins a shape this slice retires, so it moves inside the deliv
 - [x] **Adapter** - Add `is_system_row`, widen the `edit_details` gate to `HISTORY_LABEL`, and route the persona leaf to its session prompt file and the History root to the reviewed turn's `input.md`, extending the openable-node gate test.
 - [x] **Adapter** - Declare the `#rationale-content` padding reset and invert the stylesheet assertion that currently requires the declaration to be absent.
 - [x] **Refactor** - Consolidate the migrated test modules onto the shared reviewer harness seams and delete assertions that pin the retired shapes.
-- [ ] **Env** - Add `.githooks/check_reviewer_formatting.py`, register it in the `manual` stage, run it as its own CI quality step, and record it in `ARCHITECTURE.md`.
+- [x] **Env** - Add `.githooks/check_reviewer_formatting.py`, register it in the `manual` stage, run it as its own CI quality step, and record it in `ARCHITECTURE.md`.
 
 **Ordering deviation:** Env lands last rather than first. The canonical order places Env ahead of Interface only when tooling must exist for tests to run, and this hook is the opposite case: it is an advisory ratchet that reports two live violations until the adapter deliverables land, so installing it first would make it fail on arrival. No deliverable depends on it.
 
@@ -221,6 +221,19 @@ The navigation fixture was neutralised, not rerouted. `test_section_navigation.p
 Verification: `ruff check` reported `All checks passed!` and `ruff format` left all five files unchanged; the five affected modules reported `54 passed`, and the unfiltered suite reported `3052 passed, 5 skipped` — 3047 from the padding reset plus the five new observer tests.
 
 One debt is deliberately not paid here. `_session_usage` reads `cumulative_prompt_tokens`/`cumulative_cached_tokens` as literals while `TURN_USAGE_META_KEYS` declares that pair, and `planning_service` plus `session_service` hand-write the same names. Single-sourcing it spans production modules well outside this deliverable's test-module boundary, so it is recorded under [Milestone 6](/docs/project/milestones/06-cross-cutting-consolidation.md)'s Requirement 1 instead of being folded into a consolidation of test readers.
+
+### The reviewer-formatting gate
+`.githooks/check_reviewer_formatting.py` carries two clauses, each naming the shape it rejects.
+
+The **label clause** walks the AST of every `format_*_label` function and reports a return whose leading literal starts with a space. AST rather than line matching, so a literal split across lines is still caught, and the report names the enclosing function as well as the file and line, because a header naming only a location leaves the reader to infer which formatter drifted. Its reach is deliberately partial and the docstring says so: only `format_*_label` is inspected, so a formatter renamed `_render_turn_row` passes unreported.
+
+The **CSS clause** parses `_TUI_CSS_TEMPLATE` out of the module's AST and reports a non-zero `padding` on any selector outside `#left-pane` and `#right-pane`. A zero reset stays legal and expected, because `#rationale-content` must cancel the two cells Textual's `Markdown` ships, and the `__PANEL_INSET__` sentinel stays legal on the two panes.
+
+Registration follows the project rather than the template's illustrative shape. The template shows one `repo` per structural check, while this repository keeps every check in the single `repo: local` block with `stages: [manual]`, so the new entry sits beside `check-bracketed-status-prefix`. CI gives each hook its own step, since `pre-commit run` accepts a single id per invocation, so the gate has its own `if: success() || failure()` step beside its sibling, and `PROJECT.md`'s `## Tooling` table carries the command. Both surfaces make it advisory: a `manual`-stage hook never fires during a commit and the quality job runs with `continue-on-error: true`, so the gate reports rather than blocks a merge.
+
+The Red step ran the not-yet-registered id and observed ``No hook with id `check-reviewer-formatting` ``. The Green step then proved the gate has teeth before trusting it: a hermetic control in a system temp directory wrote one module carrying both defects and asserted three things from one run — exit 1, a header naming `format_x_label`, and a `#child` line, with no line mentioning `#rationale-content`. Both clauses fired and the zero reset stayed legal. The real `--all-files` run then reported `Passed`, so the eight delivered fixes leave `src/` clean, which is the arrival state an advisory ratchet requires and the reason this deliverable landed last rather than first.
+
+Sourcing the function name was a fix, not a polish. The first control exited 1 with both violations but failed its own assertion `"format_x_label" in stdout`, because the label header named only file and line while the CSS clause named its selector. A structural check whose report makes the reader infer the offending symbol is exactly the friction these hooks exist to remove, so the AST walk now yields the enclosing function's name. No committed test script accompanies the hook: it is an Env deliverable, and the control was a one-off probe that left nothing behind.
 
 ## Verification
 1. **Context root panel:**

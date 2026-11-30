@@ -19,6 +19,7 @@ Implements the `IPromptManager` outbound port. It resolves agent prompts, compos
 - [`IUserInteractor`](../ports/outbound/user_interactor.md): Optional collaborator for prompting the user when instructions are missing.
 - `importlib.resources` (stdlib): Loads the bundled `MRP.md` base prompt through the `Traversable` contract.
 - `yaml` (external): Serializes the turn metadata dictionary.
+- [`Shared Path Utilities`](../utils/paths.md): Supplies `match_prompt_stem`, so both prompt lookups resolve a file by its casefolded stem and prefer Markdown instead of constructing an expected filename.
 
 ## Class Invariants
 - `verbatim_session_prompt`: When a session-root prompt file exists, `fetch_system_prompt` returns it unchanged and never re-composes it.
@@ -28,6 +29,7 @@ Implements the `IPromptManager` outbound port. It resolves agent prompts, compos
 - `single_sourced_assembly`: Both composition entry points delegate to `_assemble_composed_prompt`, so the composed prompt cannot drift.
 - `mrp_fail_fast`: A missing `MRP.md` resource raises `FileNotFoundError` rather than returning a degraded prompt.
 - `usage_int_coercion`: `update_meta` coerces `prompt_tokens` and `cached_tokens` to `int` inside its numeric guard and defaults absent usage to a zeroed `TokenUsage`, so a provider that reports nothing persists `0` rather than a mock repr or a guess.
+- `casefolded_stem_lookup`: Both lookups select a prompt file through `match_prompt_stem` rather than by building a filename from the agent name, because the session keeps the casing it recorded and a case-insensitive filesystem would answer a wrong guess instead of failing.
 
 ## Inbound Ports
 None — this is a concrete implementation of an outbound port.

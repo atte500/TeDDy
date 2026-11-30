@@ -162,6 +162,15 @@ repos:
         # CI-only: repository-wide structural check.
         stages: [manual]
 
+    -   id: check-reviewer-formatting
+        name: Check Reviewer Formatting (One Gutter, One Separator)
+        entry: uv run python .githooks/check_reviewer_formatting.py
+        language: system
+        types: [python]
+        files: ^src/
+        # CI-only: repository-wide structural check.
+        stages: [manual]
+
     -   id: post-commit-test-gate
         name: Post-commit test gate
         entry: uv run python .githooks/post-commit.py
