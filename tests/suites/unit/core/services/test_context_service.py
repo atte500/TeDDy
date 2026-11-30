@@ -1,7 +1,8 @@
 import pytest
 
-from teddy_executor.core.domain.models import ProjectContext
+from teddy_executor.core.domain.models import CachedWebContent, ProjectContext
 from teddy_executor.core.ports.inbound.get_context_use_case import IGetContextUseCase
+from teddy_executor.core.ports.outbound import IWebContentCache
 from teddy_executor.core.ports.outbound.llm_client import ILlmClient
 from teddy_executor.core.ports.outbound.web_scraper import WebScraper as IWebScraper
 from teddy_executor.core.services.context_service import ContextService
@@ -13,6 +14,7 @@ from tests.harness.setup.context_scenarios import (
     TURN_DOCUMENT,
     context_scenario,
 )
+from tests.harness.setup.fake_web_content_cache import FakeWebContentCache
 from tests.harness.setup.mocking import register_mock
 
 
@@ -286,6 +288,46 @@ def test_get_context_handles_multiple_urls_with_parallel_fetch(  # noqa: PLR0913
 
     # Verify web_scraper was called for each URL exactly once
     assert mock_web_scraper.get_content.call_count == 3
+
+
+def test_a_cached_failure_renders_the_recorded_reason(
+    container,
+    mock_fs,
+    mock_tree_gen,
+    mock_inspector,
+    mock_llm_client,
+):
+    """A URL whose fetch already failed states why, not that a file is missing.
+
+    The session cache holds the outcome, so assembly renders the reason that was
+    recorded. The missing-file marker would read as a mistyped local path and
+    hide the rejected request, which is the one fact the operator needs.
+    """
+    url = "https://www.modulos.ai/mcp/"
+    session_root = ".teddy/sessions/20260521_134944-fetch-failure"
+    reason = "405 Client Error: Method Not Allowed"
+    container.register(ILlmClient, instance=mock_llm_client)
+    register_mock(container, IWebScraper)
+    container.register(
+        IWebContentCache,
+        instance=FakeWebContentCache(
+            entries={url: CachedWebContent.of_failure(reason)}
+        ),
+    )
+    container.register(IGetContextUseCase, ContextService)
+
+    mock_fs.get_context_paths.return_value = [url]
+    mock_fs.read_files_in_vault.return_value = {}
+    mock_inspector.get_environment_info.return_value = {}
+    mock_inspector.get_git_status.return_value = ""
+    mock_tree_gen.generate_tree.return_value = ""
+
+    result = container.resolve(IGetContextUseCase).get_context(
+        include_tokens=False, session_root=session_root
+    )
+
+    assert f"--- FETCH FAILED: {reason} ---" in result.content
+    assert "--- FILE NOT FOUND ---" not in result.content
 
 
 def test_get_context_with_urls_does_not_break_on_empty_url_list(

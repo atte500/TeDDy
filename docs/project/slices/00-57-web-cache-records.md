@@ -73,7 +73,7 @@ None. Every open question on this seam is settled by measurement or by an owner 
 - [x] **Interface** - Add `CachedWebContent` (an `of_body` / `of_failure` record stating exactly one outcome) and `WebContentFetchError(TeddyError)`, exported from `core/domain/models`.
 - [x] **Interface** - Widen `IWebContentCache` to records and move its sole consumer plus all three implementors onto them in one commit, while `fetch_one` still returns a body and `fetch_many` still returns the body map so nothing outside the seam changes.
 - [x] **Migration** - Return records from `fetch_many` and project them in `ContextService`, rendering a failed record with today's marker so the payload stays byte-identical.
-- [ ] **Core** - Render `--- FETCH FAILED: <reason> ---` for a failed record, leaving the local-file marker and every non-URL path untouched.
+- [x] **Core** - Render `--- FETCH FAILED: <reason> ---` for a failed record, leaving the local-file marker and every non-URL path untouched.
 - [ ] **Core** - Merge every outcome into the session cache so a failed URL costs one attempt per session, and prove it with the MRE and the acceptance scenario.
 - [ ] **Core** - Raise `WebContentFetchError` from `fetch_one` for a cached failure so a READ reports the recorded reason without a new attempt.
 
@@ -134,3 +134,18 @@ Decisions this deliverable settled:
 **A live defect surfaced and closed.** `fetch_many` called `.body` on every cache hit, so a persisted `{"failure": ...}` record — already decodable by `WebContentCacheAdapter._decode_record` — aborted the entire payload on assembly. The Red step proved it through the real composition root rather than from source: `context_service.py:109` → `web_content_service.py:94` → `CachedWebContent.body`'s assertion, "a failed fetch outcome holds no body; check is_failure first". Two cases now pin it, one at the coordinator (`test_batch_returns_a_cached_failure_record_verbatim`) and one end to end through `IGetContextUseCase` (`test_a_cached_failure_renders_the_missing_marker_without_a_fetch`, asserting today's marker, no fetch, no merge, and that the reason has not yet reached the payload).
 
 Count: full suite 2949 passed / 5 skipped — 2947 plus exactly the two added cases. No marker assertion changed anywhere.
+
+### Deliverable 4 — the payload names the recorded reason
+
+`_format_file_section` now prefers a recorded fetch reason over every other branch: reason → body → `--- FILE NOT FOUND ---`. Only a URL ever enters the reason map, so every local path keeps the missing-file marker, and the pre-existing assertions in `test_context_pdf_embedding.py` and `test_context_file_selection.py` stayed green without an edit.
+
+Decisions this deliverable settled:
+
+- **Two maps, never one widened value type.** `_project_outcomes` returns `(bodies, fetch_failures)`. A reason string living in the body map would be handed straight to `embed_in_fence` and render a rejected request as fetched page content — the ambiguity bug 39 rejected. Keeping them apart also leaves `file_contents` the shape deliverable 3 documented, so `_collect_items` and `_cap_plan_contents` were untouched: they read bodies and keep counting a `None` as `""`.
+- **Marker precedence is the whole rule.** Reason first, body second, missing last. That single ordering is what "leaving the local-file marker and every non-URL path untouched" means concretely, and it needs no path-kind branch beyond the reason lookup itself.
+- **`_format_content` carries a scoped `# noqa: PLR0913`.** The reason map is the sixth non-`self` parameter and `pyproject.toml` has no `max-args` override, so the bypass is inline with a stated reason rather than a file-wide exclusion — the same idiom `__init__` and `get_context` already use in this file.
+- **`_format_session_history` got no reason map.** A session-history path is a plan or a report, never a URL.
+
+**What the Red step protected.** Two cases failed on the absent marker with 34 passing around them. The survivors included `test_failed_fetch_renders_the_missing_marker_and_merges_nothing` and `test_get_context_handles_multiple_urls_with_parallel_fetch`, which both drive a *fresh* failure: it contributes no outcome key at all, so it still renders the missing marker. That behaviour changes in deliverable 5, not here. A third failing case would have meant the reason map leaked onto a non-URL path.
+
+Count: full suite 2950 passed / 5 skipped — 2949 plus the single added unit case, because the acceptance case was renamed rather than added.

@@ -105,19 +105,19 @@ def test_failed_fetch_renders_the_missing_marker_and_merges_nothing(
     )
 
 
-def test_a_cached_failure_renders_the_missing_marker_without_a_fetch(
+def test_a_cached_failure_renders_the_recorded_reason_without_a_fetch(
     container,
     mock_fs,
     mock_tree_gen,
     mock_inspector,
     mock_config,
 ):
-    """A persisted failure outcome must not abort the whole payload.
+    """A persisted failure outcome states why, in place of the missing marker.
 
-    ``WebContentCacheAdapter`` already decodes ``{"failure": ...}`` into a
-    failure record, so a session cache can carry one before any code writes it.
-    Assembly must render today's missing marker for it and cost no network round
-    trip, because the record states an outcome rather than a body.
+    ``WebContentCacheAdapter`` decodes ``{"failure": ...}`` into a failure
+    record, so assembly renders the reason the session recorded. The payload is
+    the only surface that explains the gap, so it must name the cause rather than
+    report a missing file.
     """
     scraper = FakeWebScraper(contents={PDF_URL: FETCHED_BODY})
     cache = FakeWebContentCache(
@@ -128,11 +128,11 @@ def test_a_cached_failure_renders_the_missing_marker_without_a_fetch(
 
     context = _assemble(container, PDF_URL, SESSION_ROOT)
 
-    assert "--- FILE NOT FOUND ---" in context.content, (
-        "a cached failure must render the existing missing marker"
+    assert f"--- FETCH FAILED: {FAILURE_REASON} ---" in context.content, (
+        "a cached failure must render the recorded reason"
     )
-    assert FAILURE_REASON not in context.content, (
-        "the payload stays byte-identical until the reason marker lands"
+    assert "--- FILE NOT FOUND ---" not in context.content, (
+        "a rejected fetch is not a missing file"
     )
     assert scraper.calls == [], "a cached failure must cost no network round trip"
     assert cache.merge_calls == [], "a cache hit must write nothing back"

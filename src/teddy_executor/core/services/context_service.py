@@ -108,17 +108,20 @@ class ContextService(IGetContextUseCase):
         # token count, so pruning budgets track real window impact.
         file_contents = self._cap_plan_contents(file_contents)
 
+        fetch_failures: Dict[str, str] = {}
         if urls:
-            file_contents.update(
-                self._project_outcomes(
-                    self._web_content_service.fetch_many(
-                        urls, session_root=session_root
-                    )
-                )
+            bodies, fetch_failures = self._project_outcomes(
+                self._web_content_service.fetch_many(urls, session_root=session_root)
             )
+            file_contents.update(bodies)
 
         content = self._format_content(
-            repo_tree, scoped_paths, file_contents, git_status, session_root
+            repo_tree,
+            scoped_paths,
+            file_contents,
+            fetch_failures,
+            git_status,
+            session_root,
         )
         # Runtime closes the document: both assembly paths join header + content,
         # so only the tail of content lands at the payload's end.
@@ -197,17 +200,23 @@ class ContextService(IGetContextUseCase):
 
     def _project_outcomes(
         self, outcomes: Mapping[str, CachedWebContent]
-    ) -> Dict[str, Optional[str]]:
-        """Project remote fetch outcomes onto the payload's body map.
+    ) -> tuple[Dict[str, Optional[str]], Dict[str, str]]:
+        """Project fetch outcomes onto a body map and a failure-reason map.
 
-        A body outcome contributes its text. A failure outcome contributes no
-        body, so a section renderer's existing missing marker stands for it
-        without any URL-specific branch of its own.
+        A body outcome contributes its text; a failure outcome contributes no
+        body and states its recorded reason, so the section renderer can name the
+        cause instead of implying a mistyped local path. The two maps stay
+        separate so a reason can never be mistaken for fetched content.
         """
-        return {
-            url: None if record.is_failure else record.body
-            for url, record in outcomes.items()
-        }
+        bodies: Dict[str, Optional[str]] = {}
+        failures: Dict[str, str] = {}
+        for url, record in outcomes.items():
+            if record.is_failure:
+                bodies[url] = None
+                failures[url] = record.failure_reason
+            else:
+                bodies[url] = record.body
+        return bodies, failures
 
     def _read_pdf_contents(self, pdf_paths: Sequence[str]) -> Dict[str, Optional[str]]:
         """Extract each PDF resource's text layer so no raw bytes are embedded.
@@ -445,11 +454,12 @@ class ContextService(IGetContextUseCase):
         ]
         return "\n".join(header_parts)
 
-    def _format_content(
+    def _format_content(  # noqa: PLR0913 - threads the full payload state in one seam
         self,
         repo_tree: str,
         scoped_paths: Dict[str, List[str]],
         file_contents: Dict[str, Optional[str]],
+        fetch_failures: Mapping[str, str],
         git_status: Optional[str] = None,
         session_root: Optional[str] = None,
     ) -> str:
@@ -462,6 +472,7 @@ class ContextService(IGetContextUseCase):
                 PayloadSection.SESSION_RESOURCES.value,
                 session_resources,
                 file_contents,
+                fetch_failures,
             ),
             PayloadSection.SESSION_HISTORY: self._format_session_history(
                 session_paths, file_contents, session_root
@@ -474,6 +485,7 @@ class ContextService(IGetContextUseCase):
                 PayloadSection.RESOURCE_CONTENTS.value,
                 resource_paths,
                 file_contents,
+                fetch_failures,
             ),
         }
         content_parts: List[str] = []
@@ -511,8 +523,14 @@ class ContextService(IGetContextUseCase):
         heading: str,
         paths: List[str],
         file_contents: Dict[str, Optional[str]],
+        fetch_failures: Mapping[str, str],
     ) -> List[str]:
-        """Formats a resource-bearing section, or nothing when it has no paths."""
+        """Formats a resource-bearing section, or nothing when it has no paths.
+
+        A recorded fetch failure states its reason in place of the missing marker,
+        because a rejected request is not a mistyped local path. Only a URL ever
+        enters the reason map, so every local path keeps the missing-file marker.
+        """
         if not paths:
             return []
 
@@ -523,8 +541,11 @@ class ContextService(IGetContextUseCase):
                 parts.append(f"### [{path}]({path})")
             else:
                 parts.append(f"### [{path}](/{path})")
+            reason = fetch_failures.get(path)
             content = file_contents.get(path)
-            if content is not None:
+            if reason is not None:
+                parts.append(f"```\n--- FETCH FAILED: {reason} ---\n```")
+            elif content is not None:
                 lang = get_language_from_path(path)
                 parts.append(embed_in_fence(content, lang))
             else:
