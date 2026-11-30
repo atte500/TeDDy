@@ -238,6 +238,57 @@ def test_aborted_plan_preserves_manually_executed_logs(env, mock_plan_reviewer):
     assert report.plan_title == "Test Plan"
 
 
+def test_aborted_review_narrates_manually_executed_action(
+    env, mock_plan_reviewer, caplog
+):
+    """A hand-executed action narrates on the quit path, as on the batch path."""
+    # Arrange
+    orchestrator = env.get_service(ExecutionOrchestrator)
+    orchestrator._plan_reviewer = mock_plan_reviewer
+    orchestrator_logger = "teddy_executor.core.services.execution_orchestrator"
+
+    manual_action = ActionData(
+        type="READ", params={"file": "act-1.md"}, description="Act 1"
+    )
+    untouched_action = ActionData(
+        type="READ", params={"file": "act-2.md"}, description="Act 2"
+    )
+    plan = Plan(
+        title="Interrupted Plan",
+        rationale="Test",
+        actions=[manual_action, untouched_action],
+    )
+
+    def hand_execute_first_then_quit(p: Plan, **kwargs) -> None:
+        _ = kwargs
+        action = p.actions[0]
+        action.executed = True
+        action.action_log = ActionLog(
+            status=ActionStatus.SUCCESS,
+            action_type="READ",
+            params=action.params,
+            details="Manually harvested log",
+        )
+
+    mock_plan_reviewer.review.side_effect = hand_execute_first_then_quit
+
+    # Act
+    with caplog.at_level(logging.INFO):
+        report = orchestrator.execute(plan=plan, require_approval=True)
+
+    # Assert
+    lines = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == orchestrator_logger
+    ]
+    assert lines == ["READ - Act 1", "SUCCESS"]
+    assert [log.status for log in report.action_logs] == [
+        ActionStatus.SUCCESS,
+        ActionStatus.SKIPPED,
+    ]
+
+
 def test_execute_with_single_message_bypasses_reviewer(
     env, mock_plan_parser, mock_plan_reviewer, mock_action_dispatcher
 ):

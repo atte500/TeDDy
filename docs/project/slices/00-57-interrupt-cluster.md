@@ -81,7 +81,7 @@ And the run reports `INTERRUPTED`
 
 ## Deliverables
 - [x] **Refactor** - Truth-up the three skip-narration docstrings (`print_skipped_action`, `ConsoleInteractorAdapter.notify_skipped_action`, `IUserInteractor.notify_skipped_action`) so they describe the canonical two-line narration and the debug-level reason instead of a "colorized warning".
-- [ ] **Core** - Call `_emit_preexecuted_console_prelude(plan)` from `_handle_aborted_execution` before the untouched actions are skipped, so a hand-executed action narrates on the reviewer-quit path exactly as it does under `_process_plan_actions`.
+- [x] **Core** - Call `_emit_preexecuted_console_prelude(plan)` from `_handle_aborted_execution` before the untouched actions are skipped, so a hand-executed action narrates on the reviewer-quit path exactly as it does under `_process_plan_actions`.
 - [ ] **Core** - Replace the fabricated `"Execution aborted by user."` literal with the shared `INTERRUPT_REASON`, migrating the reason assertion that pins the old string, so the quit path and the SIGINT drain describe one event in one vocabulary.
 - [ ] **Migration** - Widen `_handle_aborted_session` to accept `INTERRUPTED` alongside `ABORTED` and pin both branches, so the producer can flip without a broken consumer.
 - [ ] **Core** - Flip `_handle_aborted_execution` to force `RunStatus.INTERRUPTED`, keeping it an explicit producer decision rather than a value derived from an action log, and update the run-status assertions that follow it.
@@ -99,6 +99,10 @@ Recording of the handoff's step 5 (keep the run status forced, not derived): no 
 ### Deliverable 1 - Skip-narration docstrings
 
 Scope held at the three predicted docstrings. A `git grep -i 'colorized warning'` across `src`, `tests` and `docs` returned only those three sites plus the case file and this slice, so no design doc needed the same correction and the deliverable required no widening. `notify_warning`'s matching phrase was left untouched because that method really does emit a one-line warning. No test was added, per the Refactor strategy: the docstrings describe the rendering `cli_formatter.echo_skipped_action` already performs, and the suite passed unchanged.
+
+### Deliverable 2 - Prelude on the reviewer-quit path
+
+One call added at the head of `_handle_aborted_execution`, before the loop that routes untouched actions through `handle_skipped_action`, mirroring where `_process_plan_actions` already places it. Two properties made it safe to call standalone: the prelude selects only actions that are `executed` with a log, so it cannot reorder the handler's plan-ordered log list; and it emits through the orchestrator logger (`teddy_executor.core.services.execution_orchestrator`) while the skip funnel narrates through the interactor, so the two channels do not interleave in an assertion. The new test `test_aborted_review_narrates_manually_executed_action` reuses the file's existing `caplog` pattern from `test_preexecuted_console_lines_follow_execution_sequence` rather than inventing an assertion style. The fabricated skip reason and the forced `RunStatus.ABORTED` were deliberately left untouched: they belong to deliverables 3 and 5, so this deliverable stays a single observable behaviour change.
 
 ## Verification
 1. **Reviewer quit leaves a report:**

@@ -319,6 +319,11 @@ class ExecutionOrchestrator(IRunPlanUseCase):
         # If a message was captured in the TUI (via 'm' key), propagate it.
         resolved_message = message or plan.metadata.get("user_request")
 
+        # A hand-executed action ran silently inside the reviewer, so its lines
+        # are replayed here before the untouched actions are skipped: the quit
+        # path must narrate what actually ran, exactly as the batch path does.
+        self._emit_preexecuted_console_prelude(plan)
+
         action_logs = []
         for a in plan.actions:
             if a.executed and a.action_log:
