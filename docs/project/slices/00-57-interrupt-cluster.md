@@ -1,0 +1,111 @@
+# Slice: Interrupt Cluster Vocabulary and Persistence
+- **Status:** Planned
+- **Milestone:** None (ad-hoc; no active milestone owns the skip and interrupt surfaces)
+- **Depends On:** None
+- **Specs:** None
+- **Prototype:** None
+- **Component Docs:** [ExecutionOrchestrator](../../architecture/core/services/execution_orchestrator.md), [SessionOrchestrator](../../architecture/core/services/session_orchestrator.md), [ConsoleInteractor](../../architecture/adapters/outbound/console_interactor.md); `SessionLifecycleManager` has no design doc yet (created in the As-Built update).
+- **Scope Slug:** `interrupt-cluster`
+
+## Goal
+Give an interrupted run one vocabulary and one interaction: every action that never ran narrates in the canonical `{TYPE} - {description}` + `{STATUS}` shape, the run reports `INTERRUPTED`, both boundaries render the same framed `Plan interrupted (pressed \`q\`). How do you want to proceed?` message, and an interrupted plan always leaves a `report.md` so `teddy resume` cannot replay a half-executed plan.
+
+## Context
+- `ActionDispatcher.dispatch_and_execute` is the canonical narrator of a dispatched action: two `logger.info` lines (`{TYPE}{ - description}`, then the uppercase status) to stderr, silent for `MESSAGE`.
+- `cli_formatter.echo_skipped_action` already renders that shape (landed in the Debugger session), but the three docstrings on the funnel still promise a "colorized warning": `console_interactor_helpers.print_skipped_action:69`, `ConsoleInteractorAdapter.notify_skipped_action:241`, `IUserInteractor.notify_skipped_action:91`.
+- `execution_orchestrator._handle_aborted_execution:312` reuses executed logs, routes the remainder through `_handle_skipped_action(a, "Execution aborted by user.")`, forces `RunStatus.ABORTED`, and never calls `_emit_preexecuted_console_prelude:121` — while `_process_plan_actions:66` does. That is why a hand-executed action narrates nothing on the quit path.
+- `RunStatus` (`execution_report.py`) carries both `ABORTED` and `INTERRUPTED`. `ABORTED` has exactly one producer (`_handle_aborted_execution:342`) and one consumer (`session_orchestrator._handle_aborted_session:533`), so a consumer-first widening keeps the suite green at every commit.
+- `_handle_aborted_session:527` prints a bare `Plan aborted by user.`, then `ask_question("Plan aborted. How do you want to proceed?")`, whose renderer already frames the body as `--- MESSAGE from {name} ---` (`ConsoleInteractorAdapter._display_ask_header`); an empty reply returns `None`, and `execute` treats `None` as "terminate" and returns before `finalize_turn` — the only writer of `report.md`.
+- `SessionLifecycleManager.finalize_turn:774` fuses persistence (format + write `report.md`, remove `EXECUTION_STARTED_MARKER`) with the transition (`transition_to_next_turn`). It is declared on no port, so splitting it is an internal refactor with no signature migration.
+- `session_notices` owns `RESUME_HINT`, `format_interrupt_notice(source)` and `format_termination_notice(reason)`; `interrupt_guard.INTERRUPT_REASON` is the single drain reason and `InterruptGuard.source` records the pressed key (`None` for a genuine Ctrl+C).
+- `format_interrupt_notice` is emitted from four sites in two files: `session_cli_handlers.py:624,654` (session loop) and `__main__.py:676,680` (stateless `execute`).
+- `interrupt_scope` is the one bracket both boundaries already enter; `InterruptGuard.enter_executing()` marks the phase whose SIGINT sets the drain flag instead of raising.
+- `textual_plan_reviewer_execution.orchestrate_execution:151` runs a hand-executed action through `_execute_silently:215` (dispatcher logger lowered to WARNING, both streams redirected) inside `anyio.to_thread.run_sync`, and its `except Exception:206` degrades every failure to `ExecutionStatus.FAILURE`. `InterruptGuard` is not injected into that seam, so the guard sits in WAITING and its handler raises `KeyboardInterrupt` instead of draining.
+- Harness: `tests/harness/setup/sigint_delivery.py` records simulated presses and, in routing mode, invokes the handler installed at press time; `tests/harness/drivers/tui_driver.py` mounts the real `ReviewerApp`. A hand-executed interrupt is therefore deterministically drivable without a PTY.
+- `make test` baseline at authoring: 2929 passed, 5 skipped.
+
+## Scenarios
+> As a developer running an unattended plan, I want an interrupted run to say the same thing everywhere and leave its report behind, so that I can tell what ran and resume without replaying work.
+
+```gherkin
+Given a two-action plan reviewed in the TUI where one action was hand-executed with `x`
+When the user presses `q` in the reviewer
+Then the hand-executed action narrates `{TYPE} - {description}` then its status
+And every untouched action narrates `{TYPE} - {description}` then `SKIPPED`
+And the operator sees the framed message `Plan interrupted (pressed `q`). How do you want to proceed?`
+And report.md exists with run status INTERRUPTED
+```
+
+```gherkin
+Given a running plan under `--yolo`
+When the user presses `q` during an action
+Then the drained actions narrate `{TYPE} - {description}` then `SKIPPED`
+And the framed interrupt prompt is shown, not a one-line notice
+```
+
+```gherkin
+Given the framed interrupt prompt is shown
+When the user submits an empty reply
+Then the session ends with `Session terminated. To continue the session, use `teddy resume`.`
+And the turn's report.md is already persisted
+```
+
+```gherkin
+Given a long-running action hand-executed in the reviewer
+When the user interrupts it
+Then that action records `INTERRUPTED` in the console and in report.md
+And the run reports `INTERRUPTED`
+```
+
+## Edge Cases
+- **Recorded key**: When the press came from the quit-key listener, the framed message names that key (`q`), because `InterruptGuard.source` was recorded before SIGINT; a genuine Ctrl+C names `Ctrl+C`.
+- **No human present**: When stdin is not a terminal (pipeline/CI), no prompt is rendered, because a prompt gated on approval rather than presence hangs a pipeline; the one-line notice stays the fallback.
+- **Stateless `execute` boundary**: When the interrupted run has no session loop, the framed message is an announcement rather than a question, because there is no session to proceed in.
+- **Non-empty reply**: When the operator answers the framed prompt, the answer becomes the next turn's instruction, because that is the established meaning of the reply on the abort path.
+- **Nothing executed**: When no action ran before the interrupt, the report still records every action as `SKIPPED` with `INTERRUPT_REASON` in `details`, because the audit trail must be complete.
+- **Dual vocabulary window**: While the consumer accepts both statuses, a report carrying `ABORTED` must behave exactly like one carrying `INTERRUPTED`, because the two deliverables land separately.
+- **Interrupt during a hand-executed action**: When SIGINT arrives while the reviewer's worker runs an action, the guard's EXECUTING bracket must be entered, because otherwise the handler raises into the worker and the failure is swallowed.
+
+## Key Unknowns
+- [x] [Functional] Framing of the interrupt message: Resolved by reading `ConsoleInteractorAdapter._display_ask_header`, which already renders `--- MESSAGE from {name} ---`, a blank line, the body and a spacer. Design Sensitivity: no new renderer is needed, so the deliverable only composes the message body.
+- [x] [Harness] Deterministic driving of a SIGINT during a hand-executed action: Resolved by the existing `sigint_delivery` seam (routing mode invokes the handler installed at press time) plus `tui_driver`, so no PTY and no real signal are required. Design Sensitivity: the adapter deliverable is testable as an integration test without global patching.
+
+## Impact
+1. `[EXTEND]` `core/utils/session_notices.format_interrupt_prompt` — New composer beside `format_interrupt_notice`; both are consumed until deliverable 10 retires the notice.
+2. `[EXTEND]` `core/services/session_lifecycle_manager.persist_report` — Public persistence half extracted from `finalize_turn`, which keeps delegating to both halves.
+3. `[MIGRATE]` `core/services/execution_orchestrator._handle_aborted_execution` — Gains the prelude, the shared `INTERRUPT_REASON`, and a forced `RunStatus.INTERRUPTED`.
+4. `[MIGRATE]` `core/services/session_orchestrator` — Consumer widened to both statuses, then pruned; the interrupt path persists before terminating and drives the framed prompt.
+5. `[MIGRATE]` `adapters/inbound/session_cli_handlers` and `__main__` — All four `format_interrupt_notice` sites move to the one prompt flow; the stateless `execute` passes `can_continue=False` so the framed message is an announcement and the command still terminates.
+6. `[MIGRATE]` `adapters/inbound/textual_plan_reviewer_execution` and `container.py` — The shared `InterruptGuard` is injected into the reviewer execution seam and brackets `_execute_silently` with `enter_executing()`.
+7. `[PRUNE]` `core/utils/session_notices.format_interrupt_notice`, `RunStatus.ABORTED`, and the fabricated `"Execution aborted by user."` literal. Explicitly excluded from migration: `execution_report.md.j2`, which renders `run_summary.status.value` verbatim and needs no change; and pipeline mode, which never prompts.
+
+## Deliverables
+- [ ] **Refactor** - Truth-up the three skip-narration docstrings (`print_skipped_action`, `ConsoleInteractorAdapter.notify_skipped_action`, `IUserInteractor.notify_skipped_action`) so they describe the canonical two-line narration and the debug-level reason instead of a "colorized warning".
+- [ ] **Core** - Call `_emit_preexecuted_console_prelude(plan)` from `_handle_aborted_execution` before the untouched actions are skipped, so a hand-executed action narrates on the reviewer-quit path exactly as it does under `_process_plan_actions`.
+- [ ] **Core** - Replace the fabricated `"Execution aborted by user."` literal with the shared `INTERRUPT_REASON`, migrating the reason assertion that pins the old string, so the quit path and the SIGINT drain describe one event in one vocabulary.
+- [ ] **Migration** - Widen `_handle_aborted_session` to accept `INTERRUPTED` alongside `ABORTED` and pin both branches, so the producer can flip without a broken consumer.
+- [ ] **Core** - Flip `_handle_aborted_execution` to force `RunStatus.INTERRUPTED`, keeping it an explicit producer decision rather than a value derived from an action log, and update the run-status assertions that follow it.
+- [ ] **Cleanup** - Retire the `ABORTED` arm and the `RunStatus.ABORTED` enum member, migrating every remaining fixture and assertion, so the console and `report.md` render one interrupt vocabulary end to end.
+- [ ] **Refactor** - Split `finalize_turn` into `persist_report` (format, write, clear the in-flight marker) and the next-turn transition, with `finalize_turn` delegating to both; behaviour unchanged.
+- [ ] **Core** - Persist the report on the interrupt path before terminating: invoke only the persistence half on an empty reply so a later `teddy resume` never replays a half-executed plan, and migrate the existing "finalize_turn not called" expectation.
+- [ ] **Interface** - Add the interrupt prompt contract to `core/utils/session_notices`: `format_interrupt_prompt(source)` rendering `Plan interrupted (pressed `<key>`). How do you want to proceed?`, with unit tests covering the recorded-key and Ctrl+C default branches.
+- [ ] **Migration** - Drive one prompt flow from all four notice sites: render `format_interrupt_prompt` through `ask_question` when a human is present, print `format_termination_notice("Session terminated.")` on an empty reply, keep the one-line notice where no human can answer, and retire `format_interrupt_notice` and its pinned tests once neither file emits it.
+- [ ] **Adapter** - Record `INTERRUPTED` for a hand-executed interrupt: inject the shared `InterruptGuard` into the reviewer execution seam at the composition root and bracket `_execute_silently` with `enter_executing()`, so SIGINT drains instead of raising and the killed action logs `ActionStatus.INTERRUPTED` rather than degrading to `FAILURE`.
+- [ ] **Env** - Add a `manual`-stage structural hook that fails on a bracketed status prefix emitted outside `ActionDispatcher`, register it in `docs/project/PROJECT.md`'s tooling table, and run it as its own CI quality step.
+
+## Implementation Notes
+Recording of the handoff's step 5 (keep the run status forced, not derived): no code deliverable. The assembler only derives `INTERRUPTED` from an `ActionStatus.INTERRUPTED` log, and nothing is in flight on a reviewer quit, so the run status must stay an explicit producer decision — the session boundary needs a run-level signal to prompt at all. For the same reason the yolo drain keeps `SKIPPED` for never-dispatched actions; only an actually killed command reports `INTERRUPTED`.
+
+## Verification
+1. **Reviewer quit leaves a report:**
+   Run `teddy start -a developer -m ""` on a plan with two actions, hand-execute one with `x`, then press `q`.
+   Verify the hand-executed action narrates `{TYPE} - {description}` with its status, untouched actions narrate `{TYPE} - {description}` then `SKIPPED`, and the framed message `Plan interrupted (pressed `q`). How do you want to proceed?` appears.
+2. **Empty reply terminates cleanly:**
+   At the framed prompt, submit an empty reply.
+   Verify `Session terminated. To continue the session, use `teddy resume`.` is printed and that the turn's `report.md` exists with `INTERRUPTED` in its run summary.
+3. **Non-interactive fallback:**
+   Run `teddy start --pipeline -m "<task>"` and interrupt it.
+   Verify no prompt is rendered and a single-line interrupt notice is printed instead.
+4. **Manual action interrupt:**
+   Hand-execute a long-running `EXECUTE` action with `x`, then press `q`.
+   Verify that action is recorded as `INTERRUPTED` both in the console narration and in `report.md`.
