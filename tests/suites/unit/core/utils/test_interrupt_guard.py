@@ -18,24 +18,12 @@ import threading
 import pytest
 
 from teddy_executor.core.utils.interrupt_guard import InterruptGuard, raise_interrupt
-
-
-class _FakeClock:
-    """Controllable monotonic clock double (Constructor-Injected)."""
-
-    def __init__(self) -> None:
-        self._now = 0.0
-
-    def __call__(self) -> float:
-        return self._now
-
-    def advance(self, seconds: float) -> None:
-        self._now += seconds
+from tests.harness.setup.fake_clock import FakeClock
 
 
 @pytest.fixture
 def clock():
-    return _FakeClock()
+    return FakeClock()
 
 
 @pytest.fixture

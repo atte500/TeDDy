@@ -179,6 +179,7 @@ This section serves as both the strategic **Boundary Map** and the detailed **Co
 - **[ReviewerContextScenarios](./tests/setup/reviewer_context_scenarios.md):** A data-only setup module of canonical context-panel shapes (every group, no History, no panel) plus the `### Summary` plan the navigation scenarios drive.
 - **[RationaleScenarios](./tests/setup/rationale_scenarios.md):** A data-only setup module of canonical rationale scenarios: fragment builders plus preamble, protocol, non-protocol, fenced-heading, non-splitting, empty-section, duplicate-title, and trailing-whitespace variants, so every splitter branch is drivable from one helper.
 - **[SigintDelivery](./tests/setup/sigint_delivery.md):** A setup seam that records simulated SIGINT presses and, in routing mode, invokes the handler installed at press time so an acceptance run drives the real interrupt lifecycle.
+- **[FakeClock](./tests/setup/fake_clock.md):** The one scripted monotonic clock: a bare zero-argument callable a test advances by hand, so the interrupt guard's grace window and the completion retry window are driven through every branch without sleeping.
 
 ---
 
