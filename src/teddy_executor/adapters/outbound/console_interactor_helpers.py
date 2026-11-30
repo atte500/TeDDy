@@ -66,5 +66,9 @@ def display_handoff_and_confirm(
 
 
 def print_skipped_action(action, reason: str) -> None:
-    """Prints a colorized warning that an action was skipped."""
+    """Narrates a skipped action in the dispatcher's canonical two-line shape.
+
+    ``echo_skipped_action`` owns the rendering; the reason belongs to the
+    execution report's ``ActionLog.details`` and is traced at debug level.
+    """
     echo_skipped_action(action, reason)

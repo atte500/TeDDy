@@ -90,7 +90,11 @@ class IUserInteractor(ABC):
     @abstractmethod
     def notify_skipped_action(self, action: ActionData, reason: str) -> None:
         """
-        Notifies the user that an action was skipped.
+        Notifies the user that an action never ran.
+
+        The narration mirrors a dispatched action's header and status lines so a
+        skip reads the same whatever stopped it; the reason belongs to the
+        execution report rather than to the console line.
 
         Args:
             action: The Action that was skipped.

@@ -1,5 +1,5 @@
 # Slice: Interrupt Cluster Vocabulary and Persistence
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None (ad-hoc; no active milestone owns the skip and interrupt surfaces)
 - **Depends On:** None
 - **Specs:** None
@@ -80,7 +80,7 @@ And the run reports `INTERRUPTED`
 7. `[PRUNE]` `core/utils/session_notices.format_interrupt_notice`, `RunStatus.ABORTED`, and the fabricated `"Execution aborted by user."` literal. Explicitly excluded from migration: `execution_report.md.j2`, which renders `run_summary.status.value` verbatim and needs no change; and pipeline mode, which never prompts.
 
 ## Deliverables
-- [ ] **Refactor** - Truth-up the three skip-narration docstrings (`print_skipped_action`, `ConsoleInteractorAdapter.notify_skipped_action`, `IUserInteractor.notify_skipped_action`) so they describe the canonical two-line narration and the debug-level reason instead of a "colorized warning".
+- [x] **Refactor** - Truth-up the three skip-narration docstrings (`print_skipped_action`, `ConsoleInteractorAdapter.notify_skipped_action`, `IUserInteractor.notify_skipped_action`) so they describe the canonical two-line narration and the debug-level reason instead of a "colorized warning".
 - [ ] **Core** - Call `_emit_preexecuted_console_prelude(plan)` from `_handle_aborted_execution` before the untouched actions are skipped, so a hand-executed action narrates on the reviewer-quit path exactly as it does under `_process_plan_actions`.
 - [ ] **Core** - Replace the fabricated `"Execution aborted by user."` literal with the shared `INTERRUPT_REASON`, migrating the reason assertion that pins the old string, so the quit path and the SIGINT drain describe one event in one vocabulary.
 - [ ] **Migration** - Widen `_handle_aborted_session` to accept `INTERRUPTED` alongside `ABORTED` and pin both branches, so the producer can flip without a broken consumer.
@@ -95,6 +95,10 @@ And the run reports `INTERRUPTED`
 
 ## Implementation Notes
 Recording of the handoff's step 5 (keep the run status forced, not derived): no code deliverable. The assembler only derives `INTERRUPTED` from an `ActionStatus.INTERRUPTED` log, and nothing is in flight on a reviewer quit, so the run status must stay an explicit producer decision — the session boundary needs a run-level signal to prompt at all. For the same reason the yolo drain keeps `SKIPPED` for never-dispatched actions; only an actually killed command reports `INTERRUPTED`.
+
+### Deliverable 1 - Skip-narration docstrings
+
+Scope held at the three predicted docstrings. A `git grep -i 'colorized warning'` across `src`, `tests` and `docs` returned only those three sites plus the case file and this slice, so no design doc needed the same correction and the deliverable required no widening. `notify_warning`'s matching phrase was left untouched because that method really does emit a one-line warning. No test was added, per the Refactor strategy: the docstrings describe the rendering `cli_formatter.echo_skipped_action` already performs, and the suite passed unchanged.
 
 ## Verification
 1. **Reviewer quit leaves a report:**

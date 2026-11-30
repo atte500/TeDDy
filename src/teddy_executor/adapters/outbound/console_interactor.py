@@ -238,7 +238,7 @@ class ConsoleInteractorAdapter(IUserInteractor):
                 self._system_env.delete_file(file_path)
 
     def notify_skipped_action(self, action: ActionData, reason: str) -> None:
-        """Prints a colorized warning that an action was skipped."""
+        """Narrates a skipped action in the canonical two-line shape."""
         print_skipped_action(action, reason)
 
     def notify_warning(self, message: str) -> None:
