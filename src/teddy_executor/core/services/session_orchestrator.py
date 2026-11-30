@@ -290,7 +290,7 @@ class SessionOrchestrator(IRunPlanUseCase):
             # 2. Context Preparation (Gather, Prune, Harvest)
             # We must harvest context BEFORE validation so that pruned paths persist across replans
             if is_session and plan_path and project_context is None:
-                project_context = self._gather_fallback_context(plan, plan_path)
+                project_context = self._gather_fallback_context(plan_path)
 
             # Prune WHICHEVER context is present (primary or fallback) BEFORE
             # harvesting. prune() previously lived only in the fallback-only
@@ -441,7 +441,7 @@ class SessionOrchestrator(IRunPlanUseCase):
         )
         return user_reply is not None and bool(user_reply.strip())
 
-    def _gather_fallback_context(self, plan: Plan, plan_path: str) -> Any:
+    def _gather_fallback_context(self, plan_path: str) -> Any:
         """Gathers context for a session turn that arrived without one.
 
         Fallback-only path: NEVER hit when `project_context` is provided
@@ -451,20 +451,17 @@ class SessionOrchestrator(IRunPlanUseCase):
         path).
         """
         context_files = self._session_service.resolve_context_paths(plan_path)
-        agent_name = (
-            plan.metadata.get("Agent")
-            or plan.metadata.get("agent")
-            or (
-                self._lifecycle_manager.get_agent_name(plan_path)
-                if hasattr(self._lifecycle_manager, "get_agent_name")
-                else "Unknown"
-            )
-        )
+        turn_dir = str(Path(plan_path).parent)
+        turn_meta = self._session_service.load_turn_meta(turn_dir)
+        # Identity is the turn's canonical ``meta.yaml`` record, the same source
+        # the planner reads, never the plan's model-authored ``- **Agent:**``
+        # header: a persona prompt may name itself twice (``assistant.md`` states
+        # both ``Agent Name: Assistant`` and ``Role: General Assistant.``), so a
+        # header-derived identity misses both the prompt and the persona overlay.
+        agent_name = str(turn_meta.get("agent_name") or "Unknown")
         # Resolve the effective model exactly as the planner does: the turn's
         # explicit ``model_override``, then the persona entry, then ``llm.model``.
         # The carried ``model`` key is display data and never a resolution input.
-        turn_dir = str(Path(plan_path).parent)
-        turn_meta = self._session_service.load_turn_meta(turn_dir)
         llm_overrides = resolve_agent_llm_overrides(
             self._config_service.get_setting("agents", {}), agent_name
         )
