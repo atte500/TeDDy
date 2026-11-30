@@ -6,8 +6,6 @@ def test_read_action_validator_reports_error_if_file_missing(container, mock_fs)
     # Arrange
     validator = container.resolve(IPlanValidator)
     mock_fs.path_exists.return_value = False
-    # Arrange
-    mock_fs.path_exists.return_value = False
 
     plan = Plan(
         title="Test",
@@ -48,3 +46,25 @@ def test_read_action_validator_allows_file_already_in_context(container, mock_fs
     # Current behavior: returns 1 error "README.md is already in context"
     # Target behavior: returns 0 errors
     assert len(errors) == 0
+
+
+def test_read_action_validator_rejects_a_directory(container, mock_fs):
+    """A READ target that exists but is a directory cannot be embedded as content."""
+    # Arrange
+    validator = container.resolve(IPlanValidator)
+    mock_fs.path_exists.return_value = True
+    mock_fs.is_dir.return_value = True
+
+    plan = Plan(
+        title="Test",
+        rationale="Test",
+        actions=[ActionData(type="READ", params={"resource": "spikes/debug"})],
+    )
+
+    # Act
+    errors = validator.validate(plan)
+
+    # Assert
+    assert len(errors) == 1
+    assert "Path to read is a directory, not a file" in errors[0].message
+    assert errors[0].file_path == "spikes/debug"

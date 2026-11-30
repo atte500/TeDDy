@@ -73,6 +73,18 @@ class ReadActionValidator(BaseActionValidator):
                         offending_node=action.node,
                     )
                 ]
+            if self._file_system_manager.is_dir(src_resource):
+                return [
+                    ValidationError(
+                        message=(
+                            f"Path to read is a directory, not a file: {src_resource}. "
+                            "**Hint:** READ embeds a file's content, so list the "
+                            "directory with an EXECUTE action instead."
+                        ),
+                        file_path=src_resource,
+                        offending_node=action.node,
+                    )
+                ]
         return read_errors
 
 
