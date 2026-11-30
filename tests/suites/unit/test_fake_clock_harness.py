@@ -11,7 +11,7 @@ from collections.abc import Callable
 
 import pytest
 
-from tests.harness.setup.fake_clock import FakeClock
+from tests.harness.setup.fake_clock import FakeClock, sleep_advancing_clock
 
 
 class TestFakeClock:
@@ -56,3 +56,22 @@ class TestFakeClock:
         with pytest.raises(AssertionError, match="never moves backwards"):
             clock.advance(-1.0)
         assert clock() == 5.0
+
+
+class TestSleepAdvancingClock:
+    """The shared sleep keeps a time-windowed component's clock moving."""
+
+    def test_records_each_delay_and_advances_the_clock(self) -> None:
+        # Arrange
+        clock = FakeClock()
+        recorded: list[float] = []
+        sleep = sleep_advancing_clock(clock, recorded)
+
+        # Act
+        sleep(0.5)
+        sleep(1.0)
+
+        # Assert: the recorded delays are the values the component passed, and
+        # the clock moved by their sum.
+        assert recorded == [0.5, 1.0]
+        assert clock() == 1.5

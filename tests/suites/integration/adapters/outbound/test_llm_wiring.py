@@ -57,7 +57,7 @@ def test_validation_then_retry_wiring(container, monkeypatch):
     """
     Integration test for the full validation-then-retry flow:
     - Mock config to pass validation.
-    - Make litellm fail with a generic error on attempt 1, succeed on attempt 2.
+    - Make litellm fail with a transport error on attempt 1, succeed on attempt 2.
     - Verify retries occur and the successful response is returned.
     """
     # Arrange: Create a mock config service with valid settings
@@ -93,7 +93,9 @@ def test_validation_then_retry_wiring(container, monkeypatch):
     success_response.choices[0].message.content = "Final response"
 
     litellm.completion.side_effect = [
-        RuntimeError("Connection refused"),  # Attempt 1
+        # A refused connection is an OSError, so it is a transport failure
+        # another attempt can fix rather than a permanent client error.
+        ConnectionError("Connection refused"),  # Attempt 1
         success_response,  # Attempt 2 (success)
     ]
 

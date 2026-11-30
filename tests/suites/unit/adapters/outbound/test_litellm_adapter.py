@@ -88,7 +88,9 @@ def test_get_completion_wraps_errors_in_llm_api_error(mock_config, mock_time_ser
         adapter.get_completion(model="any-model", messages=[])
 
     assert "API Failure" in str(excinfo.value)
-    assert mock_time_service.sleep_calls == [0.5, 1.0]
+    # A bare RuntimeError carries no status code and is not a transport type, so
+    # no further attempt could succeed: exactly one request, no backoff.
+    assert mock_time_service.sleep_calls == []
 
 
 def test_get_completion_returns_empty_string_for_empty_choices(mock_config):

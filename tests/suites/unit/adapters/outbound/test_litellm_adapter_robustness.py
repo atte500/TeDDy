@@ -127,7 +127,9 @@ def test_get_completion_error_handling(
     with pytest.raises(LlmApiError) as excinfo:
         adapter.get_completion([{"role": "user", "content": "hi"}], model="test-model")
     assert "LLM Completion failed" in str(excinfo.value)
-    assert mock_time_service.sleep_calls == [0.5, 1.0]
+    # A bare Exception is neither a transport type nor a status code, so it is
+    # permanent: one request, no backoff.
+    assert mock_time_service.sleep_calls == []
 
 
 def test_litellm_initialization_silences_logging_at_critical_level(

@@ -4,7 +4,9 @@ import pytest
 from teddy_executor.adapters.outbound.litellm_adapter import LiteLLMAdapter
 from teddy_executor.core.domain.models.exceptions import ConfigurationError
 from teddy_executor.core.ports.outbound.config_service import IConfigService
+from teddy_executor.core.ports.outbound.llm_client import LlmApiError
 from teddy_executor.core.ports.outbound.time_service import ITimeService
+from tests.harness.setup.fake_clock import FakeClock, sleep_advancing_clock
 from tests.harness.setup.mocking import POSIXPathMock, register_mock
 
 
@@ -48,23 +50,26 @@ def _create_valid_config_mock(
 def _create_adapter(
     container: Any, config_overrides: Optional[Dict[str, Any]] = None
 ) -> tuple[LiteLLMAdapter, Any, Any]:
-    """Creates a fully mocked LiteLLMAdapter and returns (adapter, mock_litellm, mock_time)."""
+    """Creates a mocked LiteLLMAdapter and returns (adapter, mock_litellm, mock_time).
+
+    The retry budget ends on elapsed monotonic time, so the injected sleep also
+    advances a scripted clock. A suite scripting a recurring transport failure
+    then reaches the window's end instead of retrying forever.
+    """
+    clock = FakeClock()
     mock_config = _create_valid_config_mock(container, config_overrides)
     mock_time = register_mock(container, ITimeService)
     mock_litellm = POSIXPathMock()
 
-    # Record sleep calls for backoff verification
+    # Record every delay and move the clock by it, so the window closes.
     mock_time.sleep_calls = []
-
-    def _track_sleep(duration: float) -> None:
-        mock_time.sleep_calls.append(duration)
-
-    mock_time.sleep.side_effect = _track_sleep
+    mock_time.sleep.side_effect = sleep_advancing_clock(clock, mock_time.sleep_calls)
 
     adapter = LiteLLMAdapter(
         config_service=mock_config,
         time_service=mock_time,
         _litellm_provider=mock_litellm,
+        monotonic=clock,
     )
     return adapter, mock_litellm, mock_time
 
@@ -139,25 +144,25 @@ def test_validation_guard_skipped_on_subsequent_calls(container: Any) -> None:
     assert mock_litellm.completion.call_count == 2
 
 
-# =========== Test 2: Retry-All-Errors ===========
+# =========== Test 2: Transient Retries ===========
 
 
-def test_retry_all_errors_with_exponential_backoff(container: Any) -> None:
+def test_retry_transient_errors_with_exponential_backoff(container: Any) -> None:
     """
-    After validation passes, generic RuntimeError on attempts 1-2 should be retried.
-    Attempt 3 succeeds. Verify exponential backoff [0.5s, 1.0s].
+    A transport failure on attempts 1-2 is retried; attempt 3 succeeds.
+    Verify exponential backoff [0.5s, 1.0s].
     """
     # Arrange: Valid config with 3 retries
     adapter, mock_litellm, mock_time = _create_adapter(container)
 
-    # Fail on attempts 1 and 2 with generic errors; succeed on attempt 3
+    # Fail on attempts 1 and 2 with a transport error; succeed on attempt 3
     success_response = POSIXPathMock()
     success_response.choices = [POSIXPathMock()]
     success_response.choices[0].message.content = "Hello!"
 
     mock_litellm.completion.side_effect = [
-        RuntimeError("Connection refused"),  # Attempt 1
-        RuntimeError("Server error"),  # Attempt 2
+        ConnectionError("Connection refused"),  # Attempt 1
+        ConnectionError("Server error"),  # Attempt 2
         success_response,  # Attempt 3 (success)
     ]
 
@@ -179,28 +184,23 @@ def test_retry_all_errors_with_exponential_backoff(container: Any) -> None:
 
 def test_retry_exhaustion_raises_llm_api_error(container: Any) -> None:
     """
-    All 3 attempts fail with generic errors -> LlmApiError raised.
+    A transport failure that never clears exhausts the window -> LlmApiError.
     """
     # Arrange
     adapter, mock_litellm, mock_time = _create_adapter(container)
 
-    mock_litellm.completion.side_effect = [
-        RuntimeError("Fail1"),
-        RuntimeError("Fail2"),
-        RuntimeError("Fail3"),
-    ]
+    mock_litellm.completion.side_effect = ConnectionError("Network unreachable")
 
     # Act / Assert
-    with pytest.raises(Exception, match="LLM Completion failed") as exc_info:
+    with pytest.raises(LlmApiError, match="LLM Completion failed") as exc_info:
         adapter.get_completion(messages=[{"role": "user", "content": "test"}])
 
-    # Verify it's LlmApiError (not ConfigurationError or generic Exception)
-    from teddy_executor.core.ports.outbound.llm_client import LlmApiError
-
-    assert isinstance(exc_info.value, LlmApiError), (
-        f"Expected LlmApiError but got {type(exc_info.value).__name__}"
-    )
-    assert mock_litellm.completion.call_count == 3
+    assert mock_litellm.completion.call_count > 1, "a transport failure was not retried"
+    # One sleep per retry, and the failure names what bounded the loop.
+    assert len(mock_time.sleep_calls) == mock_litellm.completion.call_count - 1
+    message = str(exc_info.value)
+    assert "attempt" in message, message
+    assert "retry window" in message, message
 
 
 # =========== Test 3: Thread Safety ===========
@@ -282,19 +282,17 @@ def _create_adapter_no_timeout(container: Any) -> tuple[LiteLLMAdapter, Any, Any
 
     mock_config.get_setting.side_effect = mock_get_setting
 
+    clock = FakeClock()
     mock_time = register_mock(container, ITimeService)
     mock_litellm = POSIXPathMock()
     mock_time.sleep_calls = []
-
-    def _track_sleep(duration: float) -> None:
-        mock_time.sleep_calls.append(duration)
-
-    mock_time.sleep.side_effect = _track_sleep
+    mock_time.sleep.side_effect = sleep_advancing_clock(clock, mock_time.sleep_calls)
 
     adapter = LiteLLMAdapter(
         config_service=mock_config,
         time_service=mock_time,
         _litellm_provider=mock_litellm,
+        monotonic=clock,
     )
     return adapter, mock_litellm, mock_time
 

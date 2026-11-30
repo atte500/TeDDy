@@ -9,6 +9,8 @@ never does.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 
 class FakeClock:
     """A monotonic clock a test advances by hand."""
@@ -24,3 +26,21 @@ class FakeClock:
             f"FakeClock never moves backwards; cannot advance by {seconds}s."
         )
         self._now += seconds
+
+
+def sleep_advancing_clock(
+    clock: FakeClock, recorded: list[float]
+) -> Callable[[float], None]:
+    """Build a ``sleep`` that records its delay and advances the clock by it.
+
+    A component that retries sleeps through an injected time service, so a test
+    scripting a recurring transient failure must advance the window clock on
+    every sleep. Without that the component never reaches its own deadline and
+    the test hangs instead of failing.
+    """
+
+    def _sleep(duration: float) -> None:
+        recorded.append(duration)
+        clock.advance(duration)
+
+    return _sleep
