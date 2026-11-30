@@ -137,7 +137,7 @@ def test_non_session_plan_writes_no_marker() -> None:
     assert not [event for event in events if event[0] == "write"], events
 
 
-def test_aborted_review_writes_no_marker() -> None:
+def test_interrupted_review_writes_no_marker() -> None:
     events: list[tuple[str, ...]] = []
     reviewer = Mock(spec=IPlanReviewer)
     reviewer.review.return_value = None

@@ -30,7 +30,7 @@ None — this is a passive data structure.
 None — this is a passive data structure.
 
 ## Data Contracts
-- **`RunStatus`** (str Enum): `SUCCESS`, `FAILURE`, `VALIDATION_FAILED`, `SKIPPED`, `ABORTED`, `INTERRUPTED`.
+- **`RunStatus`** (str Enum): `SUCCESS`, `FAILURE`, `VALIDATION_FAILED`, `SKIPPED`, `INTERRUPTED`. There is no `ABORTED` arm: a reviewer quit and a SIGINT drain describe the same event, so the status has one name.
 - **`ActionStatus`** (str Enum): `SUCCESS`, `FAILURE`, `SKIPPED`, `PENDING`, `INTERRUPTED`.
 - **`ActionLog`** (frozen dataclass): `status: ActionStatus`, `action_type: str`, `params: dict[str, Any]`, `details: Any | None`, `modified: bool`, `modified_fields: list[str]`, `failed_command: str | None`.
 - **`RunSummary`** (frozen dataclass): `status: RunStatus`, `start_time: datetime`, `end_time: datetime`, `error: str | None`.

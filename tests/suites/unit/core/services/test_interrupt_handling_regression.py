@@ -73,7 +73,7 @@ def create_interrupt_report(user_request="Original"):
 
 
 @pytest.mark.anyio
-async def test_abort_always_prompts_persists_and_guards_transition(  # noqa: PLR0913
+async def test_interrupt_always_prompts_persists_and_guards_transition(  # noqa: PLR0913
     orchestrator,
     mock_user_interactor,
     mock_fs,
@@ -106,7 +106,7 @@ async def test_abort_always_prompts_persists_and_guards_transition(  # noqa: PLR
 
 
 @pytest.mark.anyio
-async def test_abort_with_new_message_continues_session(  # noqa: PLR0913
+async def test_interrupt_with_new_message_continues_session(  # noqa: PLR0913
     orchestrator,
     mock_user_interactor,
     mock_fs,

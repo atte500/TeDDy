@@ -193,10 +193,10 @@ def test_execute_happy_path_non_interactive(
     mock_user_interactor.confirm_action.assert_not_called()
 
 
-def test_aborted_plan_preserves_manually_executed_logs(env, mock_plan_reviewer):
+def test_interrupted_plan_preserves_manually_executed_logs(env, mock_plan_reviewer):
     """
     Given a plan reviewed interactively (via TUI),
-    When the user manually executes one action (e.g. via 'x') but then quits/aborts ('q'),
+    When the user manually executes one action (e.g. via 'x') but then quits/interrupts ('q'),
     Then the ExecutionReport should preserve the ActionLog of the executed action,
     And the final status should reflect the executed action instead of defaulting to SKIPPED.
     """
@@ -240,7 +240,7 @@ def test_aborted_plan_preserves_manually_executed_logs(env, mock_plan_reviewer):
     assert report.plan_title == "Test Plan"
 
 
-def test_aborted_review_narrates_manually_executed_action(
+def test_interrupted_review_narrates_manually_executed_action(
     env, mock_plan_reviewer, caplog
 ):
     """A hand-executed action narrates on the quit path, as on the batch path."""

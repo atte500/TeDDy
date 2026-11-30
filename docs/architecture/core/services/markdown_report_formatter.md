@@ -7,7 +7,7 @@
 Implements the `IMarkdownReportFormatter` outbound port. It renders an `ExecutionReport` into a user-facing Markdown string through a cached Jinja2 environment and the `execution_report.md.j2` template, then sanitizes trailing whitespace outside code fences.
 
 ## Consumers
-- `SessionLifecycleManager` (`session_lifecycle_manager.py`): Renders the report for a session turn. This service has no component doc yet.
+- [`SessionLifecycleManager`](./session_lifecycle_manager.md): Renders the report for a session turn.
 - [`SessionPorts`](/src/teddy_executor/core/domain/models/planning_ports.py): Declares `report_formatter: IMarkdownReportFormatter` in the session ports bundle.
 - [CLI Adapter](../../adapters/inbound/cli.md): Renders the report for the manual `execute` flow through `cli_helpers`.
 - [`TextualPlanReviewer`](../../adapters/inbound/textual_plan_reviewer.md): Renders a synthetic single-action report for the reviewer echo.

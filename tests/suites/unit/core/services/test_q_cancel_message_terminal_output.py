@@ -36,7 +36,7 @@ def make_valid_plan() -> Plan:
         title="Test Plan",
         actions=[dummy_action],
         source_doc=None,
-        rationale="Testing abort flow",
+        rationale="Testing interrupt flow",
         is_session=True,
     )
     plan.metadata = {}
@@ -102,14 +102,14 @@ def build_mocks():
 
 
 class TestQCancelMessageTerminalOutput:
-    """Tests for Bug 40: abort message printed to terminal."""
+    """Tests for Bug 40: interrupt message printed to terminal."""
 
-    def test_q_abort_message_printed_to_terminal(self):
+    def test_q_interrupt_message_printed_to_terminal(self):
         """
-        When an execution report has INTERRUPTED status, _handle_aborted_session
+        When an execution report has INTERRUPTED status, _handle_interrupted_session
         should capture the user's cancel message, and _print_user_message
         should be called with that message (proving the ordering is correct:
-        abort handling before printing).
+        interrupt handling before printing).
         """
         mocks = build_mocks()
 
@@ -121,7 +121,7 @@ class TestQCancelMessageTerminalOutput:
 
         orchestrator = SessionOrchestrator(**mocks)
 
-        # Patch _print_user_message and _handle_aborted_session
+        # Patch _print_user_message and _handle_interrupted_session
         fake_plan_path = os.path.join(
             tempfile.gettempdir(), "fake_session", "turns", "001", "plan.md"
         )
@@ -136,14 +136,14 @@ class TestQCancelMessageTerminalOutput:
                 require_approval=False,
             )
 
-        # _handle_aborted_session should have been called (it's a real method,
+        # _handle_interrupted_session should have been called (it's a real method,
         # not mocked), which means it prompted the user and stored "My cancel reason"
         # in plan.metadata["user_request"].
-        # After the fix, _print_user_message should be called AFTER _handle_aborted_session,
+        # After the fix, _print_user_message should be called AFTER _handle_interrupted_session,
         # so it should see "My cancel reason" in plan.metadata.
         assert len(call_history) >= 1, (
             "_print_user_message was not called at all. "
-            "This may indicate the abort flow was never triggered."
+            "This may indicate the interrupt flow was never triggered."
         )
 
         # The last call to _print_user_message should have the cancel message
@@ -153,12 +153,12 @@ class TestQCancelMessageTerminalOutput:
         assert last_call[1] == "My cancel reason", (
             f"Expected 'My cancel reason' but got '{last_call[1]}'. "
             "This suggests _print_user_message was called before "
-            "_handle_aborted_session populated the metadata."
+            "_handle_interrupted_session populated the metadata."
         )
 
-    def test_q_abort_message_appears_in_report_metadata(self):
+    def test_q_interrupt_message_appears_in_report_metadata(self):
         """
-        The abort message should also be stored in the report metadata
+        The interrupt message should also be stored in the report metadata
         so it appears in report.md.
         """
         mocks = build_mocks()

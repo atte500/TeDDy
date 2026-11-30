@@ -350,8 +350,8 @@ class SessionOrchestrator(IRunPlanUseCase):
                     )
                     return None  # type: ignore
 
-            # 4. Turn Transition — handle abort FIRST, then print user message
-            # (Bug 40: _handle_aborted_session captures the abort message from user;
+            # 4. Turn Transition — handle the interrupt FIRST, then print user message
+            # (Bug 40: _handle_interrupted_session captures the interrupt message from user;
             #  _print_user_message must run after to print it to terminal.)
             if (
                 is_session
@@ -372,7 +372,7 @@ class SessionOrchestrator(IRunPlanUseCase):
                 # termination, and a session that ends here still has to record
                 # what ran, or a later resume would replay the whole plan.
                 interrupted_report = report
-                report = self._handle_aborted_session(report, plan)
+                report = self._handle_interrupted_session(report, plan)
                 if report is None:
                     # Persistence only, never `finalize_turn`: transitioning
                     # would fabricate a next turn for a session that is ending.
@@ -394,7 +394,7 @@ class SessionOrchestrator(IRunPlanUseCase):
             # Also extracts MESSAGE action replies from action_logs as a fallback
             # (see Bug 17: Bug 16's guard prevents MESSAGE replies from being stored
             # in plan.metadata["user_request"]).
-            # Note: runs after _handle_aborted_session so abort-captured messages are printed.
+            # Note: runs after _handle_interrupted_session so interrupt-captured messages are printed.
             if is_session:
                 if pipeline and report:
                     # Pipeline mode: print agent's MESSAGE under correct header
@@ -533,10 +533,10 @@ class SessionOrchestrator(IRunPlanUseCase):
                 else:
                     plan.metadata.pop("pruned_context", None)
 
-    def _handle_aborted_session(
+    def _handle_interrupted_session(
         self, report: ExecutionReport, plan: Optional[Plan]
     ) -> ExecutionReport:
-        """Handles user interaction and metadata updates when a session is aborted."""
+        """Handles user interaction and metadata updates when a session is interrupted."""
         from teddy_executor.core.domain.models import ActionStatus, RunStatus
         from teddy_executor.core.utils.session_notices import format_interrupt_prompt
 

@@ -93,7 +93,7 @@ And the run reports `INTERRUPTED`
 - [x] **Adapter** - Record `INTERRUPTED` for a hand-executed interrupt: inject the shared `InterruptGuard` into the reviewer execution seam at the composition root and bracket `_execute_silently` with `enter_executing()`, so SIGINT drains instead of raising and the killed action logs `ActionStatus.INTERRUPTED` rather than degrading to `FAILURE`.
 - [x] **Env** - Add a `manual`-stage structural hook that fails on a bracketed status prefix emitted outside `ActionDispatcher`, register it in `docs/project/PROJECT.md`'s tooling table, and run it as its own CI quality step.
 - [x] **Core** - Route the reviewer-quit prompt through the interrupt vocabulary: record the pressed key in `ReviewerApp.action_cancel`, carry it on `report.metadata` from `_handle_aborted_execution`, and have `_handle_aborted_session` ask `format_interrupt_prompt(source)` through `ask_question` instead of the retired `Plan aborted.` copy, so one interrupt asks exactly one question.
-- [ ] **Refactor** - Rename the abort-named seams to the interrupt vocabulary (`_handle_aborted_execution` to `_handle_interrupted_execution`, `_handle_aborted_session` to `_handle_interrupted_session`, plus the `abort` test names and comments) with no behaviour change.
+- [x] **Refactor** - Rename the abort-named seams to the interrupt vocabulary (`_handle_aborted_execution` to `_handle_interrupted_execution`, `_handle_aborted_session` to `_handle_interrupted_session`, plus the `abort` test names and comments) with no behaviour change.
 
 ## Implementation Notes
 Recording of the handoff's step 5 (keep the run status forced, not derived): no code deliverable. The assembler only derives `INTERRUPTED` from an `ActionStatus.INTERRUPTED` log, and nothing is in flight on a reviewer quit, so the run status must stay an explicit producer decision — the session boundary needs a run-level signal to prompt at all. For the same reason the yolo drain keeps `SKIPPED` for never-dispatched actions; only an actually killed command reports `INTERRUPTED`.
@@ -228,6 +228,31 @@ That seam is the harness's `mock_user_interactor`, which returns `register_mock(
 The suite moved from 2948 to 2950 passed / 5 skipped — two above baseline for the two new cases exactly — and the three pre-existing suites driving this seam stayed green (12 tests with the new module), because none of their fixtures carries a killed-action log and the ownership rule therefore changed no existing expectation.
 
 One naming follow-up is deliberately out of this commit: `_handle_aborted_session` now names the interrupt vocabulary it produces, so the rename sweep lands as deliverable 14 rather than riding along on a behaviour change.
+
+### Deliverable 14 - One interrupt vocabulary
+
+The sweep ran as asserted string substitutions rather than as two dozen hand-written edits, because `str.replace` silently no-ops on a wrong inventory: each pair carried its counted occurrence and the script exited non-zero on any mismatch, so "did I catch them all" became a failure instead of a hope. It also ran **before** the module `MOVE`, deliberately — the script targets the module's current path, so a failed count aborts ahead of any rename. The run reported `rewrote 7 files` against the six the plan predicted: the inventory was seven all along (two production modules, five test modules) and the prediction miscounted, not the script.
+
+Twenty-eight replacements landed in three shapes. Identifiers: six production sites (`execution_orchestrator.py`'s definition and call, `session_orchestrator.py`'s definition and call) and seven test sites (five in `test_q_cancel_message_terminal_output.py`, two in `test_session_interrupt_prompt.py`). Prose: `execution_orchestrator.py`'s stale docstring plus `session_orchestrator.py`'s three comment lines and its docstring, all still saying "aborted" about handlers that produce `INTERRUPTED`. Names: seven test functions and the test module itself.
+
+Two "abort" senses stayed untouched because they name a different event: `test_teddy_start_aborts_on_empty_message_in_non_interactive_yes` and `test_prompt_for_api_key_abort_persists_nothing_without_raising` are about `typer.Abort` and an aborted setup prompt, not an interrupted run. Renaming them would have been scope creep over a Refactor.
+
+Evidence: a case-insensitive `abort` grep over the seven touched files exits 0 with no output; `ruff format` left all seven unchanged and `ruff check --fix` passed; the six suites driving the renamed seams report `29 passed`; the full suite reports `2950 passed, 5 skipped`, identical to deliverable 13 — the signature of a rename, which moves node ids without adding or removing a case.
+
+Rename map, kept because the earlier Implementation Notes and the Debugger case file legitimately record the pre-rename names:
+
+- `_handle_aborted_execution` → `_handle_interrupted_execution`
+- `_handle_aborted_session` → `_handle_interrupted_session`
+- `test_abort_always_prompts_persists_and_guards_transition` → `test_interrupt_always_prompts_persists_and_guards_transition`
+- `test_abort_with_new_message_continues_session` → `test_interrupt_with_new_message_continues_session`
+- `test_aborted_plan_preserves_manually_executed_logs` → `test_interrupted_plan_preserves_manually_executed_logs`
+- `test_aborted_review_narrates_manually_executed_action` → `test_interrupted_review_narrates_manually_executed_action`
+- `test_aborted_review_writes_no_marker` → `test_interrupted_review_writes_no_marker`
+- `test_q_abort_message_printed_to_terminal` → `test_q_interrupt_message_printed_to_terminal`
+- `test_q_abort_message_appears_in_report_metadata` → `test_q_interrupt_message_appears_in_report_metadata`
+- `test_abort_handling_regression.py` → `test_interrupt_handling_regression.py`
+
+The slice's earlier notes and the case file keep their old spellings on purpose: they are the record of the state those deliverables found, and rewriting them would claim the vocabulary was already unified. What must not stay stale is a **contract** claim, which is why the architecture docs this slice falsified are corrected in the As-Built pass that closes it.
 
 ## Verification
 1. **Reviewer quit leaves a report:**

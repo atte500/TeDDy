@@ -67,7 +67,7 @@ def test_reviewer_quit_asks_the_framed_interrupt_prompt(mock_user_interactor: An
     report = _interrupted_report(metadata={"interrupt_source": "q"})
 
     # Act
-    result = orchestrator._handle_aborted_session(report, None)
+    result = orchestrator._handle_interrupted_session(report, None)
 
     # Assert
     mock_user_interactor.ask_question.assert_called_once_with(
@@ -85,7 +85,7 @@ def test_killed_action_leaves_the_question_to_the_session_loop(
     report = _interrupted_report(action_logs=[_killed_action_log()])
 
     # Act
-    result = orchestrator._handle_aborted_session(report, None)
+    result = orchestrator._handle_interrupted_session(report, None)
 
     # Assert
     mock_user_interactor.ask_question.assert_not_called()

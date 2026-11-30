@@ -17,7 +17,7 @@ Implements the `IRunPlanUseCase` inbound port as a decorator-style service that 
 - [`IFileSystemManager`](../ports/outbound/file_system_manager.md): Reads the plan file and persists the report.
 - [`IPlanValidator`](../ports/inbound/plan_validator.md): Runs pre-flight validation.
 - [`IPlanParser`](../ports/inbound/plan_parser.md): Parses raw plan content.
-- [`IUserInteractor`](../ports/outbound/user_interactor.md): Prompts the user when a plan aborts.
+- [`IUserInteractor`](../ports/outbound/user_interactor.md): Prompts the user when a plan is interrupted.
 - [SessionLifecycleManager](/src/teddy_executor/core/services/session_lifecycle_manager.py): Owns the resume funnel, the tee guard, finalization, and replan triggers.
 - [SessionReplanner](/src/teddy_executor/core/services/session_replanner.py): Builds failure reports for non-session runs.
 - [`ContextService`](./context_service.md): Gathers context when the turn arrives without one.
@@ -32,6 +32,8 @@ Implements the `IRunPlanUseCase` inbound port as a decorator-style service that 
 - `single_gather_per_turn`: A provided `project_context` is forwarded as-is; the in-execute re-gather runs only when `project_context is None`. That fallback gather passes its session-directory cache path as `session_root`, so the partition gates on the session being rendered.
 - `harvest_before_validation`: Pruned paths are recorded before validation so they persist across a replan.
 - `history_log_never_at_root`: The tee path is redirected under `.tmp/` when it would resolve to the project root.
+- `interrupt_prompt_ownership`: The boundary asks how to proceed only when no command was killed. The discriminator is the presence of an `ActionStatus.INTERRUPTED` log: the assembler derives it from a child the shell adapter actually terminated, and a killed command already leaves the session loop holding the guard, which asks for that same press. A reviewer quit leaves no such log, so this boundary asks, naming the key from `report.metadata["interrupt_source"]` through `format_interrupt_prompt`.
+- `interrupt_persistence`: An interrupt that ends the session persists `report.md` through `SessionLifecycleManager.persist_report` before returning `None`. Persistence is kept separate from `finalize_turn`, which would also transition and fabricate a next turn for a session that is ending.
 - `fallback_model_precedence`: `_gather_fallback_context` resolves the effective model exactly as the planner does (`model_override`, then the persona entry, then `llm.model`) and threads it into the context window, the system-prompt token count, and the context gathering. The carried `model` key is display data only.
 
 ## Inbound Ports
@@ -43,13 +45,14 @@ Implements the `IRunPlanUseCase` inbound port as a decorator-style service that 
 ## Data Contracts
 - **`ExecutionReport`** (`teddy_executor.core.domain.models.execution_report`): Produced and returned by every run.
 - **`Plan`** (`teddy_executor.core.domain.models.plan`): The parsed turn plan; its `metadata` carries `Status`, `Agent`, `user_request`, and `pruned_context`.
+- **`ExecutionReport.metadata["interrupt_source"]`** (str, optional): The key the operator pressed, read by `_handle_interrupted_session` to name it in the interrupt prompt. Absent when nothing recorded a press.
 - **`ProjectContext`** (`teddy_executor.core.domain.models.project_context`): Gathered, pruned, and harvested.
 
 ## Operations
 
 ### `execute(plan=None, plan_content=None, plan_path=None, require_approval=True, message=None, project_context=None, pipeline=False) -> ExecutionReport`
 - **Preconditions:** At most one of `plan`, `plan_content`, or `plan_path` supplies the plan; an empty `message` signals termination.
-- **Postconditions:** Returns the `ExecutionReport` for the turn. In session mode it harvests pruned context, persists `report.md`, and finalizes the turn. A pipeline turn ending with a non-empty MESSAGE sets `awaiting_reply` and skips finalization. An empty communication reply returns `None` and prints a termination notice.
+- **Postconditions:** Returns the `ExecutionReport` for the turn. In session mode it harvests pruned context, persists `report.md`, and finalizes the turn. A pipeline turn ending with a non-empty MESSAGE sets `awaiting_reply` and skips finalization. An empty communication reply returns `None` and prints a termination notice. An empty interrupt reply persists `report.md` before returning `None`, so a later resume cannot replay a half-executed plan.
 - **Exceptions:** Propagates a parse error when not in session mode; a session-mode parse error triggers a replan instead.
 
 ### `resume(session_name, require_approval=True, project_context=None, pipeline=False, message=None)`

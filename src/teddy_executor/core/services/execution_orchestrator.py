@@ -309,10 +309,10 @@ class ExecutionOrchestrator(IRunPlanUseCase):
 
         raise ValueError("Must provide either plan, plan_content, or plan_path")
 
-    def _handle_aborted_execution(
+    def _handle_interrupted_execution(
         self, plan: Plan, start_time: datetime, message: Optional[str]
     ) -> ExecutionReport:
-        """Generates a report for an execution aborted by the user."""
+        """Generates a report for an execution interrupted by the user."""
         from dataclasses import replace
         from teddy_executor.core.domain.models import RunStatus
 
@@ -401,7 +401,7 @@ class ExecutionOrchestrator(IRunPlanUseCase):
                 plan, require_approval, project_context=project_context
             )
             if reviewed_plan is None:
-                return self._handle_aborted_execution(plan, start_time, message)
+                return self._handle_interrupted_execution(plan, start_time, message)
 
             if reviewed_plan.is_session:
                 self._write_execution_started_marker(reviewed_plan, plan_path)
