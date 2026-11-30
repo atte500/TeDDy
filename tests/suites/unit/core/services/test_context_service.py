@@ -280,8 +280,9 @@ def test_get_context_handles_multiple_urls_with_parallel_fetch(  # noqa: PLR0913
     # Successful URL should show its content
     assert "Content for https://example.com/success" in result.content
 
-    # Failed URL should show "--- FILE NOT FOUND ---" (since content is None)
-    assert "--- FILE NOT FOUND ---" in result.content
+    # A URL whose fetch failed states the reason rather than a missing file
+    assert "--- FETCH FAILED: Network error ---" in result.content
+    assert "--- FILE NOT FOUND ---" not in result.content
 
     # Another successful URL
     assert "Content for https://example.com/another" in result.content

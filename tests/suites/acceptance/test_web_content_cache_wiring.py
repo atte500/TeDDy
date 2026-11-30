@@ -80,29 +80,44 @@ def test_assembly_serves_a_cached_body_without_a_fetch(
     assert cache.merge_calls == [], "a cache hit must write nothing back"
 
 
-def test_failed_fetch_renders_the_missing_marker_and_merges_nothing(
+def test_a_failed_fetch_renders_the_reason_and_is_not_retried(
     container,
     mock_fs,
     mock_tree_gen,
     mock_inspector,
     mock_config,
 ):
+    """A failed fetch states why in the payload and costs one attempt per session.
+
+    The outcome is the cache's value, so the second assembly must serve it back
+    instead of paying for the same dead URL again. The payload is the only
+    surface that explains the gap, so both turns must name the cause rather than
+    report a missing file.
+    """
     scraper = FakeWebScraper(failures={PDF_URL: TimeoutError("unreachable")})
     cache = FakeWebContentCache()
     container.register(IWebScraper, instance=scraper)
     container.register(IWebContentCache, instance=cache)
 
-    context = _assemble(container, PDF_URL, SESSION_ROOT)
+    first = _assemble(container, PDF_URL, SESSION_ROOT)
+    second = _assemble(container, PDF_URL, SESSION_ROOT)
 
-    assert "--- FILE NOT FOUND ---" in context.content, (
-        "a failed fetch must render the existing missing marker"
+    for context in (first, second):
+        assert "--- FETCH FAILED: unreachable ---" in context.content, (
+            "a failed fetch must render the recorded reason"
+        )
+        assert "--- FILE NOT FOUND ---" not in context.content, (
+            "a rejected fetch is not a missing file"
+        )
+    assert cache.load_calls == [SESSION_ROOT, SESSION_ROOT], (
+        "each assembly must consult the session map"
     )
-    assert cache.load_calls == [SESSION_ROOT], (
-        "assembly must consult the session map even when the fetch fails"
+    assert scraper.calls == [(PDF_URL, {})], (
+        "a recorded failure must not be re-attempted in the same session"
     )
-    assert cache.merge_calls == [], (
-        "a failed fetch must leave no cache entry, so a later turn retries"
-    )
+    assert cache.merge_calls == [
+        (SESSION_ROOT, {PDF_URL: CachedWebContent.of_failure("unreachable")})
+    ], "the failure outcome must be persisted once"
 
 
 def test_a_cached_failure_renders_the_recorded_reason_without_a_fetch(

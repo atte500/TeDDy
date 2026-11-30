@@ -82,11 +82,12 @@ class WebContentService:
             session_root: The session directory, or None when no session is in scope.
 
         Returns:
-            One fetch outcome record per URL that has an outcome. A cache hit is
-            returned verbatim, a stored failure included, because the cache holds
-            outcomes rather than bodies. A URL that fails on this turn states no
-            outcome at all, which its section renders as missing data. No body is
-            capped, because assembly embeds cached content verbatim.
+            One fetch outcome record per requested URL, stating either its body or
+            why it could not be fetched. A cache hit is returned verbatim, because
+            the cache holds outcomes rather than bodies. A fresh failure is
+            recorded like a fresh body, so the session pays for a dead URL once
+            and every later assembly still states its reason. No body is capped,
+            because assembly embeds cached content verbatim.
         """
         entries = self._cache.load_entries(session_root)
         outcomes: dict[str, CachedWebContent] = {}
@@ -98,25 +99,20 @@ class WebContentService:
                 misses.append(url)
         if misses:
             fetched = self._fetch_uncached(misses)
-            successes = {
-                url: CachedWebContent.of_body(body)
-                for url, body in fetched.items()
-                if body is not None
-            }
-            if successes:
-                self._merge_entries(session_root, successes)
-            outcomes.update(successes)
+            if fetched:
+                self._merge_entries(session_root, fetched)
+            outcomes.update(fetched)
         return outcomes
 
-    def _fetch_uncached(self, urls: Sequence[str]) -> dict[str, Optional[str]]:
-        """Fetch every URL concurrently, mapping each failure to None."""
+    def _fetch_uncached(self, urls: Sequence[str]) -> dict[str, CachedWebContent]:
+        """Fetch every URL concurrently, recording one outcome per URL."""
         workers = min(MAX_FETCH_WORKERS, len(urls))
-        bodies: dict[str, Optional[str]] = {}
+        outcomes: dict[str, CachedWebContent] = {}
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = {pool.submit(self._fetch_verbatim, url): url for url in urls}
             for future in as_completed(futures):
-                bodies[futures[future]] = future.result()
-        return bodies
+                outcomes[futures[future]] = future.result()
+        return outcomes
 
     def _read_budget(self) -> int:
         """Resolve the read budget, falling back to the schema default."""
@@ -144,20 +140,25 @@ class WebContentService:
                 exc,
             )
 
-    def _fetch_verbatim(self, url: str) -> Optional[str]:
-        """Fetch one body verbatim, mapping a fetch failure to None.
+    def _fetch_verbatim(self, url: str) -> CachedWebContent:
+        """Fetch one body verbatim, recording a failure as an outcome.
 
         The scraper port documents that it raises on network and HTTP failures,
         so that raise surface is expected rather than a defect. One unreachable
-        URL must not abort a whole payload, and the caller renders the resource
-        as missing data. The failure is therefore recorded at DEBUG: the console
-        runs at the default INFO level, so nothing reaches the operator, while a
-        DEBUG run still shows the URL and the reason. ``exc_info`` stays off,
-        because at ``%(message)s`` the handler would print the trace in full and
-        read like a crash for a failure the coordinator deliberately tolerates.
+        URL must not abort a whole payload, so the failure becomes a record the
+        payload renders as ``--- FETCH FAILED: <reason> ---``. An exception whose
+        message states nothing falls back to its type name, because a marker
+        naming no cause states nothing either.
+
+        The failure is recorded at DEBUG: the console runs at the default INFO
+        level, so nothing reaches the operator, while a DEBUG run still shows the
+        URL and the reason. ``exc_info`` stays off, because at ``%(message)s`` the
+        handler would print the trace in full and read like a crash for a failure
+        the coordinator deliberately tolerates.
         """
         try:
-            return self._web_scraper.get_content(url)
+            return CachedWebContent.of_body(self._web_scraper.get_content(url))
         except Exception as exc:  # Documented raise surface of the scraper port.
-            logger.debug("Fetching %s failed; rendering it as missing: %s", url, exc)
-            return None
+            reason = str(exc).strip() or type(exc).__name__
+            logger.debug("Fetching %s failed; recording the reason: %s", url, reason)
+            return CachedWebContent.of_failure(reason)

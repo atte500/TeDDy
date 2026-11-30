@@ -199,7 +199,12 @@ def test_batch_fetches_a_duplicate_url_once():
     assert bodies == {PDF_URL: CachedWebContent.of_body("alpha")}
 
 
-def test_batch_states_no_outcome_for_a_failed_url_and_merges_only_successes():
+def test_batch_states_a_failure_outcome_and_merges_every_outcome():
+    """A failure is an outcome worth remembering, so it is returned and stored.
+
+    Recording it is what stops the session paying for the same dead URL on every
+    later turn, and the record keeps the reason so the payload can name it.
+    """
     failure = TimeoutError("unreachable")
     scraper = FakeWebScraper(contents={OTHER_URL: "beta"}, failures={PDF_URL: failure})
     cache = FakeWebContentCache()
@@ -208,9 +213,18 @@ def test_batch_states_no_outcome_for_a_failed_url_and_merges_only_successes():
         [PDF_URL, OTHER_URL], session_root=SESSION_ROOT
     )
 
-    assert bodies == {OTHER_URL: CachedWebContent.of_body("beta")}
+    assert bodies == {
+        PDF_URL: CachedWebContent.of_failure("unreachable"),
+        OTHER_URL: CachedWebContent.of_body("beta"),
+    }
     assert cache.merge_calls == [
-        (SESSION_ROOT, {OTHER_URL: CachedWebContent.of_body("beta")})
+        (
+            SESSION_ROOT,
+            {
+                PDF_URL: CachedWebContent.of_failure("unreachable"),
+                OTHER_URL: CachedWebContent.of_body("beta"),
+            },
+        )
     ]
 
 
@@ -297,7 +311,9 @@ def test_batch_records_the_failure_reason_at_debug(caplog):
             [PDF_URL], session_root=SESSION_ROOT
         )
 
-    assert bodies == {}
+    assert bodies == {
+        PDF_URL: CachedWebContent.of_failure("405 Client Error: Method Not Allowed")
+    }
 
     records = [
         record
@@ -317,3 +333,48 @@ def test_batch_records_the_failure_reason_at_debug(caplog):
     message = record.getMessage()
     assert PDF_URL in message
     assert "405 Client Error" in message
+
+
+def test_batch_costs_one_attempt_per_session_for_a_failed_url():
+    """A second assembly in one session must not re-attempt a dead URL."""
+    scraper = FakeWebScraper(failures={PDF_URL: TimeoutError("unreachable")})
+    cache = FakeWebContentCache()
+    service = _service(scraper, cache)
+
+    first = service.fetch_many([PDF_URL], session_root=SESSION_ROOT)
+    second = service.fetch_many([PDF_URL], session_root=SESSION_ROOT)
+
+    expected = {PDF_URL: CachedWebContent.of_failure("unreachable")}
+    assert first == expected
+    assert second == expected
+    assert scraper.calls == [(PDF_URL, {})], (
+        "a recorded failure must be served from the session cache"
+    )
+
+
+def test_batch_falls_back_to_the_exception_type_name_for_a_blank_message():
+    """A reasonless exception still yields a marker that states something."""
+    scraper = FakeWebScraper(failures={PDF_URL: TimeoutError()})
+    cache = FakeWebContentCache()
+
+    bodies = _service(scraper, cache).fetch_many([PDF_URL], session_root=SESSION_ROOT)
+
+    assert bodies == {PDF_URL: CachedWebContent.of_failure("TimeoutError")}
+
+
+def test_absent_session_retries_a_failed_url_on_each_batch():
+    """Without a session there is nowhere to record the outcome."""
+    scraper = FakeWebScraper(failures={PDF_URL: TimeoutError("unreachable")})
+    cache = FakeWebContentCache()
+    service = _service(scraper, cache)
+
+    service.fetch_many([PDF_URL])
+    service.fetch_many([PDF_URL])
+
+    assert scraper.calls == [(PDF_URL, {}), (PDF_URL, {})], (
+        "no session root means no cache, so each assembly retries"
+    )
+    assert cache.merge_calls == [
+        (None, {PDF_URL: CachedWebContent.of_failure("unreachable")}),
+        (None, {PDF_URL: CachedWebContent.of_failure("unreachable")}),
+    ]

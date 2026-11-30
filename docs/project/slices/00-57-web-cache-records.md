@@ -74,7 +74,7 @@ None. Every open question on this seam is settled by measurement or by an owner 
 - [x] **Interface** - Widen `IWebContentCache` to records and move its sole consumer plus all three implementors onto them in one commit, while `fetch_one` still returns a body and `fetch_many` still returns the body map so nothing outside the seam changes.
 - [x] **Migration** - Return records from `fetch_many` and project them in `ContextService`, rendering a failed record with today's marker so the payload stays byte-identical.
 - [x] **Core** - Render `--- FETCH FAILED: <reason> ---` for a failed record, leaving the local-file marker and every non-URL path untouched.
-- [ ] **Core** - Merge every outcome into the session cache so a failed URL costs one attempt per session, and prove it with the MRE and the acceptance scenario.
+- [x] **Core** - Merge every outcome into the session cache so a failed URL costs one attempt per session, and prove it with the MRE and the acceptance scenario.
 - [ ] **Core** - Raise `WebContentFetchError` from `fetch_one` for a cached failure so a READ reports the recorded reason without a new attempt.
 
 ## Implementation Notes
@@ -149,3 +149,20 @@ Decisions this deliverable settled:
 **What the Red step protected.** Two cases failed on the absent marker with 34 passing around them. The survivors included `test_failed_fetch_renders_the_missing_marker_and_merges_nothing` and `test_get_context_handles_multiple_urls_with_parallel_fetch`, which both drive a *fresh* failure: it contributes no outcome key at all, so it still renders the missing marker. That behaviour changes in deliverable 5, not here. A third failing case would have meant the reason map leaked onto a non-URL path.
 
 Count: full suite 2950 passed / 5 skipped — 2949 plus the single added unit case, because the acceptance case was renamed rather than added.
+
+### Deliverable 5 — one attempt per session
+
+`fetch_many` now merges whatever it fetched, with no success-only filter: `_fetch_verbatim` returns `of_body` on success and `of_failure(reason)` on the scraper's documented raise surface, `_fetch_uncached` carries records, and the merge therefore persists a failure exactly like a body. That single removed filter is the entire behaviour change — a dead URL costs one network attempt per session, `teddy resume` included, because the next `load_entries` finds the outcome.
+
+Decisions this deliverable settled:
+
+- **The failure is the cache's value, so it is stored.** A body-only cache forced a retry on every turn; recording the outcome moves the reason into the payload, which reaches both the operator and the model, while the console stays silent. This is why `ARCHITECTURE.md`'s "only successful fetches" invariant had to move, and why the change was partitioned across six deliverables instead of landing as a tweak.
+- **The blank-reason fallback lives in the `except` block.** `str(exc).strip() or type(exc).__name__`, because `of_failure("")` trips its own contract assertion, and `str(exc)` exists only there — a `TimeoutError()` renders `--- FETCH FAILED: TimeoutError ---` rather than a marker naming nothing.
+- **Absent session retries on purpose.** No session root means no cache, so each assembly re-attempts; the case states it so a later reader does not file it as a leak.
+- **`ContextService` needed no edit.** Deliverable 4's two-map projection already renders a reason for any failure record handed to it, which is the evidence that splitting the projection was the right seam.
+
+**The MRE restructure.** Three changes, each required for the proof to mean anything: its `_EmptyCache` discarded every merge, so `fetch attempts across two turns: 1` was unreachable whatever production did; the cache now persists outcomes in memory. Its turn order was INFO-then-DEBUG, so once failures were memoized the DEBUG turn became a cache hit and the reason verdict flipped for a reason unrelated to the fix; the DEBUG turn now comes first, and one attempt serves both verdicts. And the `replica` mode is gone: the replica returns `Optional[str]` bodies and could never satisfy an attempt-count verdict, so a documented mode guaranteed to fail was worse than no mode. The replica file stays on disk as the historical artifact case file 05 links.
+
+Red → Green evidence: 7 failed / 47 passed across the three suites, with the MRE reporting `fetch attempts across two turns: 2`; then 54 passed, and the MRE reporting `console lines at INFO: 0`, `traceback rendered: False`, `failure reason recorded at DEBUG: True`, `fetch attempts across two turns: 1`, `PASS`.
+
+Count: full suite 2953 passed / 5 skipped — 2950 plus the three added unit cases, since the batch case and the acceptance case were renamed and the fresh-failure URL case was retargeted.
