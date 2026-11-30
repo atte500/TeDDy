@@ -771,26 +771,16 @@ class SessionLifecycleManager:
         self._replanner.trigger_replan_turn(next_turn_dir)
         return report
 
-    def finalize_turn(
-        self,
-        plan_path: str,
-        report: ExecutionReport,
-        is_validation_failure: bool = False,
-        plan: Optional[Any] = None,
-    ) -> str:
-        """Persists the report and transitions to the next turn."""
+    def persist_report(self, plan_path: str, report: ExecutionReport) -> None:
+        """Writes the turn's ``report.md`` and clears the in-flight marker.
+
+        The persistence half of ``finalize_turn``, exposed on its own because an
+        interrupt that ends the session must record what ran without creating a
+        successor turn: the report is then the turn's whole legacy, and nothing
+        may replay its plan on resume.
+        """
         turn_dir = Path(plan_path).parent
-        meta_path = turn_dir / "meta.yaml"
 
-        # Read current cost from meta.yaml
-        turn_cost = 0.0
-        if self._file_system_manager.path_exists(str(meta_path)):
-            meta_content = self._file_system_manager.read_file(str(meta_path))
-            meta_loaded = yaml.safe_load(str(meta_content))
-            meta = meta_loaded if isinstance(meta_loaded, dict) else {}
-            turn_cost = meta.get("turn_cost", 0.0)
-
-        # 1. Persist the report to the current turn directory
         formatted_report = self._report_formatter.format(report)
         # Use root-relative path for report persistence to ensure context discovery
         report_file_path = self._session_service.to_root_relative(turn_dir, "report.md")
@@ -807,6 +797,27 @@ class SessionLifecycleManager:
         if self._file_system_manager.path_exists(marker_path):
             self._file_system_manager.remove_path(marker_path)
 
+    def finalize_turn(
+        self,
+        plan_path: str,
+        report: ExecutionReport,
+        is_validation_failure: bool = False,
+        plan: Optional[Any] = None,
+    ) -> str:
+        """Persists the report, then transitions to the next turn."""
+        self.persist_report(plan_path, report)
+
+        turn_dir = Path(plan_path).parent
+        meta_path = turn_dir / "meta.yaml"
+
+        # Read current cost from meta.yaml
+        turn_cost = 0.0
+        if self._file_system_manager.path_exists(str(meta_path)):
+            meta_content = self._file_system_manager.read_file(str(meta_path))
+            meta_loaded = yaml.safe_load(str(meta_content))
+            meta = meta_loaded if isinstance(meta_loaded, dict) else {}
+            turn_cost = meta.get("turn_cost", 0.0)
+
         # Extract manual pruning paths from plan metadata
         pruned_paths = []
         if plan:
@@ -814,7 +825,6 @@ class SessionLifecycleManager:
             if raw_pruned:
                 pruned_paths = [p.strip() for p in raw_pruned.split(",") if p.strip()]
 
-        # 2. Transition to next turn
         return self._session_service.transition_to_next_turn(
             plan_path=plan_path,
             execution_report=report,

@@ -86,7 +86,7 @@ And the run reports `INTERRUPTED`
 - [x] **Migration** - Widen `_handle_aborted_session` to accept `INTERRUPTED` alongside `ABORTED` and pin both branches, so the producer can flip without a broken consumer.
 - [x] **Core** - Flip `_handle_aborted_execution` to force `RunStatus.INTERRUPTED`, keeping it an explicit producer decision rather than a value derived from an action log, and update the run-status assertions that follow it.
 - [x] **Cleanup** - Retire the `ABORTED` arm and the `RunStatus.ABORTED` enum member, migrating every remaining fixture and assertion, so the console and `report.md` render one interrupt vocabulary end to end.
-- [ ] **Refactor** - Split `finalize_turn` into `persist_report` (format, write, clear the in-flight marker) and the next-turn transition, with `finalize_turn` delegating to both; behaviour unchanged.
+- [x] **Refactor** - Split `finalize_turn` into `persist_report` (format, write, clear the in-flight marker) and the next-turn transition, with `finalize_turn` delegating to both; behaviour unchanged.
 - [ ] **Core** - Persist the report on the interrupt path before terminating: invoke only the persistence half on an empty reply so a later `teddy resume` never replays a half-executed plan, and migrate the existing "finalize_turn not called" expectation.
 - [ ] **Interface** - Add the interrupt prompt contract to `core/utils/session_notices`: `format_interrupt_prompt(source)` rendering `Plan interrupted (pressed `<key>`). How do you want to proceed?`, with unit tests covering the recorded-key and Ctrl+C default branches.
 - [ ] **Migration** - Drive one prompt flow from all four notice sites: render `format_interrupt_prompt` through `ask_question` when a human is present, print `format_termination_notice("Session terminated.")` on an empty reply, keep the one-line notice where no human can answer, and retire `format_interrupt_notice` and its pinned tests once neither file emits it.
@@ -133,6 +133,18 @@ Three names replaced the retired ones: `create_interrupt_report` and `make_inter
 `test_abort_handling_regression.py` parameterized its two scenarios over `(ABORTED, INTERRUPTED)` solely to prove that window, so with one member left the parameterization held a single value and asserted one path twice. Collapsing it is why the suite total drops from 2932 to 2930: each scenario still drives the real `SessionOrchestrator` through the prompt-and-guard path, so this is a consolidation rather than a coverage loss. The q-cancel fixture was the interesting migration: with `RunStatus.ABORTED` the narrowed predicate returns the report untouched, so that test now proves the predicate is the gate that selects the whole interrupt flow rather than a decoration on it.
 
 Two follow-ups were deliberately kept out of this commit. The identifiers `_handle_aborted_execution` and `_handle_aborted_session` now name the interrupt vocabulary they produce, so a rename sweep is recorded as its own Refactor deliverable rather than bundled with a deletion. The two architecture docs this commit falsified are corrected in the As-Built pass, which is gated on the slice's last deliverable and would be rework now that deliverable 7 rewrites the session boundary's prompt copy.
+
+### Deliverable 7 - Report persistence as its own seam
+
+Typed **Refactor**, so no test was written and the suite was the oracle: 2930 passed / 5 skipped, identical to deliverable 6, which is what a behaviour-preserving extraction must produce. The targeted run (32 passed) covered the three lifecycle suites plus the session-orchestrator suites before the full gate.
+
+The split exists for deliverable 8, not for readability. An interrupt that ends the session must record what ran and must **not** create a successor turn, so calling `finalize_turn` wholesale on the empty-reply path would fabricate a next turn for a dead session. `persist_report` is deliberately narrow — `plan_path` and `report` only — because the `meta.yaml` cost read and the `pruned_context` extraction are transition inputs; letting either drift into the persistence half would hand deliverable 8 a back door to transition.
+
+Statement order is unchanged, not merely equivalent. The original body read `meta.yaml` first and wrote the report second; the extraction keeps the report write first and the meta read second inside `finalize_turn`, so no filesystem-failure window moved. Fixing that ordering would be a behaviour change, not a refactor, and it is out of scope here.
+
+One hazard is now on record rather than left as a surprise for the next deliverable: `tests/suites/unit/core/services/test_session_primary_path_pruning.py:63` hand-writes a fake with its own `finalize_turn` signature instead of a spec'd mock, so it will not grow `persist_report` on its own, and `test_session_orchestrator_empty_message.py:86` still asserts `finalize_turn` is *not* called on an empty reply — both are deliverable 8's migrations.
+
+`SessionLifecycleManager` gained a documented seam without gaining a design doc, which remains recorded against the As-Built pass.
 
 ## Verification
 1. **Reviewer quit leaves a report:**
