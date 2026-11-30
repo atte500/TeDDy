@@ -39,16 +39,22 @@ def test_timeout_captures_partial_output(monkeypatch, tmp_path):
     TestEnvironment(monkeypatch, tmp_path).setup().with_real_shell().with_real_config()
     adapter = CliTestAdapter(monkeypatch, tmp_path)
 
-    # 1. Setup a local config with a short timeout
+    # 1. Setup a local config whose timeout outlasts a cold interpreter start,
+    # because the assertions below need the child to have printed before the
+    # deadline fires.
+    timeout_seconds = 2.0
     teddy_dir = tmp_path / ".teddy"
     teddy_dir.mkdir(parents=True, exist_ok=True)
     config_file = teddy_dir / "config.yaml"
     config_file.write_text(
-        "execute:\n  default_timeout_seconds: 0.2\n", encoding="utf-8"
+        f"execute:\n  default_timeout_seconds: {timeout_seconds}\n", encoding="utf-8"
     )
 
-    # 2. Define a plan with a command that prints then hangs
-    script = "import sys, time; print('Partial progress'); sys.stdout.flush(); time.sleep(0.4)"
+    # 2. Define a plan with a command that prints then sleeps far past the
+    # deadline, so a slow runner cannot let it finish and skip the timeout path.
+    script = (
+        "import sys, time; print('Partial progress'); sys.stdout.flush(); time.sleep(8)"
+    )
     plan = (
         MarkdownPlanBuilder("Partial Output Plan")
         .add_execute(f'python -c "{script}"', description="Prints then hangs")
@@ -61,7 +67,7 @@ def test_timeout_captures_partial_output(monkeypatch, tmp_path):
     # 4. Assertions
     entry = report.action_logs[0]
     assert "Partial progress" in entry.details.get("stdout", "")
-    assert "timed out after 0.2 seconds" in report.stdout.lower()
+    assert f"timed out after {timeout_seconds} seconds" in report.stdout.lower()
     assert "124" in report.stdout  # The exit code for timeout should be in the report
 
 
