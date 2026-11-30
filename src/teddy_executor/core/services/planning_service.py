@@ -131,8 +131,8 @@ class PlanningService(IPlanningUseCase):
             (turn_path / "input.md").as_posix(), full_context
         )
 
-        response, token_count, plan_content, turn_cost = run_interruptible(
-            lambda: self._run_planning_phase(
+        response, token_count, plan_content, turn_cost = (
+            self._run_interruptible_generation(
                 messages, model, meta, llm_overrides, agent_name=agent_name
             )
         )
@@ -205,6 +205,34 @@ class PlanningService(IPlanningUseCase):
             agent_name=agent_name,
         )
         return response, token_count, plan_content, turn_cost
+
+    def _run_interruptible_generation(
+        self,
+        messages: list[Dict[str, str]],
+        model: str,
+        meta: Dict[str, Any],
+        llm_overrides: Optional[Dict[str, Any]],
+        *,
+        agent_name: str,
+    ) -> tuple[Any, int, str, float]:
+        """Run the planning phase on the worker, erasing the wait on a quit.
+
+        The wait lives on the worker, so a quit unwinds this thread while the
+        worker stays blocked: without this erase the transient line survives and
+        the boundary notice prints on top of it. When the worker's own late
+        erase does run it has already landed, so this is a no-op rather than a
+        second stop.
+        """
+        try:
+            return run_interruptible(
+                lambda: self._run_planning_phase(
+                    messages, model, meta, llm_overrides, agent_name=agent_name
+                )
+            )
+        except KeyboardInterrupt:
+            if self._user_interactor:
+                self._user_interactor.end_waiting()
+            raise
 
     def _perform_generation_with_retry(
         self,

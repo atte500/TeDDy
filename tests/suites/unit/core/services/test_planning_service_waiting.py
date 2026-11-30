@@ -8,6 +8,7 @@ names the persona that is answering, so the transient line stays informative
 without repeating the turn/session banner above it.
 """
 
+import threading
 from typing import Any
 
 import pytest
@@ -29,6 +30,7 @@ from tests.harness.setup.mocking import (
 AGENT = "pathfinder"
 EXPECTED_LABEL = f"Waiting for {AGENT} to respond..."
 PLAN_CONTENT = "# Plan\nContent"
+TURN_DIR = "sessions/20260101_120000-demo/02"
 
 
 def _register_llm(container: Any, max_retries: int = 3) -> POSIXPathMock:
@@ -118,9 +120,15 @@ def test_the_wait_ends_when_the_completion_raises(env: Any) -> None:
     _assert_single_wait(interactor)
 
 
-def test_the_turn_header_states_the_turn_without_the_waiting_label(env: Any) -> None:
+def _arrange_full_turn(
+    env: Any,
+) -> tuple[PlanningService, POSIXPathMock, POSIXPathMock]:
+    """Arrange one whole ``generate_plan`` turn over fully doubled ports.
+
+    Returns the service, the LLM double, and the interactor, so a case arranges
+    only the completion it needs and observes the surface the turn writes to.
+    """
     service, mock_llm = _service(env)
-    mock_llm.get_completion.return_value = completion_response(PLAN_CONTENT)
     mock_llm.validate_config.return_value = []
     mock_llm.supports_pricing.return_value = True
     mock_llm.get_token_count.return_value = 1000
@@ -135,14 +143,19 @@ def test_the_turn_header_states_the_turn_without_the_waiting_label(env: Any) -> 
         header="H", content="C", scoped_paths={}
     )
     env.mock_port(IUserInteractor)
-    interactor = env.get_mock_user_interactor()
+    return service, mock_llm, env.get_mock_user_interactor()
+
+
+def _drive_turn(service: PlanningService) -> None:
+    """Run one whole turn for the session named in ``TURN_DIR``."""
+    service.generate_plan(user_message="ship it", turn_dir=TURN_DIR, context_files={})
+
+
+def test_the_turn_header_states_the_turn_without_the_waiting_label(env: Any) -> None:
+    service, _, interactor = _arrange_full_turn(env)
 
     # Act
-    service.generate_plan(
-        user_message="ship it",
-        turn_dir="sessions/20260101_120000-demo/02",
-        context_files={},
-    )
+    _drive_turn(service)
 
     # Assert: the header states the turn and its session only. Every mode
     # already names the persona once at startup, and the transient line — the
@@ -155,6 +168,38 @@ def test_the_turn_header_states_the_turn_without_the_waiting_label(env: Any) -> 
     ]
     assert len(headers) == 1
     assert "[02] demo[/cyan]" in headers[0]
+
+
+def test_an_interrupted_wait_is_erased_on_the_thread_that_catches_it(env: Any) -> None:
+    service, mock_llm, interactor = _arrange_full_turn(env)
+    mock_llm.get_completion.side_effect = KeyboardInterrupt
+    calling_thread = threading.current_thread()
+    erased_on: list[threading.Thread] = []
+    interactor.end_waiting.side_effect = lambda: erased_on.append(
+        threading.current_thread()
+    )
+
+    # Act / Assert: the quit reaches the caller unchanged, so the boundary that
+    # prints the notice still owns the wording.
+    with pytest.raises(KeyboardInterrupt):
+        _drive_turn(service)
+
+    # Assert: the last erase runs here. A real quit unwinds this thread while
+    # the worker stays blocked, so its own ``finally`` is unreachable and the
+    # transient line would otherwise survive under the boundary notice.
+    assert erased_on, "the interrupted wait must be erased"
+    assert erased_on[-1] is calling_thread
+
+
+def test_a_completed_wait_is_erased_exactly_once(env: Any) -> None:
+    service, _, interactor = _arrange_full_turn(env)
+
+    # Act
+    _drive_turn(service)
+
+    # Assert: the interrupt handler does not fire on a clean completion, so a
+    # successful turn still owns exactly one erase.
+    interactor.end_waiting.assert_called_once_with()
 
 
 def test_a_retry_stays_inside_one_wait(env: Any) -> None:
