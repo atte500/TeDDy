@@ -1,0 +1,108 @@
+# Slice: Waiting-Indicator Teardown, Drawing Surface, and Banner Contraction
+- **Status:** Planned
+- **Milestone:** None (ad-hoc)
+- **Depends On:** None
+- **Specs:** None
+- **Prototype:** [`replica_console_waiting_indicator.py`](../../../spikes/debug/waiting-indicator/replica_console_waiting_indicator.py), [`replica_planning_generation_seam.py`](../../../spikes/debug/waiting-indicator/replica_planning_generation_seam.py)
+- **Component Docs:** [WaitingIndicator](../../architecture/adapters/outbound/console_waiting_indicator.md), [Tee](../../architecture/core/utils/io.md), [PlanningService](../../architecture/core/services/planning_service.md)
+- **Scope Slug:** `waiting-teardown`
+
+## Goal
+A user waiting on a slow model sees the persona named twice within three lines, an interrupt notice glued onto the spinner's own line, and the spinner's redraw byte stream inside `history.log`. Remove all three at their sources — the banner's duplicate copy, the erase moving to the interrupt-receiving thread, and the transient line drawing on the terminal behind the log mirror — while adding the elapsed wait time the transient line was missing.
+
+## Context
+- `docs/project/debugging/05-waiting-indicator-teardown-and-logs.md`: the case file for this defect, with all three causes and both behavioural fixes proven in sandbox replicas. Its `## Solution` is the specification this slice implements; nothing in `src/` has been touched yet.
+- `core/utils/io.py`: `Tee.__enter__` replaces `sys.stdout` and `sys.stderr` with `_TeeWriter` for the whole turn, and `_TeeWriter` keeps the replaced stream as `_original`. `presentation_stream(stream)` unwraps it and returns any other stream unchanged.
+- `adapters/outbound/console_waiting_indicator.py`: `WaitingIndicator(console, live_factory, exit_hooks)` gates on the **injected** console's `is_terminal`, builds its region through the injected factory, renders `{glyph} {message}` from a frame counter, and erases through `_teardown` after clearing `_live` and unregistering the hook.
+- `adapters/outbound/console_interactor.py:54`: the console is built as `Console(theme=inline_code_theme(), stderr=True)` with **no explicit `file`**, so rich resolves `sys.stderr` at write time — after `Tee` has wrapped it.
+- `core/services/planning_service.py`: `waiting_label(agent_name)` is the one wording source; the turn banner renders it at line 62 and the transient line at line 229, inside `_perform_generation_with_retry`, which `run_interruptible` executes on the `interruptible-call` daemon worker. `raise_interrupt` delivers SIGINT to the **main** thread.
+- `core/utils/interrupt_guard.py`: the precedent for an injected clock — `monotonic: Callable[[], float]` supplied by the production bind site (`time.monotonic`) and by a controllable fake in tests.
+- `tests/suites/unit/core/utils/test_io.py`: the existing `Tee` suite, the natural home for the new pure helper's cases.
+- Measured non-terminal behaviour: with no terminal attached, rich's `Live` renders (six renders in a 0.5 s draw) but writes **zero bytes**, so a piped run and the in-process `CliRunner` harness can never observe the transient line. The acceptance journey therefore stays pinned by the existing suite, and the only acceptance change is migrating the assertion the banner contraction invalidates. That assertion is `test_ai_telemetry.py:217` (`Waiting for pathfinder to respond in combined_output`); the migration target is `Agent: Pathfinder` in the same `combined_output`, because `_echo_config_success` prints the canonical persona once at startup and both entry points call it unconditionally.
+- Precedent for scope placement: `00-53`…`00-56` are ad-hoc slices under `Milestone: None (ad-hoc)`, because Milestone 04 is `Completed` and Milestones 05–08 enumerate requirements that do not include this defect.
+
+## Scenarios
+
+> As a user waiting on a slow or local model, I want to see how long the wait has been going so that a long generation is distinguishable from a hung process.
+
+```gherkin
+Given a terminal session and a model that takes over a minute to answer
+When the plan is being generated
+Then the transient line shows a parenthesised elapsed prefix that keeps growing
+And the persona is named once, on that line, not twice
+```
+
+> As a user reading a session's audit trail, I want the animation kept out of it.
+
+```gherkin
+Given a run whose streams are mirrored into history.log by Tee
+When the plan is being generated
+Then history.log holds the turn header, the telemetry, and the retry notices
+And it holds no spinner frame and no carriage return
+```
+
+> As a user who interrupts a long generation, I want the notice on a clean line.
+
+```gherkin
+Given a generation in flight on the interruptible worker
+When I press q or Ctrl+C
+Then the transient line is erased before the interrupt notice prints
+And the cursor is visible at the shell prompt
+```
+
+## Edge Cases
+- **Mirrored stream**: If the console's `file` is a `_TeeWriter`, then the region draws on the terminal behind the mirror, because the animation is terminal-only presentation while the banner and telemetry keep reaching the log.
+- **Unmirrored stream**: If the console's `file` is any other stream, then the drawing console is the injected console itself, because a run without a `Tee` must stay byte-identical.
+- **Non-terminal console**: If the injected console is not a terminal, then nothing is drawn and no hook is registered, because `Live.stop()` renders and would corrupt redirected logs — and the gate keeps reading the **injected** console, never the derived one.
+- **Zero elapsed**: If the first frame renders, then the field reads `(0s)`, because the anchor is set at `begin` and floored to whole seconds.
+- **Sub-minute**: If 45 seconds have elapsed, then the field reads `(45s)`.
+- **Exact minute**: If 60 seconds have elapsed, then the field reads `(1m0s)`, because every unit from the highest nonzero is rendered and nothing is zero-padded.
+- **Exact hour**: If 3600 seconds have elapsed, then the field reads `(1h0m0s)`, so `59m59s` to `1h0m0s` does not narrow the field.
+- **Mixed**: If 3809 seconds have elapsed, then the field reads `(1h3m29s)`.
+- **Retry inside one wait**: If a retry follows an empty response, then the anchor is not reset, because one region spans every attempt and the elapsed time is the user's actual wait.
+- **Concurrent teardown**: If `end()` runs on the interrupting thread while the worker's late `finally` also calls it, then the region stops exactly once, because the check-then-clear of `_live` is guarded by one lock.
+- **Normal completion**: If the completion succeeds, then `begin_waiting` and `end_waiting` each run once, on the worker thread.
+- **Interrupted wait**: If the wait is interrupted, then `end_waiting` runs once more on the thread that catches `KeyboardInterrupt`, and the interrupt re-raises unchanged, because the worker's `finally` is unreachable from a real quit.
+- **Abandoned region at exit**: If the process exits with the region open, then the exit hook still erases it, because that path is unchanged by the lock.
+
+## Key Unknowns
+- None. The case file's three causes are each proved by probe (entries 5, 6, 7) and both behavioural fixes are verified in `replica_console_waiting_indicator.py` and `replica_planning_generation_seam.py` with their original symptoms pinned by `01-interrupt-teardown-mre.py` and `02-tee-sink-mre.py`. The elapsed field's exact presentation was settled with the user (case file entry 19), and the non-terminal measurement (entry 12) closes the question of whether an acceptance test can observe the transient line.
+
+## Impact
+1. `[NEW]` `core/utils/io.presentation_stream` — One pure helper beside `Tee` unwrapping a `_TeeWriter` to its `_original`, so no caller imports the private class. Additive: no existing caller changes.
+2. `[MIGRATE]` `WaitingIndicator.begin` — Derive the drawing console from `presentation_stream(self._console.file)`, returning the injected console untouched when nothing mirrors it. The terminal gate keeps reading `self._console`.
+3. `[EXTEND]` `WaitingIndicator.__init__` — A fourth required constructor dependency, `monotonic: Callable[[], float]`, mirroring `InterruptGuard`. **Recorded migration plan for a shared seam (`git grep` count 3):** the parameter is added and every site migrated in the same commit — `create_indicator` binds `time.monotonic`, and the two unit construction sites pass a controllable fake. No default is provided, so constructor-injection purity holds and a missed site fails at import rather than silently inventing a clock.
+4. `[NEW]` `console_waiting_indicator.format_elapsed` — The one pure formatter for the elapsed field: floor to whole seconds, `Ns` below a minute, `NmNs` below an hour, `NhNmNs` above it, no space, no padding, no day unit.
+5. `[MIGRATE]` `WaitingIndicator._render` — Render `{glyph} ({elapsed}) {message}`, anchored at `begin` and never reset by a retry.
+6. `[MIGRATE]` `WaitingIndicator` `_live` transitions — Guard the check-then-clear with one lock so `end()` on the interrupting thread cannot race the worker's late `finally` into a double stop.
+7. `[MIGRATE]` `PlanningService.generate_plan` banner — Drop the `| {waiting_label(agent_name)}` term, leaving the turn and session only, because `_echo_config_success` states `Agent: <persona>` once at startup in every mode. `waiting_label` itself survives for the transient line.
+8. `[MIGRATE]` `PlanningService.generate_plan` — Catch `KeyboardInterrupt` around the single `run_interruptible` call, erase the wait there, and re-raise unchanged, because the interrupt is delivered to the polling thread while the wait is held on the worker.
+9. `[MIGRATE]` Acceptance and unit assertions that pin the removed banner wording — `tests/suites/acceptance/test_ai_telemetry.py` re-points to the startup identity line, and the two casing-suite docstrings lose their claim about a header that no longer names the persona.
+10. `[MIGRATE]` Component docs and `ARCHITECTURE.md` — Record the derived drawing surface, the elapsed clock and its format rule, the teardown lock, the banner contraction, and the interrupt-thread erase; plus the deliberate divergence from slice `04-02`'s single-sourced-label invariant.
+
+**Excluded from this slice:** `core/ports/outbound/user_interactor.py` and `adapters/outbound/console_interactor.py` are unchanged. The `draws_waiting_indicator()` predicate the case file designed was for a non-terminal non-pipeline run that kept the banner's wording; with the wording gone in every mode that case does not exist, so no port operation, adapter override, or composition-root wiring is needed.
+
+## Deliverables
+- [ ] **Core** — Add `presentation_stream(stream)` beside `Tee` in `core/utils/io.py`, with unit cases for a mirrored stream unwrapping to its terminal and a plain stream passing through.
+- [ ] **Core** — Contract the turn banner to the turn and session only in `PlanningService.generate_plan`, migrating `test_ai_telemetry.py`'s banner assertion to the startup identity line and the two casing-suite docstrings, and add one unit case pinning that the turn header carries no waiting label.
+- [ ] **Core** — Erase the wait on the thread that catches `KeyboardInterrupt` around the single `run_interruptible` call in `generate_plan`, re-raising unchanged, with one case asserting the final erase happens on the calling thread after an interrupted wait and one control case asserting a completed wait erases exactly once.
+- [ ] **Adapter** — Draw the indicator's region on `presentation_stream(self._console.file)` while the terminal gate keeps reading the injected console, with unit cases proving a mirrored console draws on the terminal behind the mirror and an unmirrored console is used unchanged.
+- [ ] **Adapter** — Take `monotonic` as the fourth constructor dependency and render the parenthesised elapsed prefix through `format_elapsed`, migrating `create_indicator`, both unit construction sites, and the transient-line assertion in the same commit; cover `(0s)`, `(45s)`, `(1m0s)`, `(1h0m0s)`, `(1h3m29s)`, and one case proving a retry does not reset the anchor.
+- [ ] **Adapter** — Guard the `_live` check-then-clear with one lock so a concurrent `end()` on the interrupting thread and the worker's late `finally` stop the region exactly once.
+- [ ] **Cleanup** — Update the `WaitingIndicator`, `Tee`, and `PlanningService` component pages and `ARCHITECTURE.md`, then sweep for stale references to the removed banner wording.
+
+## Implementation Notes
+None yet; findings are recorded here per deliverable as they land.
+
+## Verification
+1. **Elapsed prefix:**
+   Run `uv run teddy start -m "plan a small refactor"` against a slow or local model.
+   Confirm the transient line reads `⠼ (3s) Waiting for <persona> to respond...` and that the field grows through `1m0s` without narrowing.
+2. **Banner contraction:**
+   Confirm the turn header reads `[01] <session>` with no waiting suffix, and that `Agent: <persona>` appeared once at startup.
+3. **Clean audit log:**
+   Run a generation to completion, then inspect `.teddy/sessions/<session>/history.log`.
+   Confirm it holds the turn header, the telemetry, and any retry notice, and no spinner frame or carriage return.
+4. **Interrupt teardown:**
+   Start a long generation and press `q`, then `Ctrl+C` on a second run.
+   Confirm the interrupt notice starts on its own line and the shell prompt is clean in both cases.
