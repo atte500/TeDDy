@@ -1,0 +1,92 @@
+# Slice: Record-Based Web Content Cache
+- **Status:** Planned
+- **Milestone:** None (ad-hoc)
+- **Depends On:** [Session-Scoped Content Cache for Every Remote Fetch](00-55-web-cache.md)
+- **Specs:** None
+- **Prototype:** [Case file: Tolerated Web Fetch Failure Prints a Full Traceback to the Console](../../debugging/05-web-fetch-traceback-console.md); proof in the [MRE](../../../spikes/debug/web-fetch-traceback-console/01-tolerated-fetch-traceback-mre.py) and its [replica](../../../spikes/debug/web-fetch-traceback-console/replica_web_content_service.py).
+- **Component Docs:** [IWebContentCache](../../architecture/core/ports/outbound/web_content_cache.md), [WebContentService](../../architecture/core/services/web_content_service.md), [WebContentCacheAdapter](../../architecture/adapters/outbound/web_content_cache_adapter.md), [ContextService](../../architecture/core/services/context_service.md), [CachedWebContent](../../architecture/core/domain/cached_web_content.md)
+- **Scope Slug:** `web-cache-records`
+
+## Goal
+Record every remote fetch outcome — body or failure — as one typed entry in the session cache, so an unreachable URL costs a single network attempt per session, the payload states why it is missing, and the operator console stays silent.
+
+## Context
+- `IWebContentCache` (`core/ports/outbound/web_content_cache.py`): a `runtime_checkable` protocol of `load_entries(session_root) -> dict[str, str]` and `merge_entries(session_root, Mapping[str, str]) -> None`. It has exactly three implementors: `WebContentCacheAdapter`, `tests/harness/setup/fake_web_content_cache.py`, and the inline `_ConformingCache` in `tests/suites/unit/core/ports/outbound/test_web_content_cache_contract.py`. Because the protocol is structural, `isinstance` accepts a record-shaped implementor even while the annotation says `str`, which is why the annotation and every implementor must move together.
+- `WebContentService` (`core/services/web_content_service.py`): the port's sole consumer. `fetch_one` loads the map, fetches on a miss, merges the body, and caps the return at `read.max_lines`; `fetch_many` loads once, fetches misses concurrently through `_fetch_uncached`/`_fetch_verbatim`, and merges only non-`None` bodies. `_fetch_verbatim` already records a tolerated failure at `DEBUG` with the reason in the message and no `exc_info`, so the console is silent today.
+- `ContextService` (`core/services/context_service.py`): the sole production consumer of `fetch_many`, calling it once in `get_context` and updating the `file_contents` body map. `_format_file_section` renders a `None` body as the fenced `--- FILE NOT FOUND ---` marker for both local paths and URLs, and that marker is asserted in `test_context_file_selection.py`, `test_web_content_cache_wiring.py`, `test_context_pdf_embedding.py` and `test_context_service.py`.
+- `fetch_one`'s two consumers translate a raise generically: `ActionFactory` returns `Error: Failed to fetch URL (<e>)` and `textual_plan_reviewer_previews` catches `Exception` and notifies `Failed to fetch URL: <url>`. A typed `WebContentFetchError(TeddyError)` therefore reaches both messages with neither call site changed.
+- `tests/harness/setup/fake_web_scraper.py`: `FakeWebScraper.calls` records every `(url, kwargs)` attempt, so "one attempt across two assemblies" is observable with the existing double.
+- `docs/project/debugging/39-web-cache-persisted-failure-sentinel.md` (`Resolved`): rejected a failed fetch persisted as an empty string, because the reader could not distinguish that sentinel from a fetched empty body, and concluded "absence means 'not fetched yet', never 'fetch failed'". The same sentence sits in `ARCHITECTURE.md`'s Ubiquitous Language and Web Content Cache decision.
+- `docs/project/debugging/05-web-fetch-traceback-console.md`: records the owner's decision in turns 22-23 that a tolerated fetch failure must print nothing, must state its reason in the payload, and must not be re-fetched within a session. This slice implements that ruling and therefore supersedes 39's conclusion while keeping its invariant: a stored value is never ambiguous about what it is.
+- Ordering constraint: the seam widening deliberately spans the port, its three implementors and its sole consumer in one commit. A record-shaped protocol cannot be satisfied by a string-shaped implementor, and the consumer would read the wrong shape, so splitting it would break the suite at that commit. The outer contract in the same commit is unchanged (`fetch_one` still returns a body, `fetch_many` still returns the body map), which is what keeps every caller outside the seam untouched. This is why a caller-migration deliverable legitimately precedes the rendering deliverables.
+- The end-to-end wiring tracer bullet already exists in `tests/suites/acceptance/test_web_content_cache_wiring.py` (established by slice `00-55-web-cache`) and is extended here rather than re-established.
+
+## Scenarios
+> As an operator, I want a failed remote fetch recorded once with its reason, so that the payload explains the gap and the session stops paying for the same dead URL.
+
+```gherkin
+Given a session whose turn context includes an unreachable URL
+When the payload is assembled twice in that session
+Then the scraper is asked for that URL exactly once
+And the payload renders --- FETCH FAILED: <reason> --- for it
+And nothing about the failure reaches the operator console
+```
+
+> As an agent, I want a READ on a URL that already failed this session to report the recorded reason, so that I do not retry a dead endpoint or mistake the gap for a missing local file.
+
+```gherkin
+Given a URL whose fetch already failed in this session
+When a READ action resolves that URL
+Then the action reports a failed fetch naming the reason
+And the scraper is not asked again
+```
+
+```gherkin
+Given a session whose context includes a reachable URL
+When the payload is assembled
+Then the body renders verbatim and is stored as a body record
+And a later assembly in the same session fetches nothing
+```
+
+## Edge Cases
+- **Empty exception message**: If the fetch failure's `str()` is empty (e.g. a bare `TimeoutError()`), then the recorded reason falls back to the exception type name, because a marker reading `--- FETCH FAILED:  ---` states nothing.
+- **Multi-line exception message**: If the reason spans lines, then it is collapsed to a single line in the marker, because the marker is one line of a fenced block and must not silently grow into prose.
+- **Both or neither outcome**: If a record is constructed with both a body and a failure reason, or with neither, then construction fails its contract assertion, because a record states exactly one outcome.
+- **Body access on a failure**: If code asks a failure record for its body, then a contract assertion states the violation, because bug 39's invariant is that a failure can never masquerade as content.
+- **Legacy cache file**: If a session cache holds plain-string values, then each reads as a body record, because an in-flight session must not lose its cache to an upgrade.
+- **Damaged record**: If a stored value is neither a string nor a well-formed record, then the whole file reads as empty, matching the port's existing damage rule.
+- **Local missing file**: If a local path is absent from disk, then `--- FILE NOT FOUND ---` still renders, because only a URL carries a fetch failure.
+- **Absent session root**: If no session is in scope, then a failed URL is still retried on each assembly, because there is nowhere to record the outcome.
+- **Tolerated cache write failure**: If persisting a failure record raises `WebContentCacheError`, then the reason still reaches the payload, because losing the rendered reason to a write failure is the worse outcome.
+- **Duplicate URLs in one batch**: If the same failing URL appears twice, then it is attempted once and recorded once, because the batch de-duplicates before fetching.
+
+## Key Unknowns
+None. Every open question on this seam is settled by measurement or by an owner ruling: the cache shape, the consumer inventory, the marker's blast radius, and the attempt-counting surface were read from source in this session's discovery; the domain question — whether a failed fetch may be remembered — was decided by the owner (case file 05, turns 22-23) and is restated in the initial request. No runtime, rendering, or harness ambiguity remains, because every scenario is drivable through the existing `FakeWebScraper` and `FakeWebContentCache` with no new double and no network access.
+
+## Impact
+1. `[NEW]` `CachedWebContent` (`core/domain/models/cached_web_content.py`) — the typed record holding exactly one of a body or a failure reason, plus `WebContentFetchError(TeddyError)`, its raise surface.
+2. `[EXTEND]` `IWebContentCache.load_entries` / `merge_entries` — value type widened from `str` to `CachedWebContent`, landed atomically with the adapter, the harness fake, the port-contract double and the coordinator, so the protocol is never satisfiable by only half its implementors.
+3. `[MIGRATE]` `WebContentService.fetch_many` and `ContextService.get_context` / `_format_file_section` — the single production consumer moves from a body map to record projection and a reason-bearing marker. Surfaces producing or consuming the artifact, all migrated: session payload assembly (both `teddy start` and `teddy context` reach it through `IGetContextUseCase`), the `READ` action through `ActionFactory`, and the reviewer's URL preview. No surface is excluded.
+4. `[PRUNE]` The string-shaped cache scripting surface on `FakeWebContentCache` once records land, and the "absence means 'not fetched yet', never 'fetch failed'" contract sentence in `ARCHITECTURE.md` (Ubiquitous Language and the Web Content Cache key decision) together with case file 39's matching conclusion, replaced by the record contract in this slice's Documentation phase.
+
+## Deliverables
+- [ ] **Interface** - Add `CachedWebContent` (an `of_body` / `of_failure` record stating exactly one outcome) and `WebContentFetchError(TeddyError)`, exported from `core/domain/models`.
+- [ ] **Interface** - Widen `IWebContentCache` to records and move its sole consumer plus all three implementors onto them in one commit, while `fetch_one` still returns a body and `fetch_many` still returns the body map so nothing outside the seam changes.
+- [ ] **Migration** - Return records from `fetch_many` and project them in `ContextService`, rendering a failed record with today's marker so the payload stays byte-identical.
+- [ ] **Core** - Render `--- FETCH FAILED: <reason> ---` for a failed record, leaving the local-file marker and every non-URL path untouched.
+- [ ] **Core** - Merge every outcome into the session cache so a failed URL costs one attempt per session, and prove it with the MRE and the acceptance scenario.
+- [ ] **Core** - Raise `WebContentFetchError` from `fetch_one` for a cached failure so a READ reports the recorded reason without a new attempt.
+
+## Implementation Notes
+Recorded as each deliverable lands.
+
+## Verification
+1. **One attempt per session:**
+   Run `uv run python spikes/debug/web-fetch-traceback-console/01-tolerated-fetch-traceback-mre.py src`.
+   Verify the verdict block reports `console lines at INFO: 0`, `failure reason recorded at DEBUG: True`, `fetch attempts across two turns: 1`, and `PASS`.
+2. **Reason in the payload and on disk:**
+   Run `teddy start -m "inspect the failing resource" -c https://www.modulos.ai/mcp/` and let one turn complete.
+   Open `.teddy/sessions/<name>/input.md` and confirm it contains `--- FETCH FAILED: ` followed by the HTTP status text for that URL, then open `.teddy/sessions/<name>/.web_cache.json` and confirm the URL maps to a `{"failure": ...}` object. Confirm the console printed no line about the failure.
+3. **READ reports the recorded reason:**
+   In the same session, ask the agent to read that URL.
+   Confirm the execution report shows `Error: Failed to fetch URL` naming the recorded reason, and that no new fetch attempt appears.
