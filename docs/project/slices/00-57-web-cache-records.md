@@ -71,7 +71,7 @@ None. Every open question on this seam is settled by measurement or by an owner 
 
 ## Deliverables
 - [x] **Interface** - Add `CachedWebContent` (an `of_body` / `of_failure` record stating exactly one outcome) and `WebContentFetchError(TeddyError)`, exported from `core/domain/models`.
-- [ ] **Interface** - Widen `IWebContentCache` to records and move its sole consumer plus all three implementors onto them in one commit, while `fetch_one` still returns a body and `fetch_many` still returns the body map so nothing outside the seam changes.
+- [x] **Interface** - Widen `IWebContentCache` to records and move its sole consumer plus all three implementors onto them in one commit, while `fetch_one` still returns a body and `fetch_many` still returns the body map so nothing outside the seam changes.
 - [ ] **Migration** - Return records from `fetch_many` and project them in `ContextService`, rendering a failed record with today's marker so the payload stays byte-identical.
 - [ ] **Core** - Render `--- FETCH FAILED: <reason> ---` for a failed record, leaving the local-file marker and every non-URL path untouched.
 - [ ] **Core** - Merge every outcome into the session cache so a failed URL costs one attempt per session, and prove it with the MRE and the acceptance scenario.
@@ -104,3 +104,17 @@ Deliberately kept: `of_body`'s `assert body is not None` reads as defensive unde
 3. **READ reports the recorded reason:**
    In the same session, ask the agent to read that URL.
    Confirm the execution report shows `Error: Failed to fetch URL` naming the recorded reason, and that no new fetch attempt appears.
+
+### Deliverable 2 — the widened cache seam
+
+Landed across the port, its three implementors and its sole consumer in one commit: `IWebContentCache` now declares `dict[str, CachedWebContent]` / `Mapping[str, CachedWebContent]`; `WebContentCacheAdapter` persists one single-key record per URL (`{"body": ...}` / `{"failure": ...}`); `FakeWebContentCache` scripts and records outcomes; and `WebContentService` wraps on write with `of_body` and unwraps on read with `.body`.
+
+Decisions this deliverable settled:
+
+- **The annotation is the enforced contract.** A `runtime_checkable` protocol accepts an object by attribute presence alone, so nothing at runtime noticed the value type moving from `str` to a record. `test_port_states_records_as_its_cache_value` reads the hints through `get_type_hints` and pins both, which is the only available runtime guard against a silent drift back to bare strings.
+- **The on-disk form tolerates its own past.** A plain string value reads as a body, so a session that cached bodies before this upgrade keeps its cache instead of silently re-fetching everything.
+- **Damage stays all-or-nothing.** `load_entries` delegates to `_read_parsed_cache` (absent, unreadable, or non-object file → `None`) and `_decode_entries` (any malformed entry → `None`), so one unreadable entry leaves no trustworthy map. A blank failure reason counts as malformed rather than reaching `of_failure`'s assertion, because the damage rule must not convert a corrupt cache into a crash. The two helpers were extracted during Integration after `ruff` flagged `PLR0911`; the suite count held at 2947 passed / 5 skipped across the split.
+- **The outer contract never moved.** The coordinator unwraps cached bodies and wraps fresh ones, so `fetch_one` still returns `str` and `fetch_many` still returns `dict[str, Optional[str]]`. The proof is empirical rather than asserted: the Red step surfaced two `AttributeError`s in `cap_extracted_text` and `embed_in_fence` because the consumer briefly received a record, and both cleared without a single `ContextService` edit.
+- **The fake refuses to coerce.** Two scripting sites outside the five migrated files still passed plain strings, and both failed loudly at `.body` — one disguised as `assert None is not None` because the preview handler converts a resolution failure into a notification. `FakeWebContentCache` deliberately does not accept `str` in place of a record: coercion here would have hidden the drift permanently instead of surfacing it at the global gate.
+
+Deferred on purpose: `fetch_one` raising `WebContentFetchError` for a cached failure. Nothing writes a failure record until deliverable 5, so the only reachable branch is `.body`, whose assertion already refuses a failure record. Building that raise now would be an untested guess at a shape that does not yet exist.

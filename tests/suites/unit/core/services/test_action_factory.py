@@ -1,5 +1,6 @@
 import pytest
 
+from teddy_executor.core.domain.models import CachedWebContent
 from teddy_executor.core.domain.models.action_ports import ActionPorts
 from teddy_executor.core.services.action_factory import ActionFactory
 from teddy_executor.core.services.web_content_service import WebContentService
@@ -82,7 +83,7 @@ def test_read_action_with_url_resolves_the_coordinator(
     assert scraper.calls == [(url, {})], (
         "a URL read must resolve through the coordinator, which fetches the body"
     )
-    assert cache.merge_calls == [(session_root, {url: body})]
+    assert cache.merge_calls == [(session_root, {url: CachedWebContent.of_body(body)})]
 
 
 def test_read_action_with_path_resolves_file_system_manager(

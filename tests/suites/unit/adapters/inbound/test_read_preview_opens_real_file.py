@@ -25,6 +25,7 @@ from teddy_executor.adapters.inbound.textual_plan_reviewer_previews import (
     _resolve_read_resource,
     preview_readonly,
 )
+from teddy_executor.core.domain.models import CachedWebContent
 from teddy_executor.core.domain.models.plan import ActionData
 from teddy_executor.core.services.web_content_service import WebContentService
 from tests.harness.setup.fake_web_content_cache import FakeWebContentCache
@@ -459,7 +460,9 @@ def test_resolve_read_resource_prefers_the_coordinator():
             self.project_context = _Context()
             self._web_content_service = WebContentService(
                 web_scraper=FakeWebScraper(contents={url: "fresh body"}),
-                cache=FakeWebContentCache(entries={url: cached_body}),
+                cache=FakeWebContentCache(
+                    entries={url: CachedWebContent.of_body(cached_body)}
+                ),
             )
             self.notifications: list[str] = []
 

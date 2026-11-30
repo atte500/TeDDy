@@ -1,15 +1,16 @@
 """In-memory fake for the ``IWebContentCache`` outbound port.
 
 Mirrors ``fake_pdf_extractor``: a small hand-written double that holds scripted
-bodies and records every call, so wiring, core, and adapter tests can drive the
-cached-hit, cache-miss, and tolerated-write-failure branches deterministically
-without touching the filesystem.
+fetch outcomes and records every call, so wiring, core, and adapter tests can
+drive the cached-hit, cache-miss, and tolerated-write-failure branches
+deterministically without touching the filesystem.
 """
 
 from __future__ import annotations
 
 from typing import Mapping, Optional
 
+from teddy_executor.core.domain.models import CachedWebContent
 from teddy_executor.core.domain.models.exceptions import WebContentCacheError
 
 
@@ -25,22 +26,22 @@ class FakeWebContentCache:
 
     def __init__(
         self,
-        entries: Optional[Mapping[str, str]] = None,
+        entries: Optional[Mapping[str, CachedWebContent]] = None,
         merge_error: Optional[WebContentCacheError] = None,
     ) -> None:
-        self._entries: dict[str, str] = dict(entries or {})
+        self._entries: dict[str, CachedWebContent] = dict(entries or {})
         self._merge_error = merge_error
         self.load_calls: list[Optional[str]] = []
-        self.merge_calls: list[tuple[Optional[str], dict[str, str]]] = []
+        self.merge_calls: list[tuple[Optional[str], dict[str, CachedWebContent]]] = []
 
-    def load_entries(self, session_root: Optional[str]) -> dict[str, str]:
+    def load_entries(self, session_root: Optional[str]) -> dict[str, CachedWebContent]:
         self.load_calls.append(session_root)
         if session_root is None:
             return {}
         return dict(self._entries)
 
     def merge_entries(
-        self, session_root: Optional[str], entries: Mapping[str, str]
+        self, session_root: Optional[str], entries: Mapping[str, CachedWebContent]
     ) -> None:
         self.merge_calls.append((session_root, dict(entries)))
         if self._merge_error is not None:

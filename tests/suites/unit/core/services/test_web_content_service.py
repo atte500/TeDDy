@@ -6,6 +6,7 @@ from typing import Any, Mapping
 
 import pytest
 
+from teddy_executor.core.domain.models import CachedWebContent
 from teddy_executor.core.domain.models.config_schema import ReadConfig
 from teddy_executor.core.domain.models.exceptions import (
     PdfExtractionError,
@@ -66,7 +67,9 @@ def _service(scraper, cache, config=None) -> WebContentService:
 
 def test_cached_body_is_served_without_a_fetch():
     scraper = FakeWebScraper(contents={PDF_URL: "fresh body"})
-    cache = FakeWebContentCache(entries={PDF_URL: "cached body"})
+    cache = FakeWebContentCache(
+        entries={PDF_URL: CachedWebContent.of_body("cached body")}
+    )
 
     result = _service(scraper, cache).fetch_one(PDF_URL, session_root=SESSION_ROOT)
 
@@ -87,12 +90,16 @@ def test_capped_read_returns_the_announced_cap_and_stores_the_full_body():
     # notice text keeps a single owner.
     assert result == cap_extracted_text(TEN_LINE_BODY, 3)
     assert scraper.calls == [(PDF_URL, {})]
-    assert cache.merge_calls == [(SESSION_ROOT, {PDF_URL: TEN_LINE_BODY})]
+    assert cache.merge_calls == [
+        (SESSION_ROOT, {PDF_URL: CachedWebContent.of_body(TEN_LINE_BODY)})
+    ]
 
 
 def test_capped_read_caps_a_cached_body_too():
     scraper = FakeWebScraper(contents={PDF_URL: "fresh body"})
-    cache = FakeWebContentCache(entries={PDF_URL: TEN_LINE_BODY})
+    cache = FakeWebContentCache(
+        entries={PDF_URL: CachedWebContent.of_body(TEN_LINE_BODY)}
+    )
 
     result = _service(scraper, cache, _BudgetConfig(3)).fetch_one(
         PDF_URL, session_root=SESSION_ROOT
@@ -166,7 +173,15 @@ def test_batch_loads_the_session_map_once():
 
     assert cache.load_calls == [SESSION_ROOT]
     assert bodies == {PDF_URL: "alpha", OTHER_URL: "beta"}
-    assert cache.merge_calls == [(SESSION_ROOT, {PDF_URL: "alpha", OTHER_URL: "beta"})]
+    assert cache.merge_calls == [
+        (
+            SESSION_ROOT,
+            {
+                PDF_URL: CachedWebContent.of_body("alpha"),
+                OTHER_URL: CachedWebContent.of_body("beta"),
+            },
+        )
+    ]
 
 
 def test_batch_fetches_a_duplicate_url_once():
@@ -191,7 +206,9 @@ def test_batch_maps_a_failed_url_to_none_and_merges_only_successes():
     )
 
     assert bodies == {PDF_URL: None, OTHER_URL: "beta"}
-    assert cache.merge_calls == [(SESSION_ROOT, {OTHER_URL: "beta"})]
+    assert cache.merge_calls == [
+        (SESSION_ROOT, {OTHER_URL: CachedWebContent.of_body("beta")})
+    ]
 
 
 def test_batch_never_caps_a_body():

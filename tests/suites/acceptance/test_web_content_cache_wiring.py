@@ -7,6 +7,7 @@ cache fakes are registered as instances on that container because a fixture
 hands back an unscripted double and neither fake exposes a scripting method.
 """
 
+from teddy_executor.core.domain.models import CachedWebContent
 from teddy_executor.core.ports.inbound.get_context_use_case import IGetContextUseCase
 from teddy_executor.core.ports.outbound import IWebContentCache, IWebScraper
 from tests.harness.setup.fake_web_content_cache import FakeWebContentCache
@@ -49,9 +50,9 @@ def test_assembly_fetches_verbatim_and_merges_the_body(
     assert cache.load_calls == [SESSION_ROOT], (
         "assembly must load the session map once, keyed by the session root"
     )
-    assert cache.merge_calls == [(SESSION_ROOT, {PDF_URL: FETCHED_BODY})], (
-        "the successful body must be merged back in one batch"
-    )
+    assert cache.merge_calls == [
+        (SESSION_ROOT, {PDF_URL: CachedWebContent.of_body(FETCHED_BODY)})
+    ], "the successful body must be merged back in one batch"
 
 
 def test_assembly_serves_a_cached_body_without_a_fetch(
@@ -62,7 +63,9 @@ def test_assembly_serves_a_cached_body_without_a_fetch(
     mock_config,
 ):
     scraper = FakeWebScraper(contents={PDF_URL: FETCHED_BODY})
-    cache = FakeWebContentCache(entries={PDF_URL: CACHED_BODY})
+    cache = FakeWebContentCache(
+        entries={PDF_URL: CachedWebContent.of_body(CACHED_BODY)}
+    )
     container.register(IWebScraper, instance=scraper)
     container.register(IWebContentCache, instance=cache)
 

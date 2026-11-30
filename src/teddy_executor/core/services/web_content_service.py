@@ -4,6 +4,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Mapping, Optional, Sequence
 
+from teddy_executor.core.domain.models import CachedWebContent
 from teddy_executor.core.domain.models.config_schema import ReadConfig
 from teddy_executor.core.domain.models.exceptions import WebContentCacheError
 from teddy_executor.core.ports.outbound.config_service import IConfigService
@@ -63,10 +64,10 @@ class WebContentService:
         assert url, "fetch_one requires a non-empty URL"
         entries = self._cache.load_entries(session_root)
         if url in entries:
-            body = entries[url]
+            body = entries[url].body
         else:
             body = self._web_scraper.get_content(url)
-            self._merge_entries(session_root, {url: body})
+            self._merge_entries(session_root, {url: CachedWebContent.of_body(body)})
         if not truncate:
             return body
         return cap_extracted_text(body, self._read_budget())
@@ -90,13 +91,17 @@ class WebContentService:
         misses: list[str] = []
         for url in dict.fromkeys(urls):
             if url in entries:
-                bodies[url] = entries[url]
+                bodies[url] = entries[url].body
             else:
                 misses.append(url)
         if misses:
             fetched = self._fetch_uncached(misses)
             bodies.update(fetched)
-            successes = {url: body for url, body in fetched.items() if body is not None}
+            successes = {
+                url: CachedWebContent.of_body(body)
+                for url, body in fetched.items()
+                if body is not None
+            }
             if successes:
                 self._merge_entries(session_root, successes)
         return bodies
@@ -121,9 +126,9 @@ class WebContentService:
         return budget if isinstance(budget, int) else ReadConfig.max_lines
 
     def _merge_entries(
-        self, session_root: Optional[str], entries: Mapping[str, str]
+        self, session_root: Optional[str], entries: Mapping[str, CachedWebContent]
     ) -> None:
-        """Persist fetched bodies, tolerating a cache write failure.
+        """Persist fetch outcomes, tolerating a cache write failure.
 
         Losing a completed fetch to a cache write failure is the worse outcome,
         so the failure is logged and the fetched body is still handed back.

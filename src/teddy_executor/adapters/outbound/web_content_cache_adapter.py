@@ -6,6 +6,7 @@ import threading
 from pathlib import Path
 from typing import Mapping, Optional
 
+from teddy_executor.core.domain.models import CachedWebContent
 from teddy_executor.core.domain.models.exceptions import WebContentCacheError
 
 logger = logging.getLogger(__name__)
@@ -17,38 +18,35 @@ _MERGE_LOCK = threading.Lock()
 
 _TEMP_SUFFIX = ".tmp"
 
+_BODY_KEY = "body"
+_FAILURE_KEY = "failure"
+
 
 class WebContentCacheAdapter:
-    """Stores fetched remote bodies in ``.web_cache.json`` under a session root.
+    """Stores fetched remote outcomes in ``.web_cache.json`` under a session root.
 
-    The cache filename and the flat URL-to-body JSON shape live here alone, so no
-    core component knows how the session cache is persisted.
+    The cache filename and the URL-to-record JSON shape live here alone, so no
+    core component knows how the session cache is persisted. A record persists as
+    ``{"body": ...}`` or ``{"failure": ...}``; a plain string written by an older
+    version still reads as a body, so an in-flight session keeps its cache.
     """
 
     CACHE_FILENAME = ".web_cache.json"
 
-    def load_entries(self, session_root: Optional[str]) -> dict[str, str]:
-        """Read the session's URL-keyed bodies, degrading to empty on damage."""
+    def load_entries(self, session_root: Optional[str]) -> dict[str, CachedWebContent]:
+        """Read the session's URL-keyed outcomes, degrading to empty on damage."""
         if session_root is None:
             return {}
-        cache_path = Path(session_root) / self.CACHE_FILENAME
-        if not cache_path.exists():
+        parsed = self._read_parsed_cache(Path(session_root) / self.CACHE_FILENAME)
+        if parsed is None:
             return {}
-        try:
-            parsed = json.loads(cache_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        entries = self._decode_entries(parsed)
+        if entries is None:
             return {}
-        if not isinstance(parsed, dict):
-            return {}
-        entries: dict[str, str] = {}
-        for key, value in parsed.items():
-            if not isinstance(key, str) or not isinstance(value, str):
-                return {}
-            entries[key] = value
         return entries
 
     def merge_entries(
-        self, session_root: Optional[str], entries: Mapping[str, str]
+        self, session_root: Optional[str], entries: Mapping[str, CachedWebContent]
     ) -> None:
         """Layer the supplied bodies over the stored map, keeping siblings.
 
@@ -68,7 +66,13 @@ class WebContentCacheAdapter:
             try:
                 directory.mkdir(parents=True, exist_ok=True)
                 temp_path.write_text(
-                    json.dumps(merged, ensure_ascii=False),
+                    json.dumps(
+                        {
+                            url: self._encode_record(record)
+                            for url, record in merged.items()
+                        },
+                        ensure_ascii=False,
+                    ),
                     encoding="utf-8",
                     newline="",
                 )
@@ -79,6 +83,62 @@ class WebContentCacheAdapter:
                     f"cannot persist the session content cache: {exc}",
                     session_root=session_root,
                 ) from exc
+
+    def _read_parsed_cache(self, cache_path: Path) -> Optional[Mapping[object, object]]:
+        """Read the cache file's JSON object, or None when absent or damaged."""
+        if not cache_path.exists():
+            return None
+        try:
+            parsed = json.loads(cache_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            return None
+        return parsed if isinstance(parsed, dict) else None
+
+    def _decode_entries(
+        self, parsed: Mapping[object, object]
+    ) -> Optional[dict[str, CachedWebContent]]:
+        """Decode every stored outcome, or None when any entry is malformed.
+
+        Damage is all-or-nothing: one unreadable entry leaves no trustworthy map,
+        so the whole session reads as empty rather than as partially cached.
+        """
+        entries: dict[str, CachedWebContent] = {}
+        for key, value in parsed.items():
+            if not isinstance(key, str):
+                return None
+            record = self._decode_record(value)
+            if record is None:
+                return None
+            entries[key] = record
+        return entries
+
+    def _decode_record(self, value: object) -> Optional[CachedWebContent]:
+        """Read one stored value as an outcome record, or None when malformed.
+
+        A plain string is a body written before records existed, so an in-flight
+        session keeps its cache across the upgrade. Anything else must be a
+        single-key record carrying a string value; a blank failure reason states
+        nothing, so it counts as damage rather than as a recorded outcome.
+        """
+        if isinstance(value, str):
+            return CachedWebContent.of_body(value)
+        if not isinstance(value, dict):
+            return None
+        if set(value) == {_BODY_KEY}:
+            body = value[_BODY_KEY]
+            return CachedWebContent.of_body(body) if isinstance(body, str) else None
+        if set(value) == {_FAILURE_KEY}:
+            reason = value[_FAILURE_KEY]
+            if not isinstance(reason, str) or not reason.strip():
+                return None
+            return CachedWebContent.of_failure(reason)
+        return None
+
+    def _encode_record(self, record: CachedWebContent) -> dict[str, str]:
+        """Render one outcome record as its single-key on-disk shape."""
+        if record.is_failure:
+            return {_FAILURE_KEY: record.failure_reason}
+        return {_BODY_KEY: record.body}
 
     def _discard_temp_file(self, temp_path: Path) -> None:
         """Remove a partial write, reporting a failure instead of hiding it."""
