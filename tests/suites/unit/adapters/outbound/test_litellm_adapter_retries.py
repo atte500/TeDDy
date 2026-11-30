@@ -466,3 +466,34 @@ def test_status_coded_verdict_is_not_retried(container: Any) -> None:
         f"Expected 1 litellm call but got {mock_litellm.completion.call_count}"
     )
     assert mock_time.sleep_calls == []
+
+
+def test_context_window_exceeded_is_not_retried(container: Any) -> None:
+    """
+    Given a prompt longer than the model accepts, rejected as a 400,
+    When get_completion runs,
+    Then exactly one request is made and nothing is slept.
+
+    The same oversized request cannot succeed on another attempt, so retrying it
+    only pays for the rejection again.
+    """
+    # Arrange
+    adapter, mock_litellm, mock_time = _create_adapter(container)
+
+    class ContextWindowExceededError(Exception):
+        """The provider's 400 for a prompt past the model's context window."""
+
+        status_code = 400
+
+    mock_litellm.completion.side_effect = ContextWindowExceededError(
+        "This model's maximum context length is 128000 tokens"
+    )
+
+    # Act / Assert
+    with pytest.raises(LlmApiError, match="LLM Completion failed"):
+        adapter.get_completion(messages=[{"role": "user", "content": "test"}])
+
+    assert mock_litellm.completion.call_count == 1, (
+        f"Expected 1 litellm call but got {mock_litellm.completion.call_count}"
+    )
+    assert mock_time.sleep_calls == []

@@ -16,15 +16,13 @@ import pytest
 from teddy_executor.adapters.outbound.litellm_adapter import LiteLLMAdapter
 from teddy_executor.core.ports.outbound.config_service import IConfigService
 from teddy_executor.core.ports.outbound.llm_client import LlmApiError
+from teddy_executor.core.utils.retry_budget import (
+    MINIMUM_USEFUL_DELAY_SECONDS,
+    RETRY_WINDOW_SECONDS,
+)
 from tests.harness.setup.composition import mock_litellm
 from tests.harness.setup.fake_clock import FakeClock, sleep_advancing_clock
 from tests.harness.setup.mocking import register_mock
-
-# The window the adapter bounds its retries by, mirrored here so the assertion
-# states the budget it holds the adapter to instead of reading that value back.
-RETRY_WINDOW_SECONDS = 30.0
-# The smallest delay the adapter may sleep, so a retry is never a tight loop.
-MINIMUM_USEFUL_DELAY_SECONDS = 0.5
 
 LLM_BLOCK: Dict[str, Any] = {
     "model": "openai/gpt-4o-mini",
@@ -116,7 +114,9 @@ def test_a_transient_failure_is_retried_until_the_window_is_spent(
     assert "attempt" in message.lower(), (
         f"the failure must name its attempts: {message}"
     )
-    assert "30" in message, f"the failure must name the window it used: {message}"
+    assert f"{RETRY_WINDOW_SECONDS:g}" in message, (
+        f"the failure must name the window it used: {message}"
+    )
 
     # Assert: the pass-through contract survived every attempt.
     for call in mock_litellm.completion.call_args_list:
