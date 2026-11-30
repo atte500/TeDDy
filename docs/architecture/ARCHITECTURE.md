@@ -57,117 +57,119 @@ This section serves as both the strategic **Boundary Map** and the detailed **Co
 
 **Boundary Analysis:** The `teddy_executor` follows a Hexagonal Architecture. The boundary separates the core business logic (domain models, services, and ports) from the platform-specific integration layer (the CLI) and infrastructure (the local filesystem, shell, and web). **Primary Adapters** act as the explicit translation layer across this boundary, ensuring the core remains isolated and independently testable.
 
-### Hexagonal Core
+### Core
 
-| Component                     | Description                                                                                                                                         | Design Doc                                                                       |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| **ExecutionReport**           | A strongly-typed, immutable data structure representing the outcome of a plan execution.                                                            | [ExecutionReport](./core/domain/execution_report.md)                             |
-| **ShellOutput**               | A strictly-typed DTO representing the result of a shell command execution.                                                                          | [ShellOutput](./core/domain/shell_output.md)                                     |
-| **WebSearchResults**          | A strictly-typed DTO representing the aggregated results from a web search.                                                                         | [WebSearchResults](./core/domain/web_search_results.md)                          |
-| **ProjectContext**            | A strictly-typed DTO representing the aggregated project context for display.                                                                       | [ProjectContext](./core/domain/project_context.md)                               |
-| **ActionPorts**               | A DTO grouping the outbound ports required by the ActionFactory to maintain low constructor complexity.                                             | [ActionPorts](./core/domain/action_ports.md)                                     |
-| **Plan** | The parsed plan and its actions: `Plan` owns the sequence rule (`next_execution_sequence()`), and `ActionData` records `execution_sequence` when an action is resolved rather than at parse. | [Plan](./core/domain/plan.md) |
-| **TokenUsage** | A frozen value object carrying the provider's `prompt_tokens` and `cached_tokens` for one completion. | [TokenUsage](./core/domain/token_usage.md) |
-| **ConfigSchema**              | The typed configuration view: canonical defaults, type coercion, the `agents` overlay extractor, and the effective-model resolver.                  | [ConfigSchema](./core/domain/config_schema.md)                                   |
-| **InterruptGuard** | A core utility owning the process SIGINT disposition and the two-phase drain-then-escalate policy, with `install()`/`restore()` claim ownership and the recorded press source. | [InterruptGuard](./core/utils/interrupt_guard.md) |
-| **Tee** | A stream-duplicating context manager and writer proxy that mirror `sys.stdout` and `sys.stderr` into the session `history.log` instead of adding new log statements. | [Tee](./core/utils/io.md) |
-| **MessageRenderer** | Renders a Message body to a terminal console: unbounded-width Markdown prose so the terminal owns the fold, verbatim delimiter lines per fenced block, and inline code without the default background fill. | [MessageRenderer](./core/utils/message_renderer.md) |
-| **Shared Path Utilities** | A stateless module of pure path helpers single-sourcing resource-path normalization and the pre-authored-Markdown-over-stale-sibling preference. | [Shared Path Utilities](./core/utils/paths.md) |
-| **IGetContextUseCase**        | Defines the inbound port for orchestrating the collection of project context.                                                                       | [IGetContextUseCase](./core/ports/inbound/get_context_use_case.md)               |
-| **IInitUseCase**              | Defines the inbound port for project auto-initialization.                                                                                           | [IInitUseCase](./core/ports/inbound/init.md)                                     |
-| **IRunPlanUseCase**           | Defines the primary inbound port for executing a plan from a raw YAML string.                                                                       | [IRunPlanUseCase](./core/ports/inbound/run_plan_use_case.md)                     |
-| **IPlanningUseCase**          | Defines the inbound port for generating a plan from a user message.                                                                                 | [IPlanningUseCase](./core/ports/inbound/planning_use_case.md)                    |
-| **IPlanReviewer**             | Defines the inbound port for the interactive review and modification of a plan.                                                                     | [IPlanReviewer](./core/ports/inbound/plan_reviewer.md)                           |
-| **IPlanParser**               | Defines the inbound port for parsing a plan from a raw string into a `Plan` object.                                                                 | [IPlanParser](./core/ports/inbound/plan_parser.md)                               |
-| **IPlanValidator**            | Defines the inbound port for performing pre-flight validation of a `Plan` object.                                                                   | [IPlanValidator](./core/ports/inbound/plan_validator.md)                         |
-| **IAgentCatalog** | Defines the outbound port for discovering which agent personas the workspace declares. | [IAgentCatalog](./core/ports/outbound/agent_catalog.md) |
-| **IConfigService**            | Defines the outbound port for retrieving application configuration and secrets.                                                                     | [IConfigService](./core/ports/outbound/config_service.md)                        |
-| **IExecutionReportAssembler** | Defines the outbound port for assembling an `ExecutionReport` from execution outcome data.                                                          | [IExecutionReportAssembler](./core/ports/outbound/execution_report_assembler.md) |
-| **IEnvironmentInspector**     | Defines the outbound port for gathering information about the host operating environment.                                                           | [IEnvironmentInspector](./core/ports/outbound/environment_inspector.md)          |
-| **IFileSystemManager**        | Defines a technology-agnostic outbound port for all file system operations (create, read, edit).                                                    | [IFileSystemManager](./core/ports/outbound/file_system_manager.md)               |
-| **ILlmClient**                | Defines the outbound port for communicating with a Large Language Model.                                                                            | [ILlmClient](./core/ports/outbound/llm_client.md)                                |
-| **IMarkdownReportFormatter**  | Defines the outbound port for formatting an `ExecutionReport` into a Markdown string.                                                               | [IMarkdownReportFormatter](./core/ports/outbound/markdown_report_formatter.md)   |
-| **IPdfExtractor**             | Defines the outbound port for turning raw PDF bytes into extracted text.                                                                            | [IPdfExtractor](./core/ports/outbound/pdf_extractor.md)                          |
-| **IQuitKeyListener** | Defines the outbound port for the terminal single-key quit listener: an idempotent, TTY-gated start/stop lifecycle plus the injected trigger hook. | [IQuitKeyListener](./core/ports/outbound/quit_key_listener.md) |
-| **IRepoTreeGenerator**        | Defines the outbound port for generating a file tree, respecting `.gitignore` and `.teddyignore` files.                                             | [IRepoTreeGenerator](./core/ports/outbound/repo_tree_generator.md)               |
-| **ISessionLoopGuard** | Defines the outbound port for the guardrails that bound unattended session runs. | [ISessionLoopGuard](./core/ports/outbound/session_loop_guard.md) |
-| **IShellExecutor**            | Defines the outbound port for executing shell commands and returning a `ShellOutput` DTO.                                                           | [IShellExecutor](./core/ports/outbound/shell_executor.md)                        |
-| **IUserInteractor**           | Defines the outbound port for prompting the user for confirmation and free-text input.                                                              | [IUserInteractor](./core/ports/outbound/user_interactor.md)                      |
-| **IWebContentCache** | Defines the outbound port for the session-scoped store of fetched remote content, keyed by URL and holding untruncated bodies only. | [IWebContentCache](./core/ports/outbound/web_content_cache.md) |
-| **IWebScraper**               | Defines the outbound port for fetching and converting remote web page content to Markdown.                                                          | [IWebScraper](./core/ports/outbound/web_scraper.md)                              |
-| **IWebSearcher**              | Defines the outbound port for performing web searches and returning structured results.                                                             | [IWebSearcher](./core/ports/outbound/web_searcher.md)                            |
-| **ActionDispatcher**          | A service that resolves and executes a single action, delegating to the `ActionFactory`.                                                            | [ActionDispatcher](./core/services/action_dispatcher.md)                         |
-| **ActionFactory**             | A factory service that creates validated `Action` domain objects from raw plan data.                                                                | [ActionFactory](./core/services/action_factory.md)                               |
-| **WebContentService** | The coordinator owning the single cached-fetch workflow behind context assembly, a READ on a URL, and the reviewer's URL preview. | [WebContentService](./core/services/web_content_service.md) |
-| **EditMatcher**               | Heuristic block matcher that scores candidate windows and decides EDIT ambiguity.                                                                   | [EditMatcher](./core/services/edit_matcher.md)                                   |
-| **EditSimulator**             | A pure service for applying a sequence of FIND/REPLACE edits to a string in memory.                                                                 | [EditSimulator](./core/services/edit_simulator.md)                               |
-| **ContextService**            | The service that implements `IGetContextUseCase` by orchestrating outbound ports to gather and format project context.                              | [ContextService](./core/services/context_service.md)                             |
-| **ExecutionOrchestrator**     | The primary service that implements `IRunPlanUseCase`, managing the step-by-step execution of a parsed `Plan` object.                               | [ExecutionOrchestrator](./core/services/execution_orchestrator.md)               |
-| **InitService**               | The service that implements `IInitUseCase`, ensuring projects are initialized before command execution. Supports a configurable template directory. | [InitService](./core/services/init_service.md)                                   |
-| **PlanningService**           | Orchestrates context gathering and LLM interaction to generate plans.                                                                               | [PlanningService](./core/services/planning_service.md)                           |
-| **ISessionManager**           | Defines the outbound port for managing turn directories and metadata persistence.                                                                   | [ISessionManager](./core/ports/outbound/session_manager.md)                      |
-| **SessionService**            | Implements `ISessionManager` to manage the filesystem structure and metadata for TeDDy sessions.                                                    | [SessionService](./core/services/session_service.md)                             |
-| **PromptManager**             | Resolves agent prompts and turn metadata for the session audit trail.                                                                               | [PromptManager](./core/services/prompt_manager.md)                               |
-| **SessionLoopGuard** | Implements `ISessionLoopGuard`, resolving the turn and cost limits and returning a halt verdict with its reason. | [SessionLoopGuard](./core/services/session_loop_guard.md) |
-| **SessionOrchestrator**       | A wrapper service implementing the "Turn Transition Algorithm" and "Auto-Naming" logic.                                                             | [SessionOrchestrator](./core/services/session_orchestrator.md)                   |
-| **SessionPlanner**            | Handles interactive turn planning and dynamic session renaming.                                                                                     | [SessionPlanner](./core/services/session_planner.md)                             |
-| **SessionPruningService**     | Applies the auto-pruning heuristics (validation-failure pruning, the retention ceiling, the Turn-scope budget) to session context.                  | [SessionPruningService](./core/services/session_pruning_service.md)              |
-| **MarkdownPlanParser**        | A service that parses a Markdown plan string into a `Plan` domain object using a strict, single-pass AST traversal.                                 | [MarkdownPlanParser](./core/services/markdown_plan_parser.md)                    |
-| **Action Parser Strategies**  | A set of strategy functions for parsing specific action types within a plan.                                                                        | [ActionParserStrategies](./core/services/action_parser_strategies.md)            |
-| **Parser Metadata**           | Specialized logic for extracting parameters from metadata lists and messages during plan parsing.                                                   | [ParserMetadata](./core/services/parser_metadata.md)                             |
-| **Parser Infrastructure**     | Low-level utilities for AST traversal, stream management, and path normalization used during plan parsing.                                          | [ParserInfrastructure](./core/services/parser_infrastructure.md)                 |
-| **MarkdownReportFormatter**   | Implements `IMarkdownReportFormatter` using the Jinja2 template engine to generate CLI reports.                                                     | [MarkdownReportFormatter](./core/services/markdown_report_formatter.md)          |
-| **PlanValidator**             | Implements `IPlanValidator` using a strategy pattern to run pre-flight checks on a plan's actions.                                                  | [PlanValidator](./core/services/plan_validator.md)                               |
-| **Money**                     | The one money standard: `format_cost_usd` renders any recorded amount at four decimals and an unrecorded one as `$???`, and `resolve_session_cost` decides whether a turn's accumulated cost is a recorded figure. | [Money](./core/utils/money.md)                                                   |
-| **Model Identity**            | Splits a LiteLLM model string into the `(name, provider)` pair the reviewer's Context panel states, deriving the provider from the optional leading prefix. | [ModelIdentity](./core/utils/model_identity.md)                                  |
+- **[ExecutionReport](./core/domain/execution_report.md):** A strongly-typed, immutable data structure representing the outcome of a plan execution.
+- **[ShellOutput](./core/domain/shell_output.md):** A strictly-typed DTO representing the result of a shell command execution.
+- **[WebSearchResults](./core/domain/web_search_results.md):** A strictly-typed DTO representing the aggregated results from a web search.
+- **[ProjectContext](./core/domain/project_context.md):** A strictly-typed DTO representing the aggregated project context for display.
+- **[ActionPorts](./core/domain/action_ports.md):** A DTO grouping the outbound ports required by the ActionFactory to maintain low constructor complexity.
+- **[Plan](./core/domain/plan.md):** The parsed plan and its actions: `Plan` owns the sequence rule (`next_execution_sequence()`), and `ActionData` records `execution_sequence` when an action is resolved rather than at parse.
+- **[TokenUsage](./core/domain/token_usage.md):** A frozen value object carrying the provider's `prompt_tokens` and `cached_tokens` for one completion.
+- **[ConfigSchema](./core/domain/config_schema.md):** The typed configuration view: canonical defaults, type coercion, the `agents` overlay extractor, and the effective-model resolver.
+- **[InterruptGuard](./core/utils/interrupt_guard.md):** A core utility owning the process SIGINT disposition and the two-phase drain-then-escalate policy, with `install()`/`restore()` claim ownership and the recorded press source.
+- **[Tee](./core/utils/io.md):** A stream-duplicating context manager and writer proxy that mirror `sys.stdout` and `sys.stderr` into the session `history.log` instead of adding new log statements.
+- **[MessageRenderer](./core/utils/message_renderer.md):** Renders a Message body to a terminal console: unbounded-width Markdown prose so the terminal owns the fold, verbatim delimiter lines per fenced block, and inline code without the default background fill.
+- **[Shared Path Utilities](./core/utils/paths.md):** A stateless module of pure path helpers single-sourcing resource-path normalization and the pre-authored-Markdown-over-stale-sibling preference.
+- **[ActionDispatcher](./core/services/action_dispatcher.md):** A service that resolves and executes a single action, delegating to the `ActionFactory`.
+- **[ActionFactory](./core/services/action_factory.md):** A factory service that creates validated `Action` domain objects from raw plan data.
+- **[WebContentService](./core/services/web_content_service.md):** The coordinator owning the single cached-fetch workflow behind context assembly, a READ on a URL, and the reviewer's URL preview.
+- **[EditMatcher](./core/services/edit_matcher.md):** Heuristic block matcher that scores candidate windows and decides EDIT ambiguity.
+- **[EditSimulator](./core/services/edit_simulator.md):** A pure service for applying a sequence of FIND/REPLACE edits to a string in memory.
+- **[ContextService](./core/services/context_service.md):** The service that implements `IGetContextUseCase` by orchestrating outbound ports to gather and format project context.
+- **[ExecutionOrchestrator](./core/services/execution_orchestrator.md):** The primary service that implements `IRunPlanUseCase`, managing the step-by-step execution of a parsed `Plan` object.
+- **[InitService](./core/services/init_service.md):** The service that implements `IInitUseCase`, ensuring projects are initialized before command execution. Supports a configurable template directory.
+- **[PlanningService](./core/services/planning_service.md):** Orchestrates context gathering and LLM interaction to generate plans.
+- **[SessionService](./core/services/session_service.md):** Implements `ISessionManager` to manage the filesystem structure and metadata for TeDDy sessions.
+- **[PromptManager](./core/services/prompt_manager.md):** Resolves agent prompts and turn metadata for the session audit trail.
+- **[SessionLoopGuard](./core/services/session_loop_guard.md):** Implements `ISessionLoopGuard`, resolving the turn and cost limits and returning a halt verdict with its reason.
+- **[SessionOrchestrator](./core/services/session_orchestrator.md):** A wrapper service implementing the "Turn Transition Algorithm" and "Auto-Naming" logic.
+- **[SessionPlanner](./core/services/session_planner.md):** Handles interactive turn planning and dynamic session renaming.
+- **[SessionPruningService](./core/services/session_pruning_service.md):** Applies the auto-pruning heuristics (validation-failure pruning, the retention ceiling, the Turn-scope budget) to session context.
+- **[MarkdownPlanParser](./core/services/markdown_plan_parser.md):** A service that parses a Markdown plan string into a `Plan` domain object using a strict, single-pass AST traversal.
+- **[Action Parser Strategies](./core/services/action_parser_strategies.md):** A set of strategy functions for parsing specific action types within a plan.
+- **[Parser Metadata](./core/services/parser_metadata.md):** Specialized logic for extracting parameters from metadata lists and messages during plan parsing.
+- **[Parser Infrastructure](./core/services/parser_infrastructure.md):** Low-level utilities for AST traversal, stream management, and path normalization used during plan parsing.
+- **[MarkdownReportFormatter](./core/services/markdown_report_formatter.md):** Implements `IMarkdownReportFormatter` using the Jinja2 template engine to generate CLI reports.
+- **[PlanValidator](./core/services/plan_validator.md):** Implements `IPlanValidator` using a strategy pattern to run pre-flight checks on a plan's actions.
+- **[Money](./core/utils/money.md):** The one money standard: `format_cost_usd` renders any recorded amount at four decimals and an unrecorded one as `$???`, and `resolve_session_cost` decides whether a turn's accumulated cost is a recorded figure.
+- **[Model Identity](./core/utils/model_identity.md):** Splits a LiteLLM model string into the `(name, provider)` pair the reviewer's Context panel states, deriving the provider from the optional leading prefix.
 
-### Inbound Adapters (Driving)
+### Ports
 
-| Component               | Description                                                                                                          | Design Doc                                                         |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| **CLI Adapter**         | The primary inbound adapter that drives the application via the `Typer` CLI framework.                               | [CLI Adapter](./adapters/inbound/cli.md)                           |
-| **TextualPlanReviewer** | Implements `IPlanReviewer` using a dual-pane `Textual` TUI (ActionTree/ParameterDetail) for interactive plan review. | [TextualPlanReviewer](./adapters/inbound/textual_plan_reviewer.md) |
-| **Interrupt Scope** | The shared context-manager seam that owns the SIGINT disposition and the quit-key listener lifecycle for both interruptible boundaries. | [Interrupt Scope](./adapters/inbound/interrupt_scope.md) |
+#### Inbound (Driving)
 
-### Outbound Adapters (Driven)
+- **[IGetContextUseCase](./core/ports/inbound/get_context_use_case.md):** Orchestrating the collection of project context.
+- **[IInitUseCase](./core/ports/inbound/init.md):** Project auto-initialization.
+- **[IRunPlanUseCase](./core/ports/inbound/run_plan_use_case.md):** Executing a plan from a raw Markdown string.
+- **[IPlanningUseCase](./core/ports/inbound/planning_use_case.md):** Generating a plan from a user message.
+- **[IPlanReviewer](./core/ports/inbound/plan_reviewer.md):** Interactive review and modification of a plan.
+- **[IPlanParser](./core/ports/inbound/plan_parser.md):** Parsing a plan from a raw string into a `Plan` object.
+- **[IPlanValidator](./core/ports/inbound/plan_validator.md):** Performing pre-flight validation of a `Plan` object.
 
-| Component                      | Description                                                                                                       | Design Doc                                                                        |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| **ConsoleInteractor**          | Implements `IUserInteractor` for the console, providing diff previews for file operations.                        | [ConsoleInteractorAdapter](./adapters/outbound/console_interactor.md)             |
-| **ConsoleTooling**             | A utility for centralized discovery of editors and diff viewers, respecting configuration and system environment. | [ConsoleTooling](./adapters/outbound/console_tooling.md)                          |
-| **WaitingIndicator**           | Owns the single transient stderr live region drawn while a model generates a plan, implementing `IWaitingIndicator`. | [WaitingIndicator](./adapters/outbound/console_waiting_indicator.md)              |
-| **LiteLLMAdapter**             | Implements `ILlmClient` using the `litellm` library for multi-provider LLM communication.                         | [LiteLLMAdapter](./adapters/outbound/litellm_adapter.md)                          |
-| **LocalAgentCatalog** | Implements `IAgentCatalog` by delegating discovery to `list_prompt_names()` over `.teddy/prompts/`. | [LocalAgentCatalog](./adapters/outbound/local_agent_catalog.md) |
-| **LocalFileSystemAdapter**     | Implements `IFileSystemManager` for the local disk using Python's `pathlib`.                                      | [LocalFileSystemAdapter](./adapters/outbound/local_file_system_adapter.md)        |
-| **LocalRepoTreeGenerator**     | Implements `IRepoTreeGenerator` using the `pathspec` library to handle ignore files.                              | [LocalRepoTreeGenerator](./adapters/outbound/local_repo_tree_generator.md)        |
-| **OpenRouterMetadataHydrator** | Implements the internal `IOpenRouterHydrator` port, caching OpenRouter catalog metadata.                          | [OpenRouterMetadataHydrator](./adapters/outbound/openrouter_hydrator.md)          |
-| **PypdfExtractor**             | Implements `IPdfExtractor` using `pypdf`, translating every parse outcome into `PdfExtractionError`.              | [PypdfExtractor](./adapters/outbound/pypdf_extractor.md)                          |
-| **ShellAdapter**               | Implements `IShellExecutor` using Python's `subprocess` module.                                                   | [ShellAdapter](./adapters/outbound/shell_adapter.md)                              |
-| **SystemEnvironmentInspector** | Implements `IEnvironmentInspector` using Python's `os`, `platform`, and `sys` modules.                            | [SystemEnvironmentInspector](./adapters/outbound/system_environment_inspector.md) |
-| **WebContentCacheAdapter** | Implements `IWebContentCache` on the local filesystem with an atomic write and a locked merge. | [WebContentCacheAdapter](./adapters/outbound/web_content_cache_adapter.md) |
-| **WebScraperAdapter**          | Implements `IWebScraper` using `trafilatura` for content extraction and a direct-fetch for GitHub URLs.           | [WebScraperAdapter](./adapters/outbound/web_scraper_adapter.md)                   |
-| **WebSearcherAdapter**         | Implements `IWebSearcher` using the `ddgs` library for DuckDuckGo searches with automated follow-up scraping.     | [WebSearcherAdapter](./adapters/outbound/web_searcher_adapter.md)                 |
-| **YamlConfigAdapter**          | Implements `IConfigService` by reading configuration from a `.teddy/config.yaml` file.                            | [YamlConfigAdapter](./adapters/outbound/yaml_config_adapter.md)                   |
+#### Outbound (Driven)
+
+- **[IAgentCatalog](./core/ports/outbound/agent_catalog.md):** Discovering which agent personas the workspace declares.
+- **[IConfigService](./core/ports/outbound/config_service.md):** Retrieving application configuration and secrets.
+- **[IExecutionReportAssembler](./core/ports/outbound/execution_report_assembler.md):** Assembling an `ExecutionReport` from execution outcome data.
+- **[IEnvironmentInspector](./core/ports/outbound/environment_inspector.md):** Gathering information about the host operating environment.
+- **[IFileSystemManager](./core/ports/outbound/file_system_manager.md):** Technology-agnostic file system operations (`create`, `read`, `edit`, `move`, `delete`).
+- **[ILlmClient](./core/ports/outbound/llm_client.md):** Communicating with a Large Language Model.
+- **[IMarkdownReportFormatter](./core/ports/outbound/markdown_report_formatter.md):** Formatting an `ExecutionReport` into a Markdown string.
+- **[IPdfExtractor](./core/ports/outbound/pdf_extractor.md):** Turning raw PDF bytes into extracted text.
+- **[IQuitKeyListener](./core/ports/outbound/quit_key_listener.md):** Terminal single-key quit listener: an idempotent, TTY-gated start/stop lifecycle plus the injected trigger hook.
+- **[IRepoTreeGenerator](./core/ports/outbound/repo_tree_generator.md):** Generating a file tree, respecting `.gitignore` and `.teddyignore` files.
+- **[ISessionLoopGuard](./core/ports/outbound/session_loop_guard.md):** Guardrails that bound unattended session runs.
+- **[IShellExecutor](./core/ports/outbound/shell_executor.md):** Executing shell commands and returning a `ShellOutput` DTO.
+- **[IUserInteractor](./core/ports/outbound/user_interactor.md):** Prompting the user for confirmation and free-text input.
+- **[IWebContentCache](./core/ports/outbound/web_content_cache.md):** Session-scoped store of fetched remote content, keyed by URL and holding untruncated bodies only.
+- **[IWebScraper](./core/ports/outbound/web_scraper.md):** Fetching and converting remote web page content to Markdown.
+- **[IWebSearcher](./core/ports/outbound/web_searcher.md):** Performing web searches and returning structured results.
+- **[ISessionManager](./core/ports/outbound/session_manager.md):** Managing turn directories and metadata persistence.
+
+### Adapters
+
+#### Inbound (Driving)
+
+- **[CLI Adapter](./adapters/inbound/cli.md):** The primary inbound adapter that drives the application via the `Typer` CLI framework.
+- **[TextualPlanReviewer](./adapters/inbound/textual_plan_reviewer.md):** Implements `IPlanReviewer` using a dual-pane `Textual` TUI (ActionTree/ParameterDetail) for interactive plan review.
+- **[Interrupt Scope](./adapters/inbound/interrupt_scope.md):** The shared context-manager seam that owns the SIGINT disposition and the quit-key listener lifecycle for both interruptible boundaries.
+
+#### Outbound (Driven)
+
+- **[ConsoleInteractor](./adapters/outbound/console_interactor.md):** Implements `IUserInteractor` for the console, providing diff previews for file operations.
+- **[ConsoleTooling](./adapters/outbound/console_tooling.md):** A utility for centralized discovery of editors and diff viewers, respecting configuration and system environment.
+- **[WaitingIndicator](./adapters/outbound/console_waiting_indicator.md):** Owns the single transient stderr live region drawn while a model generates a plan, implementing `IWaitingIndicator`.
+- **[LiteLLMAdapter](./adapters/outbound/litellm_adapter.md):** Implements `ILlmClient` using the `litellm` library for multi-provider LLM communication.
+- **[LocalAgentCatalog](./adapters/outbound/local_agent_catalog.md):** Implements `IAgentCatalog` by delegating discovery to `list_prompt_names()` over `.teddy/prompts/`.
+- **[LocalFileSystemAdapter](./adapters/outbound/local_file_system_adapter.md):** Implements `IFileSystemManager` for the local disk using Python's `pathlib`.
+- **[LocalRepoTreeGenerator](./adapters/outbound/local_repo_tree_generator.md):** Implements `IRepoTreeGenerator` using the `pathspec` library to handle ignore files.
+- **[OpenRouterMetadataHydrator](./adapters/outbound/openrouter_hydrator.md):** Implements the internal `IOpenRouterHydrator` port, caching OpenRouter catalog metadata.
+- **[PypdfExtractor](./adapters/outbound/pypdf_extractor.md):** Implements `IPdfExtractor` using `pypdf`, translating every parse outcome into `PdfExtractionError`.
+- **[ShellAdapter](./adapters/outbound/shell_adapter.md):** Implements `IShellExecutor` using Python's `subprocess` module.
+- **[SystemEnvironmentInspector](./adapters/outbound/system_environment_inspector.md):** Implements `IEnvironmentInspector` using Python's `os`, `platform`, and `sys` modules.
+- **[WebContentCacheAdapter](./adapters/outbound/web_content_cache_adapter.md):** Implements `IWebContentCache` on the local filesystem with an atomic write and a locked merge.
+- **[WebScraperAdapter](./adapters/outbound/web_scraper_adapter.md):** Implements `IWebScraper` using `trafilatura` for content extraction and a direct-fetch for GitHub URLs.
+- **[WebSearcherAdapter](./adapters/outbound/web_searcher_adapter.md):** Implements `IWebSearcher` using the `ddgs` library for DuckDuckGo searches with automated follow-up scraping.
+- **[YamlConfigAdapter](./adapters/outbound/yaml_config_adapter.md):** Implements `IConfigService` by reading configuration from a `.teddy/config.yaml` file.
 
 ### Test Harness
 
-| Component                        | Description                                                                                                                                | Design Doc                                             |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
-| **MarkdownPlanBuilder** (Driver) | A fluent DSL for constructing validated Markdown plans. MUST be used in tests to generate plan strings instead of hardcoding raw Markdown. | [MarkdownPlanBuilder](./tests/drivers/plan_builder.md) |
-| **ReportParser** (Observer)      | An "Inverse Adapter" that parses Markdown reports back into structured DTOs for assertions.                                                | [ReportParser](./tests/observers/report_parser.md)     |
-| **StylesheetParser** (Observer)  | An "Inverse Adapter" that parses a Textual stylesheet into `{selector: {property: value}}`, so a panel gutter is asserted per selector instead of as one opaque string. | [StylesheetParser](./tests/observers/stylesheet_parser.md) |
-| **CliTestAdapter** (Driver)      | A specialized adapter that drives the CLI in-process and orchestrates builders and parsers.                                                | [CliTestAdapter](./tests/drivers/cli_adapter.md)       |
-| **TestEnvironment** (Setup)      | A harness that encapsulates DI isolation, environment patching, and workspace management.                                                  | [TestEnvironment](./tests/setup/test_environment.md)   |
-| **TestComposition (Fixtures)**   | A set of reusable pytest fixtures and globally mocked heavy dependencies (e.g., LiteLLM).                                                  | [TestComposition](./tests/setup/composition.md)        |
-| **EditScenarios** (Setup)        | A data-only module of canonical EDIT scenarios: composable builders and named content/FIND bundles shared by matcher and validator tests.  | [EditScenarios](./tests/setup/edit_scenarios.md)       |
-| **ContextScenarios** (Setup) | A data-only module of canonical context-payload scenarios: three paths driving the session-resources partition branches, a deterministic body per path, and a builder that always emits both session-mode scope keys. | [ContextScenarios](./tests/setup/context_scenarios.md) |
-| **PruningScenarios** (Setup) | A data-only module of canonical retention-boundary scenarios: zero-padded turn paths, explicit sparse-id contexts, and a sequential builder so batch boundaries are observable without a real session. | [PruningScenarios](./tests/setup/pruning_scenarios.md) |
-| **ContainerStub** (Setup) | A punq-compatible container double that resolves mapped types, falls back to a bare `Mock()`, and records each `resolve` call's constructor kwargs so an injected seed stays observable. | [ContainerStub](./tests/setup/container_stub.md) |
-| **FakeAgentCatalog** (Setup) | An in-memory `IAgentCatalog` double: a configurable roster canonicalised and de-duplicated like the adapter, a scriptable `AgentCatalogError`, and a `list_calls` record, so a reviewer test drives a populated, empty, or failing roster without touching `.teddy/prompts/`. | [FakeAgentCatalog](./tests/setup/fake_agent_catalog.md) |
-| **TuiDriver** (Driver) | Mounts the real `ReviewerApp` for a test, exposes an observation surface over the action tree, and yields a pilot whose tree holds focus. | [TuiDriver](./tests/drivers/tui_driver.md) |
-| **ReviewerContextScenarios** (Setup) | A data-only module of canonical context-panel shapes — every group, no History, no panel — plus the `### Summary` plan the navigation scenarios drive. | [ReviewerContextScenarios](./tests/setup/reviewer_context_scenarios.md) |
-| **RationaleScenarios** (Setup) | A data-only module of canonical rationale scenarios: fragment builders plus preamble, protocol, non-protocol, fenced-heading, non-splitting, empty-section, duplicate-title, and trailing-whitespace variants, so every splitter branch is drivable from one helper. | [RationaleScenarios](./tests/setup/rationale_scenarios.md) |
-| **SigintDelivery** (Setup) | A harness seam that records simulated SIGINT presses and, in routing mode, invokes the handler installed at press time so an acceptance run drives the real interrupt lifecycle. | [SigintDelivery](./tests/setup/sigint_delivery.md) |
+- **[MarkdownPlanBuilder](./tests/drivers/plan_builder.md):** A fluent DSL driver for constructing validated Markdown plans. MUST be used in tests to generate plan strings instead of hardcoding raw Markdown.
+- **[ReportParser](./tests/observers/report_parser.md):** An "Inverse Adapter" observer that parses Markdown reports back into structured DTOs for assertions.
+- **[StylesheetParser](./tests/observers/stylesheet_parser.md):** An "Inverse Adapter" observer that parses a Textual stylesheet into `{selector: {property: value}}`, so a panel gutter is asserted per selector instead of as one opaque string.
+- **[CliTestAdapter](./tests/drivers/cli_adapter.md):** A specialized driver that drives the CLI in-process and orchestrates builders and parsers.
+- **[TestEnvironment](./tests/setup/test_environment.md):** A setup harness that encapsulates DI isolation, environment patching, and workspace management.
+- **[TestComposition](./tests/setup/composition.md):** A setup module of reusable pytest fixtures and globally mocked heavy dependencies (e.g., LiteLLM).
+- **[EditScenarios](./tests/setup/edit_scenarios.md):** A data-only setup module of canonical EDIT scenarios: composable builders and named content/FIND bundles shared by matcher and validator tests.
+- **[ContextScenarios](./tests/setup/context_scenarios.md):** A data-only setup module of canonical context-payload scenarios: three paths driving the session-resources partition branches, a deterministic body per path, and a builder that always emits both session-mode scope keys.
+- **[PruningScenarios](./tests/setup/pruning_scenarios.md):** A data-only setup module of canonical retention-boundary scenarios: zero-padded turn paths, explicit sparse-id contexts, and a sequential builder so batch boundaries are observable without a real session.
+- **[ContainerStub](./tests/setup/container_stub.md):** A punq-compatible setup stub that resolves mapped types, falls back to a bare `Mock()`, and records each `resolve` call's constructor kwargs so an injected seed stays observable.
+- **[FakeAgentCatalog](./tests/setup/fake_agent_catalog.md):** An in-memory `IAgentCatalog` double: a configurable roster canonicalised and de-duplicated like the adapter, a scriptable `AgentCatalogError`, and a `list_calls` record, so a reviewer test drives a populated, empty, or failing roster without touching `.teddy/prompts/`.
+- **[TuiDriver](./tests/drivers/tui_driver.md):** Mounts the real `ReviewerApp` for a test, exposes an observation surface over the action tree, and yields a pilot whose tree holds focus.
+- **[ReviewerContextScenarios](./tests/setup/reviewer_context_scenarios.md):** A data-only setup module of canonical context-panel shapes (every group, no History, no panel) plus the `### Summary` plan the navigation scenarios drive.
+- **[RationaleScenarios](./tests/setup/rationale_scenarios.md):** A data-only setup module of canonical rationale scenarios: fragment builders plus preamble, protocol, non-protocol, fenced-heading, non-splitting, empty-section, duplicate-title, and trailing-whitespace variants, so every splitter branch is drivable from one helper.
+- **[SigintDelivery](./tests/setup/sigint_delivery.md):** A setup seam that records simulated SIGINT presses and, in routing mode, invokes the handler installed at press time so an acceptance run drives the real interrupt lifecycle.
 
 ---
 

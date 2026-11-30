@@ -70,13 +70,40 @@ These files live in `docs/templates/` and are created or refreshed by `teddy ini
 
 ## Roadmap
 
-A compact index of upcoming and completed milestones. Detailed requirements, guidelines, and slices live in each milestone document (`docs/project/milestones/`). Rows are ordered by priority (milestone numbers are stable IDs, not execution order); the next milestone is the first planned row with all dependencies completed, and multiple milestones may be in progress concurrently when their boundaries do not overlap.
+A compact index of upcoming and completed milestones. Detailed requirements, guidelines, and slices live in each milestone document (`docs/project/milestones/`). Entries are ordered by priority (milestone numbers are stable IDs, not execution order); the next milestone is the first planned entry with all dependencies completed, and multiple milestones may be in progress concurrently when their boundaries do not overlap.
 
-| Milestone | Status | Depends On | Goal | Specs |
-| --- | --- | --- | --- | --- |
-| Foundational Refactors _(archived)_ | `COMPLETED` | — | Extract prompt blueprints to templates, centralize MRP, and add editor discovery. | — |
-| [TUI & UX Enhancements](milestones/04-tui-ux-enhancements.md) | `COMPLETED` | — | Enhance interactive TUI visibility and navigation, add MOVE/DELETE actions, and show waiting feedback. | [interactive-session-workflow](specs/interactive-session-workflow.md) |
-| [Quality Gate & Debt Reconciliation](milestones/05-quality-gate-debt-reconciliation.md) | `PLANNED` | — | Drive the blocking gates green, enforce the bypass policy with a hook, split CI static analysis, and prune redundant test cases while the advisory metrics stay advisory. | — |
-| [Cross-Cutting Consolidation](milestones/06-cross-cutting-consolidation.md) | `PLANNED` | — | Single-source duplicated literals, helpers, doubles, and the action-type registry, unify the exception hierarchy, and migrate tooling to `justfile` + `scripts/`. | — |
-| [Runtime Reliability & Boundary Purity](milestones/07-runtime-reliability.md) | `PLANNED` | — | Make session metadata writes durable, the suite deterministic, the heuristics bounded, the resume state single-sourced, and `core` free of adapter libraries. | — |
-| [SDLC Orchestrator](milestones/08-sdlc-orchestrator.md) | `PLANNED` | — | Automate deterministic dependency-aware parallel worktree execution, branch-agnostic integration, and non-blocking TUI inbox escalation. | [interactive-session-workflow](specs/interactive-session-workflow.md) |
+### Foundational Refactors _(archived)_
+- **Status:** `COMPLETED`
+- **Goal:** Extract prompt blueprints to templates, centralize MRP, and add editor discovery.
+- **Depends On:** None
+- **Specs:** None
+
+### [TUI & UX Enhancements](milestones/04-tui-ux-enhancements.md)
+- **Status:** `COMPLETED`
+- **Goal:** Enhance interactive TUI visibility and navigation, add MOVE/DELETE actions, and show waiting feedback.
+- **Depends On:** None
+- **Specs:** [interactive-session-workflow](specs/interactive-session-workflow.md)
+
+### [Quality Gate & Debt Reconciliation](milestones/05-quality-gate-debt-reconciliation.md)
+- **Status:** `PLANNED`
+- **Goal:** Drive the blocking gates green, enforce the bypass policy with a hook, split CI static analysis, and prune redundant test cases while the advisory metrics stay advisory.
+- **Depends On:** None
+- **Specs:** None
+
+### [Cross-Cutting Consolidation](milestones/06-cross-cutting-consolidation.md)
+- **Status:** `PLANNED`
+- **Goal:** Single-source duplicated literals, helpers, doubles, and the action-type registry, unify the exception hierarchy, and migrate tooling to `justfile` + `scripts/`.
+- **Depends On:** None
+- **Specs:** None
+
+### [Runtime Reliability & Boundary Purity](milestones/07-runtime-reliability.md)
+- **Status:** `PLANNED`
+- **Goal:** Make session metadata writes durable, the suite deterministic, the heuristics bounded, the resume state single-sourced, and `core` free of adapter libraries.
+- **Depends On:** None
+- **Specs:** None
+
+### [SDLC Orchestrator](milestones/08-sdlc-orchestrator.md)
+- **Status:** `PLANNED`
+- **Goal:** Automate deterministic dependency-aware parallel worktree execution, branch-agnostic integration, and non-blocking TUI inbox escalation.
+- **Depends On:** None
+- **Specs:** [interactive-session-workflow](specs/interactive-session-workflow.md)

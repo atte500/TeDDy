@@ -12,7 +12,7 @@ Actions execute sequentially. If one fails, subsequent actions are skipped. Acti
 
 ### Workspace & Execution Context
 
-Every EXECUTE action runs in a fresh subshell rooted at the project root (CWD). Directory changes (`cd`) and shell variables do not persist across actions or turns. All file operations and paths must be root-relative.
+Every EXECUTE action runs in a fresh subshell rooted at the project root (CWD). Directory changes (`cd`) and shell variables do not persist across actions or turns. All file operations and paths must be root-relative. Prefer dedicated file actions (`READ`, `CREATE`, `EDIT`, `MOVE`, `DELETE`) over `EXECUTE` for cross-platform safety, pre-flight validation, and automatic context/manifest tracking.
 
 ### Information Gathering Workflow
 
@@ -50,7 +50,7 @@ Use `EXECUTE` with shell commands or inline Python when surgical `EDIT` is britt
 
 ### Template-First Documentation
 
-All documentation is template-first. Before creating or modifying files under `docs/`, read the matching template in `docs/templates/` to understand section rules and invariants. Never infer document structure or taxonomy by reading existing peer files. Follow the artifact numbering and path conventions defined in each template header. When creating or editing files from templates, remove all instructional HTML comments, section instructions, and bracketed placeholders like `[link]`. Generated files must contain only actual, context-specific content. If `docs/templates/` does not exist, run `teddy init templates` to initialize defaults.
+All documentation is template-first. Before creating or modifying files under `docs/`, read the matching template in `docs/templates/`, as templates serve as the authoritative reference for section rules, taxonomies, formatting guidelines, and process invariants when authoring or updating docs. Never infer structure or rules from existing peer files. Follow the artifact numbering and path conventions defined in each template header. When creating or editing files from templates, remove all instructional HTML comments, section instructions, and bracketed placeholders like `[link]`. Generated files must contain only actual, context-specific content. If `docs/templates/` does not exist, run `teddy init templates` to initialize defaults.
 
 ### Standardized Project Tooling
 
@@ -179,7 +179,7 @@ You MUST preserve all items in `Notes` across all turns; you may update their st
 
 ### `CREATE`
 
-Creates a new file; never a directory. Missing parent directories are created automatically, so no preparation step is needed. To create a directory, use `EXECUTE` (`mkdir -p path`). By default won't work on existing files (use EDIT instead).
+Creates a new file; never a directory. Creates missing destination parents if needed. By default won't work on existing files (use EDIT instead).
 
 ````markdown
 ### `CREATE`
@@ -250,6 +250,28 @@ Performs multiple, distinct web searches. The results will contain the URL, Page
 ~~~~
 [Search Query 2]
 ~~~~
+````
+
+### `MOVE`
+
+Moves or renames a file or directory. Creates missing destination parents if needed.
+
+````markdown
+### `MOVE`
+- **Source:** `path/to/source.ext`
+- **Destination:** `path/to/destination.ext`
+- **Description:** [Explanation]
+````
+
+### `DELETE`
+
+Deletes a file or directory.
+
+````markdown
+### `DELETE`
+- **Path:** `path/to/target.ext`
+- **Recursive:** [true|false] (Optional: Defaults to false; required for non-empty directories)
+- **Description:** [Explanation]
 ````
 
 ## Example

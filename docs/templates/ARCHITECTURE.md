@@ -34,37 +34,43 @@ The canonical domain vocabulary. All documentation, component names, tests, and 
 
 ## Component Map
 
-Single source of truth for system structure, organized by architectural layer.
+Single source of truth for system structure, organized by architectural layer. Each entry links to its Component Design Document; note sub-types (e.g., domain vs. service) in the description only when not obvious.
 
-### Hexagonal Core
-Domain entities, value objects, ports, and orchestrating services.
+### Core
+Domain entities, value objects, orchestrating services, and utilities.
 
-| Component         | Description                     | Design Doc                                   |
-| ----------------- | ------------------------------- | -------------------------------------------- |
-| **ComponentName** | One-line responsibility summary | [Link to design doc](./path/to/component.md) |
+- **[ComponentName](./path/to/component.md):** One-line responsibility summary.
 
-### Inbound Adapters (Driving)
-Entry points initiating calls into the core (CLI, Web UI, API controllers, message consumers).
+### Ports
+Port contracts defining the core boundary.
 
-| Component         | Description                     | Design Doc                                   |
-| ----------------- | ------------------------------- | -------------------------------------------- |
-| **ComponentName** | One-line responsibility summary | [Link to design doc](./path/to/component.md) |
+#### Inbound (Driving)
+Use-case and core service interfaces exposed to driving adapters.
 
-### Outbound Adapters (Driven)
-Infrastructure implementations fulfilling outbound port contracts (file system, database, external APIs, shell).
+- **[InboundPortName](./path/to/inbound_port.md):** One-line contract summary.
 
-| Component         | Description                     | Design Doc                                   |
-| ----------------- | ------------------------------- | -------------------------------------------- |
-| **ComponentName** | One-line responsibility summary | [Link to design doc](./path/to/component.md) |
+#### Outbound (Driven)
+Dependency interfaces required by the core and implemented by driven adapters.
+
+- **[OutboundPortName](./path/to/outbound_port.md):** One-line contract summary.
+
+### Adapters
+Boundary implementations translating between the core and external actors or infrastructure.
+
+#### Inbound (Driving)
+Driving entry points initiating calls into the core (CLI, Web UI, API controllers, message consumers).
+
+- **[InboundAdapterName](./path/to/inbound_adapter.md):** One-line responsibility summary.
+
+#### Outbound (Driven)
+Driven infrastructure implementations fulfilling outbound port contracts (file system, database, external APIs, shell).
+
+- **[OutboundAdapterName](./path/to/outbound_adapter.md):** One-line responsibility summary.
 
 ### Test Harness
 Test drivers, observers, shared fakes, and test setup fixtures.
 
-| Component         | Description                     | Design Doc                                   |
-| ----------------- | ------------------------------- | -------------------------------------------- |
-| **ComponentName** | One-line responsibility summary | [Link to design doc](./path/to/component.md) |
-
-Each Design Doc column links to the Component Design Document or Interface definition.
+- **[HarnessComponent](./path/to/harness.md):** One-line responsibility summary.
 
 ## Key Architectural Decisions
 
