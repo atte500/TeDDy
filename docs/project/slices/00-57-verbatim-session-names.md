@@ -84,7 +84,7 @@ None blocking. Both `[Domain]` decisions were confirmed by the user on 2026-11-3
 
 ## Deliverables
 
-- [▶] **Interface** - Add `InvalidSessionNameError(TeddyError)` to `core/domain/models/exceptions.py`, carrying the rejected fragment in its message. Document `SessionOptions.name` as the final single-segment folder fragment (docstring only; the frozen field and its signature stay unchanged).
+- [x] **Interface** - Add `InvalidSessionNameError(TeddyError)` to `core/domain/models/exceptions.py`, carrying the rejected fragment in its message. Document `SessionOptions.name` as the final single-segment folder fragment (docstring only; the frozen field and its signature stay unchanged).
 - [ ] **Core** - Slug digit retention: in `slugify`, keep digit-bearing words by dropping the `\d` filter, update its docstring plus the module comment to match, and migrate the two slug unit expectations that encode the old digit stripping in the same commit.
 - [ ] **Core** - Verbatim folder fragment: in `create_session`, validate `options.name` as one portable path segment, raise `InvalidSessionNameError` on violation, build `f"{timestamp}-{options.name}"`, and prune the slugify call, the `or "session"` fallback, and the now-unused import. Migrate in the same commit every existing expectation whose literal folder name encodes the old slugification (`test_ai_telemetry.py`, `test_session_resume_robustness.py`, `test_streamlined_init.py`), because the behavior change and those literals cannot be separated by a green commit.
 - [ ] **Adapter** - In `_determine_session_name`, return `slugify(message) or "session"` for the message path, so the fallback that leaves `create_session` reappears at the derivation seam with the identical folder fragment and no existing expectation changes.
@@ -95,6 +95,8 @@ None blocking. Both `[Domain]` decisions were confirmed by the user on 2026-11-3
 
 - Audit finding (2026-11-30): the Core deliverable was decomposed in two. Slug digit retention ships alone with its two unit expectations. The verbatim `create_session` fragment ships with the three acceptance literal migrations (`test_ai_telemetry.py:135,142`, `test_session_resume_robustness.py:83,109,169`, `test_streamlined_init.py:55`), because those literals encode the old slugification and therefore fail the instant the behavior changes, so no green commit can separate them. The original Migration deliverable narrowed to new Scenario/Edge-Case coverage.
 - Verified during the audit: `create_session` has exactly one production caller; no existing `SessionOptions(name=...)` carries a digit, capital or space, so only the literals above migrate; `rename_session` has zero production callers.
+- Interface deliverable: `InvalidSessionNameError(TeddyError)` composes its own message as `Invalid session name '<fragment>': <reason>` from `(fragment, reason)`, so the Core validation sites pass a reason rather than a pre-formatted string and the CLI's `Error: {error}` rendering names the rejected fragment without any change at the boundary. The contract tests live in `tests/suites/unit/core/domain/models/test_invalid_session_name_error.py`, beside the `PdfExtractionError` precedent, and assert `TeddyError` inheritance, the two payload attributes, and the composed message.
+- `SessionOptions.name` gained a docstring only: it is the final folder fragment, `YYYYmmdd_HHMMSS-<name>`, and must be exactly one portable path segment. The frozen dataclass field and every signature are unchanged, so the DTO remains additive and no caller migrates.
 
 ## Verification
 

@@ -74,3 +74,12 @@ class WebContentFetchError(TeddyError):
 
 class AgentCatalogError(TeddyError):
     """Raised when the workspace's agent personas cannot be listed."""
+
+
+class InvalidSessionNameError(TeddyError):
+    """Raised when a session name cannot serve as one portable path segment."""
+
+    def __init__(self, fragment: str, reason: str):
+        super().__init__(f"Invalid session name '{fragment}': {reason}")
+        self.fragment = fragment
+        self.reason = reason

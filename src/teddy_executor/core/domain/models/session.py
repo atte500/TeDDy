@@ -6,6 +6,10 @@ from typing import Optional
 class SessionOptions:
     """
     Options for initializing a new session.
+
+    ``name`` is the final folder fragment, kept verbatim: the session directory
+    is named ``YYYYmmdd_HHMMSS-<name>``, so the value must be exactly one
+    portable path segment. Deriving a slug from a message is the caller's job.
     """
 
     name: str
