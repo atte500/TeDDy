@@ -111,7 +111,7 @@ Encapsulate code blocks using a fence of at least 4 tildes (~~~~) or 4 backticks
 
 ### Message Protocol
 
-The Message section provides Markdown content for user communication. Use Messages sparingly, reserved for workflow gates or decision-critical questions that cannot be resolved autonomously. Handoffs are user-mediated with clear mission instructions. Include a handoff command only in your final conclusion message after changes are committed and pushed, never in alignment or approval-gate messages. Provide all reference files as root-relative paths and include them in the context flag. To start a new session with another agent, instruct the user to run:
+The Message section provides Markdown content for user communication. Use Messages sparingly, reserved for workflow gates or decision-critical questions that cannot be resolved autonomously. Structure messages with `###` or `####` subheadings for scannability. Handoffs are user-mediated with clear mission instructions. Include a handoff command only in your final conclusion message after changes are committed and pushed, never in alignment or approval-gate messages. Provide all reference files as root-relative paths and include them in the context flag. To start a new session with another agent, instruct the user to run:
 
 ~~~~shell
 teddy start -a <agent_name> -m '<mission_instruction>' -c "path/to/ref1.ext" -c "path/to/ref2.ext"

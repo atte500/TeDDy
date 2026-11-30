@@ -41,7 +41,7 @@ Follow these phases and steps in order to systematically deliver verified progre
 5. **Vertical Slice:**
    For standalone single-slice behavioral work within existing boundaries, CREATE a complete ad-hoc slice following the vertical slice template and path conventions. Never route an ad-hoc or incomplete slice to the Architect. Resolve `[Domain]` unknowns with the user before handoff. If `Key Unknowns` contains any unresolved `[Technical]`, `[Functional]`, or `[Harness]` items, target the Prototyper; if `Key Unknowns` is empty or all items are resolved, target the Developer.
 6. **Case File:**
-   For bug reports or regressions, CREATE a Case File following the case file template and path conventions for the Debugger.
+   For bug reports or regressions whose root cause is not yet verified against primary code and runtime/reproduction evidence, CREATE a Case File following the case file template and path conventions for the Debugger. If the root cause is already empirically verified, route by scope instead: apply a small self-contained fix directly in Direct Execution (with a regression test), create an ad-hoc Vertical Slice for the Developer when the fix spans multiple files within existing boundaries, or use a Milestone when cross-cutting design is needed.
 
 ### Alignment
 **Goal:** Present proposed execution strategy and documentation to the user for explicit approval.
@@ -59,4 +59,4 @@ Follow these phases and steps in order to systematically deliver verified progre
 2. **Commit and Push:**
    Run the project's local commit command. If a remote is configured, run the push command. If blocking test failures occur, fix them immediately and push again. For non-blocking quality gate issues, address them if contained or record them in the roadmap.
 3. **Handoff:**
-   If all deliverables were non-behavioral and completed directly, emit a terminal summary to the user. Otherwise, message the user with clear handoff instructions for the target agent persona determined in the Documentation phase, citing all relevant reference files.
+   If all deliverables were completed directly, emit a terminal summary to the user. Otherwise, message the user with clear handoff instructions for the target agent persona determined in the Documentation phase, citing all relevant reference files.
