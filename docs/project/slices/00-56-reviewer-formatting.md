@@ -92,7 +92,7 @@ Every module below pins a shape this slice retires, so it moves inside the deliv
 - [x] **Core** - Add `format_cached_share` to `core/utils/money.py` covering the recorded-cost guard, the zero token pair, the clamping, and the empty suffix.
 - [x] **Core** - Add `match_prompt_stem` to `core/utils/paths.py` covering the casefolded match, the Markdown-wins tie, and the no-match case.
 - [x] **Migration** - Route `PlanningService._display_telemetry`, `PromptManager._find_prompt_file`, and `prompts._search_prompt_in_dir` through the two new helpers, keeping every existing assertion green.
-- [ ] **Adapter** - Drop the two literal label prefixes in `format_system_prompt_label` and `format_context_item_label`, migrating the `"  src/core.py"` expectation in `test_reviewer_app_core.py`.
+- [x] **Adapter** - Drop the literal label gutters in `format_system_prompt_label`, `format_context_item_label`, and the empty-scope `(None)` placeholder, migrating the `"  src/core.py"` expectation in `test_reviewer_app_core.py`.
 - [ ] **Adapter** - Switch all three `format_node_label` branches to the en dash separator, migrating the colon expectations in `test_reviewer_app_core.py` and `test_tui_label_formatting.py`.
 - [ ] **Adapter** - Branch `populate_context_detail` so the Context root renders the total, the combined `Model`, and the cached share, category roots render the total plus the breakdown, and any other payload renders the total alone, migrating the `Total Context` and `Provider` assertions across the four modules that pin them.
 - [ ] **Adapter** - Add `is_system_row`, widen the `edit_details` gate to `HISTORY_LABEL`, and route the persona leaf to its session prompt file and the History root to the reviewed turn's `input.md`, extending the openable-node gate test.
@@ -128,6 +128,28 @@ Three delegations, verified against a fixed baseline of `30 passed` across the f
 `PlanningService._display_telemetry` had its four-conjunct guard and its `min(100, round(...))` replaced by one `format_cached_share(session_cost, cumulative_prompt, cumulative_cached)` call over the same `int(self._safe_float(...))` pair. `PromptManager._find_prompt_file` had its stem filter and its `prefer_markdown` call replaced by one `match_prompt_stem(self._file_system_manager.list_directory(directory), agent_name)` call. `prompts._search_prompt_in_dir` kept its `is_file()` guard at the call site and handed the surviving entries to the same helper, because `match_prompt_stem` compares stems but cannot exclude a directory that shares one.
 
 The finding that shaped the tests is a negative result. The positive console cached-share suffix was **unpinned**: `test_ai_telemetry.py` asserted only the cost figure and `test_cache_telemetry_wiring.py` only the absence of `% cached` for a zero token pair. Migrating onto `format_cached_share` would therefore have been guarded on the zero branch alone, so a later drift in the shared helper could leave both surfaces wrong with every suite green — the exact failure the single-sourcing exists to prevent. `test_pre_response_telemetry_sequence` was the right site because it already seeded a resumed turn's `meta.yaml` and asserted the rendered Session Cost line; it gained the cumulative pair and a tightened `$0.0500 (25% cached)` assertion, which passes against the inline console logic before the rewire and against the helper after it. No new test file was created, per the Migration rule.
+
+### Literal label gutters
+Three literals left `textual_plan_reviewer_helpers.py`: `format_system_prompt_label`'s return, both `format_context_item_label` returns, and `build_context_section`'s `(None)` placeholder for an empty scope group.
+
+The placeholder was not in the deliverable's original wording and is a deliberate widening. It is the same authored shape at the same tree depth as the rows it stands in for, so leaving it would align every item while pushing the placeholder shown for an empty scope two cells to their right, which is the drift this deliverable removes. It was pinned only as a substring (`"(None)" in session_leaves[0]`), so no assertion moved.
+
+The migrated expectation is `str(file_node.label).startswith("src/core.py")` rather than a tightened substring. The old check asserted `"  src/core.py" in str(file_node.label)`, which `"src/core.py"` also satisfies, so a naive swap would have produced no Red at all; the invariant is that a formatter reserves no gutter of its own, and only a leading-character check can state it. The Red printed the rendered label `'  src/core.py [M] 1.2k'`, which also confirmed `str(node.label)` is plain text rather than markup.
+
+New regression coverage is `test_a_tree_label_reserves_no_gutter_of_its_own`, parametrized over the persona leaf and both context-item branches, so the contract each formatter owes the tree guide is asserted per branch and the Case File's ordered structural hook later has a test to mirror.
+
+No comment explains the absence of the prefix in the source: the test states the invariant in prose and in an assertion, and a second prose copy would rot.
+
+Verification: `22 passed` across the two Red modules with no assertion loosened, and `465 passed` for the whole inbound adapter suite, proving no other inbound test pinned the retired indentation.
+
+### Banned doubles surfaced by staging
+The commit was blocked by Ruff's `TID251` rule on two `from unittest.mock import MagicMock` imports in `test_reviewer_app_core.py`: one at module scope and one re-imported inside a later test. Neither was introduced here. Touching the file for the label assertion staged it for the first time, which is when the ban first saw it.
+
+All seven `MagicMock()` call sites moved to `spec_mock` bound to the real dependency types (`ConsoleToolingHelper`, `ActionDispatcher`, `IFileSystemManager`), and both imports are gone. `spec_mock` is the harness's contract-bound double for a double handed straight to a constructor; `register_mock` was not the tool here because nothing resolves these through the container, and the sibling module's `create_autospec(ReviewerApp, instance=True)` mocks the app itself, which is a different shape. Every configured attribute was checked against the real classes first, because a spec rejects a name its target does not declare.
+
+The migration is behaviourally inert: `22 passed` before and after, with no assertion edited.
+
+`test_tui_label_formatting.py` still holds a bare `MagicMock`, which Ruff will reject the moment that file is staged. It belongs to the next deliverable rather than this one, so it stays out of this commit.
 
 ## Verification
 1. **Context root panel:**

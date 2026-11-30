@@ -12,6 +12,8 @@ from teddy_executor.adapters.inbound.textual_plan_reviewer_execution import (
 )
 from teddy_executor.adapters.inbound.textual_plan_reviewer_helpers import (
     MAX_INLINE_PARAM_LENGTH,
+    format_context_item_label,
+    format_system_prompt_label,
     needs_external_editor,
     populate_context_detail,
 )
@@ -251,3 +253,35 @@ def test_the_context_root_states_placeholders_for_an_unresolved_identity_and_an_
     assert detail_map["Model"] == "Unknown"
     assert detail_map["Provider"] == "unknown"
     assert detail_map["Session Cost"] == "$???"
+
+
+def _labelled_item(selected: bool) -> ContextItem:
+    return ContextItem(
+        path="src/core.py",
+        token_count=1200,
+        git_status="M",
+        scope="Session",
+        selected=selected,
+    )
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        pytest.param(format_system_prompt_label("Developer", 4000), id="persona-leaf"),
+        pytest.param(
+            format_context_item_label(_labelled_item(True)), id="selected-item"
+        ),
+        pytest.param(
+            format_context_item_label(_labelled_item(False)), id="unselected-item"
+        ),
+    ],
+)
+def test_a_tree_label_reserves_no_gutter_of_its_own(label: str):
+    """Every label branch starts on its own first glyph.
+
+    The tree guide commits its cells before a label renders, so only a label
+    carrying no leading whitespace can share the gutter of a sibling row at
+    equal depth.
+    """
+    assert not label.startswith(" ")

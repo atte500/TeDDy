@@ -1,5 +1,4 @@
 import pytest
-from unittest.mock import MagicMock
 from teddy_executor.core.domain.models.plan import Plan, ActionData, ExecutionStatus
 from teddy_executor.core.domain.models.execution_report import ActionLog, ActionStatus
 from teddy_executor.adapters.inbound.textual_plan_reviewer import ReviewerApp
@@ -7,6 +6,10 @@ from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
     format_node_label,
 )
 from teddy_executor.core.ports.outbound.system_environment import ISystemEnvironment
+from teddy_executor.adapters.outbound.console_tooling import ConsoleToolingHelper
+from teddy_executor.core.ports.outbound.file_system_manager import IFileSystemManager
+from teddy_executor.core.services.action_dispatcher import ActionDispatcher
+from tests.harness.setup.mocking import spec_mock
 
 
 def test_format_node_label_with_execution_state():
@@ -22,14 +25,14 @@ def test_format_node_label_with_execution_state():
 async def test_reviewer_app_execute_key(env):
     action = ActionData(type="EXECUTE", params={"command": "ls"}, selected=True)
     plan = Plan(title="T", rationale="R", actions=[action])
-    mock_dispatcher = MagicMock()
+    mock_dispatcher = spec_mock(ActionDispatcher)
     mock_dispatcher.dispatch_and_execute.return_value = ActionLog(
         status=ActionStatus.SUCCESS, action_type="EXECUTE", params={}
     )
     app = ReviewerApp(
         plan=plan,
         system_env=env.get_service(ISystemEnvironment),
-        console_tooling=MagicMock(),
+        console_tooling=spec_mock(ConsoleToolingHelper),
         action_dispatcher=mock_dispatcher,
     )
     async with app.run_test() as pilot:
@@ -67,8 +70,8 @@ async def test_reviewer_app_context_tree_population(env):
     app = ReviewerApp(
         plan=plan,
         system_env=env.get_service(ISystemEnvironment),
-        console_tooling=MagicMock(),
-        action_dispatcher=MagicMock(),
+        console_tooling=spec_mock(ConsoleToolingHelper),
+        action_dispatcher=spec_mock(ActionDispatcher),
         project_context=context,
     )
 
@@ -92,10 +95,11 @@ async def test_reviewer_app_context_tree_population(env):
         assert "System:" in str(context_children[0].label)
         assert "Session:" in str(context_children[2].label)
 
-        # Verify file item formatting (indented, path, status)
+        # Verify file item formatting (path, status): the formatter reserves no
+        # gutter of its own, so the tree guide alone indents the row.
         file_node = context_children[3]
         assert file_node.data == item
-        assert "  src/core.py" in str(file_node.label)
+        assert str(file_node.label).startswith("src/core.py")
         assert "[M]" in str(file_node.label)
         assert "1.2k" in str(file_node.label)
 
@@ -107,7 +111,6 @@ def test_pending_message_file_restored_from_plan_metadata(env, tmp_path):
     This is the core unit test for the Logic (TUI) deliverable: persistent
     temp file storage across launches via plan metadata.
     """
-    from unittest.mock import MagicMock
     from teddy_executor.core.domain.models.plan import Plan, ActionData
     from teddy_executor.adapters.inbound.textual_plan_reviewer import ReviewerApp
     from teddy_executor.core.ports.outbound.system_environment import (
@@ -128,7 +131,7 @@ def test_pending_message_file_restored_from_plan_metadata(env, tmp_path):
 
     system_env = env.container.resolve(ISystemEnvironment)
 
-    console_tooling = MagicMock()
+    console_tooling = spec_mock(ConsoleToolingHelper)
     console_tooling.get_diff_viewer_command.return_value = None
     console_tooling.find_editor.return_value = ["/usr/bin/vim"]
 
@@ -137,8 +140,8 @@ def test_pending_message_file_restored_from_plan_metadata(env, tmp_path):
         plan=plan,
         system_env=system_env,
         console_tooling=console_tooling,
-        action_dispatcher=MagicMock(),
-        file_system=MagicMock(),
+        action_dispatcher=spec_mock(ActionDispatcher),
+        file_system=spec_mock(IFileSystemManager),
     )
 
     # Assert: app._pending_message_file should be restored from plan metadata

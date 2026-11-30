@@ -24,7 +24,7 @@ SYSTEM_PROMPT_LEAF_TYPE = "SYSTEM_PROMPT"
 
 def format_system_prompt_label(agent_name: str, tokens: int) -> str:
     """Render the persona leaf's label: the agent name and its token budget."""
-    return f"  [bold]{agent_name}[/] [#888888]{tokens / 1000.0:.1f}k[/]"
+    return f"[bold]{agent_name}[/] [#888888]{tokens / 1000.0:.1f}k[/]"
 
 
 def needs_external_editor(value: str) -> bool:
@@ -165,8 +165,8 @@ def format_context_item_label(
     display_path = disp_name if disp_name else item.path
 
     if not item.selected:
-        return f"  [s dim]{display_path}{status_part} {token_str}[/]"
-    return f"  [bold]{display_path}[/]{status_part} [#888888]{token_str}[/]"
+        return f"[s dim]{display_path}{status_part} {token_str}[/]"
+    return f"[bold]{display_path}[/]{status_part} [#888888]{token_str}[/]"
 
 
 def build_context_section(app: "ReviewerApp", tree: Any) -> Any:
@@ -212,7 +212,7 @@ def build_context_section(app: "ReviewerApp", tree: Any) -> Any:
                 )
                 count += 1
         if count == 0:
-            con_root.add_leaf("  [#888888](None)[/]", data=label)
+            con_root.add_leaf("[#888888](None)[/]", data=label)
 
     # Chronological history turns
     history_items = [
