@@ -17,6 +17,7 @@ PDF_URL = "https://example.com/report.pdf"
 SESSION_ROOT = ".teddy/sessions/demo/first"
 FETCHED_BODY = "alpha body"
 CACHED_BODY = "beta body"
+FAILURE_REASON = "405 Client Error: Method Not Allowed"
 
 
 def _assemble(container, url: str, session_root: str):
@@ -102,3 +103,36 @@ def test_failed_fetch_renders_the_missing_marker_and_merges_nothing(
     assert cache.merge_calls == [], (
         "a failed fetch must leave no cache entry, so a later turn retries"
     )
+
+
+def test_a_cached_failure_renders_the_missing_marker_without_a_fetch(
+    container,
+    mock_fs,
+    mock_tree_gen,
+    mock_inspector,
+    mock_config,
+):
+    """A persisted failure outcome must not abort the whole payload.
+
+    ``WebContentCacheAdapter`` already decodes ``{"failure": ...}`` into a
+    failure record, so a session cache can carry one before any code writes it.
+    Assembly must render today's missing marker for it and cost no network round
+    trip, because the record states an outcome rather than a body.
+    """
+    scraper = FakeWebScraper(contents={PDF_URL: FETCHED_BODY})
+    cache = FakeWebContentCache(
+        entries={PDF_URL: CachedWebContent.of_failure(FAILURE_REASON)}
+    )
+    container.register(IWebScraper, instance=scraper)
+    container.register(IWebContentCache, instance=cache)
+
+    context = _assemble(container, PDF_URL, SESSION_ROOT)
+
+    assert "--- FILE NOT FOUND ---" in context.content, (
+        "a cached failure must render the existing missing marker"
+    )
+    assert FAILURE_REASON not in context.content, (
+        "the payload stays byte-identical until the reason marker lands"
+    )
+    assert scraper.calls == [], "a cached failure must cost no network round trip"
+    assert cache.merge_calls == [], "a cache hit must write nothing back"

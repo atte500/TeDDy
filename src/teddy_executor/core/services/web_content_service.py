@@ -74,7 +74,7 @@ class WebContentService:
 
     def fetch_many(
         self, urls: Sequence[str], *, session_root: Optional[str] = None
-    ) -> dict[str, Optional[str]]:
+    ) -> dict[str, CachedWebContent]:
         """Resolve every requested URL, caching each successful fetch.
 
         Args:
@@ -82,21 +82,22 @@ class WebContentService:
             session_root: The session directory, or None when no session is in scope.
 
         Returns:
-            One entry per distinct URL, mapped to its verbatim body, or None when
-            that URL's fetch failed. No body is capped, because assembly embeds
-            cached content verbatim.
+            One fetch outcome record per URL that has an outcome. A cache hit is
+            returned verbatim, a stored failure included, because the cache holds
+            outcomes rather than bodies. A URL that fails on this turn states no
+            outcome at all, which its section renders as missing data. No body is
+            capped, because assembly embeds cached content verbatim.
         """
         entries = self._cache.load_entries(session_root)
-        bodies: dict[str, Optional[str]] = {}
+        outcomes: dict[str, CachedWebContent] = {}
         misses: list[str] = []
         for url in dict.fromkeys(urls):
             if url in entries:
-                bodies[url] = entries[url].body
+                outcomes[url] = entries[url]
             else:
                 misses.append(url)
         if misses:
             fetched = self._fetch_uncached(misses)
-            bodies.update(fetched)
             successes = {
                 url: CachedWebContent.of_body(body)
                 for url, body in fetched.items()
@@ -104,7 +105,8 @@ class WebContentService:
             }
             if successes:
                 self._merge_entries(session_root, successes)
-        return bodies
+            outcomes.update(successes)
+        return outcomes
 
     def _fetch_uncached(self, urls: Sequence[str]) -> dict[str, Optional[str]]:
         """Fetch every URL concurrently, mapping each failure to None."""

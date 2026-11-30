@@ -172,7 +172,10 @@ def test_batch_loads_the_session_map_once():
     )
 
     assert cache.load_calls == [SESSION_ROOT]
-    assert bodies == {PDF_URL: "alpha", OTHER_URL: "beta"}
+    assert bodies == {
+        PDF_URL: CachedWebContent.of_body("alpha"),
+        OTHER_URL: CachedWebContent.of_body("beta"),
+    }
     assert cache.merge_calls == [
         (
             SESSION_ROOT,
@@ -193,10 +196,10 @@ def test_batch_fetches_a_duplicate_url_once():
     )
 
     assert scraper.calls == [(PDF_URL, {})]
-    assert bodies == {PDF_URL: "alpha"}
+    assert bodies == {PDF_URL: CachedWebContent.of_body("alpha")}
 
 
-def test_batch_maps_a_failed_url_to_none_and_merges_only_successes():
+def test_batch_states_no_outcome_for_a_failed_url_and_merges_only_successes():
     failure = TimeoutError("unreachable")
     scraper = FakeWebScraper(contents={OTHER_URL: "beta"}, failures={PDF_URL: failure})
     cache = FakeWebContentCache()
@@ -205,10 +208,39 @@ def test_batch_maps_a_failed_url_to_none_and_merges_only_successes():
         [PDF_URL, OTHER_URL], session_root=SESSION_ROOT
     )
 
-    assert bodies == {PDF_URL: None, OTHER_URL: "beta"}
+    assert bodies == {OTHER_URL: CachedWebContent.of_body("beta")}
     assert cache.merge_calls == [
         (SESSION_ROOT, {OTHER_URL: CachedWebContent.of_body("beta")})
     ]
+
+
+def test_batch_returns_a_cached_failure_record_verbatim():
+    """A stored failure is an outcome, so the batch hands it back unchanged.
+
+    The cache holds outcomes, not bodies, so a persisted failure must reach the
+    caller as the record it was stored as. Reporting it as a body would abort
+    assembly on the record's own contract, and dropping it would erase what the
+    session already learned about that URL.
+    """
+    reason = "405 Client Error: Method Not Allowed"
+    scraper = FakeWebScraper(contents={OTHER_URL: "beta"})
+    cache = FakeWebContentCache(
+        entries={
+            PDF_URL: CachedWebContent.of_failure(reason),
+            OTHER_URL: CachedWebContent.of_body("cached body"),
+        }
+    )
+
+    bodies = _service(scraper, cache).fetch_many(
+        [PDF_URL, OTHER_URL], session_root=SESSION_ROOT
+    )
+
+    assert bodies == {
+        PDF_URL: CachedWebContent.of_failure(reason),
+        OTHER_URL: CachedWebContent.of_body("cached body"),
+    }
+    assert scraper.calls == [], "a cached outcome must cost no network round trip"
+    assert cache.merge_calls == [], "a cache hit must write nothing back"
 
 
 def test_batch_never_caps_a_body():
@@ -219,7 +251,7 @@ def test_batch_never_caps_a_body():
         [PDF_URL], session_root=SESSION_ROOT
     )
 
-    assert bodies == {PDF_URL: TEN_LINE_BODY}
+    assert bodies == {PDF_URL: CachedWebContent.of_body(TEN_LINE_BODY)}
 
 
 def test_batch_fetches_misses_concurrently():
@@ -230,7 +262,10 @@ def test_batch_fetches_misses_concurrently():
         [PDF_URL, OTHER_URL], session_root=SESSION_ROOT
     )
 
-    assert bodies == {PDF_URL: "alpha", OTHER_URL: "beta"}, (
+    assert bodies == {
+        PDF_URL: CachedWebContent.of_body("alpha"),
+        OTHER_URL: CachedWebContent.of_body("beta"),
+    }, (
         "every uncached URL must resolve; a broken barrier means the fetches "
         "never overlapped"
     )
@@ -262,7 +297,7 @@ def test_batch_records_the_failure_reason_at_debug(caplog):
             [PDF_URL], session_root=SESSION_ROOT
         )
 
-    assert bodies == {PDF_URL: None}
+    assert bodies == {}
 
     records = [
         record

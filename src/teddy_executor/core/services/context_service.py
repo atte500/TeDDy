@@ -1,7 +1,11 @@
 import concurrent.futures
 from enum import Enum
-from typing import Dict, List, Optional, Sequence
-from teddy_executor.core.domain.models import ProjectContext, ContextItem
+from typing import Dict, List, Mapping, Optional, Sequence
+from teddy_executor.core.domain.models import (
+    CachedWebContent,
+    ContextItem,
+    ProjectContext,
+)
 from teddy_executor.core.utils.markdown import (
     embed_in_fence,
     get_language_from_path,
@@ -106,7 +110,11 @@ class ContextService(IGetContextUseCase):
 
         if urls:
             file_contents.update(
-                self._web_content_service.fetch_many(urls, session_root=session_root)
+                self._project_outcomes(
+                    self._web_content_service.fetch_many(
+                        urls, session_root=session_root
+                    )
+                )
             )
 
         content = self._format_content(
@@ -186,6 +194,20 @@ class ContextService(IGetContextUseCase):
             return default
         value = self._config_service.get_setting(setting_key, default)
         return value if value is not None else default
+
+    def _project_outcomes(
+        self, outcomes: Mapping[str, CachedWebContent]
+    ) -> Dict[str, Optional[str]]:
+        """Project remote fetch outcomes onto the payload's body map.
+
+        A body outcome contributes its text. A failure outcome contributes no
+        body, so a section renderer's existing missing marker stands for it
+        without any URL-specific branch of its own.
+        """
+        return {
+            url: None if record.is_failure else record.body
+            for url, record in outcomes.items()
+        }
 
     def _read_pdf_contents(self, pdf_paths: Sequence[str]) -> Dict[str, Optional[str]]:
         """Extract each PDF resource's text layer so no raw bytes are embedded.

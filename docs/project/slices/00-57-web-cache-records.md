@@ -72,7 +72,7 @@ None. Every open question on this seam is settled by measurement or by an owner 
 ## Deliverables
 - [x] **Interface** - Add `CachedWebContent` (an `of_body` / `of_failure` record stating exactly one outcome) and `WebContentFetchError(TeddyError)`, exported from `core/domain/models`.
 - [x] **Interface** - Widen `IWebContentCache` to records and move its sole consumer plus all three implementors onto them in one commit, while `fetch_one` still returns a body and `fetch_many` still returns the body map so nothing outside the seam changes.
-- [ ] **Migration** - Return records from `fetch_many` and project them in `ContextService`, rendering a failed record with today's marker so the payload stays byte-identical.
+- [x] **Migration** - Return records from `fetch_many` and project them in `ContextService`, rendering a failed record with today's marker so the payload stays byte-identical.
 - [ ] **Core** - Render `--- FETCH FAILED: <reason> ---` for a failed record, leaving the local-file marker and every non-URL path untouched.
 - [ ] **Core** - Merge every outcome into the session cache so a failed URL costs one attempt per session, and prove it with the MRE and the acceptance scenario.
 - [ ] **Core** - Raise `WebContentFetchError` from `fetch_one` for a cached failure so a READ reports the recorded reason without a new attempt.
@@ -118,3 +118,19 @@ Decisions this deliverable settled:
 - **The fake refuses to coerce.** Two scripting sites outside the five migrated files still passed plain strings, and both failed loudly at `.body` — one disguised as `assert None is not None` because the preview handler converts a resolution failure into a notification. `FakeWebContentCache` deliberately does not accept `str` in place of a record: coercion here would have hidden the drift permanently instead of surfacing it at the global gate.
 
 Deferred on purpose: `fetch_one` raising `WebContentFetchError` for a cached failure. Nothing writes a failure record until deliverable 5, so the only reachable branch is `.body`, whose assertion already refuses a failure record. Building that raise now would be an untested guess at a shape that does not yet exist.
+
+### Deliverable 3 — the batch states outcomes, the payload still states bodies
+
+`fetch_many` now returns `dict[str, CachedWebContent]`. A cache hit is handed back verbatim, a stored failure included, because the cache holds outcomes and the record *is* the outcome; a freshly successful fetch becomes `of_body`; a freshly failed fetch contributes no key at all. `ContextService` projects those records through a new `_project_outcomes` step onto the existing body map, so `file_contents` stays `Dict[str, Optional[str]]` and every renderer, token counter, and plan cap is untouched.
+
+Decisions this deliverable settled:
+
+- **The contract narrowed, and the docstring says so.** The old text promised "one entry per distinct URL". A record map has no way to state "this URL produced nothing", so a fresh failure contributes no key and the docstring now promises an entry per URL *that has an outcome*. That is safe rather than lossy because `_format_file_section` resolves through `.get()`, so an absent key and a `None` value reach the identical marker — the reason the payload is byte-identical despite the narrowed map. The test that claimed the old behaviour (`test_batch_maps_a_failed_url_to_none_and_merges_only_successes`) was renamed rather than retargeted, because its name asserted something the code no longer does.
+- **One dict serves both the merge and the return.** The successful fetches are built once, merged, then added to the outcomes. Successes are the only thing worth persisting until deliverable 5 records failures, so merging and returning the same set is the whole rule. It stays inline rather than becoming a `_fetch_misses` helper: five lines, one caller, no distinct responsibility to name.
+- **`_fetch_uncached` stays on `Optional[str]`.** The failure reason has no destination until deliverable 5 stores one, so widening it now would outrun the tests that pin it and invent a shape before anything consumes it.
+- **The projection is a named step, not an inline comprehension.** `file_contents.update(<conditional comprehension>)` hides the rule in nesting. `_project_outcomes` states it once — a failure outcome contributes no body — and keeps every section renderer on the body map.
+- **The `fetch_failures` map is deferred to deliverable 4.** Projecting a reason map now would leave untested dead plumbing, since no renderer reads it until the reason marker exists. The consequence is that deliverable 4 threads that map into **both** `_format_file_section` call sites rather than changing one branch, which is worth knowing before starting it.
+
+**A live defect surfaced and closed.** `fetch_many` called `.body` on every cache hit, so a persisted `{"failure": ...}` record — already decodable by `WebContentCacheAdapter._decode_record` — aborted the entire payload on assembly. The Red step proved it through the real composition root rather than from source: `context_service.py:109` → `web_content_service.py:94` → `CachedWebContent.body`'s assertion, "a failed fetch outcome holds no body; check is_failure first". Two cases now pin it, one at the coordinator (`test_batch_returns_a_cached_failure_record_verbatim`) and one end to end through `IGetContextUseCase` (`test_a_cached_failure_renders_the_missing_marker_without_a_fetch`, asserting today's marker, no fetch, no merge, and that the reason has not yet reached the payload).
+
+Count: full suite 2949 passed / 5 skipped — 2947 plus exactly the two added cases. No marker assertion changed anywhere.
