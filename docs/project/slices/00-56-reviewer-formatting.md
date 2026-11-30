@@ -1,0 +1,126 @@
+# Slice: Reviewer Panel Formatting and Edit Routing
+- **Status:** Planned
+- **Milestone:** Ad-hoc (00)
+- **Depends On:** None
+- **Specs:** None
+- **Prototype:** [TUI reviewer formatting proof](../../../spikes/debug/tui-reviewer-formatting/02-formatting-fixes-proof.py)
+- **Component Docs:** [TextualPlanReviewer](../../architecture/adapters/inbound/textual_plan_reviewer.md), [Money](../../architecture/core/utils/money.md), [Shared Path Utilities](../../architecture/core/utils/paths.md), [PlanningService](../../architecture/core/services/planning_service.md), [PromptManager](../../architecture/core/services/prompt_manager.md)
+- **Scope Slug:** `reviewer-formatting`
+
+## Goal
+Make the plan reviewer's tree, detail panel, and edit routes agree with the console on one gutter, one row set per payload, and one edit target per node, so a reviewer reading the panel before approving a plan is never shown a row that means something else.
+
+## Context
+Each defect is an independently authored shape rather than a regression, and each fix was proven in an anchored replica of the shipping module; the eight proofs and their readings are recorded in [the Case File](../../debugging/68-tui-reviewer-panel-formatting.md) and reproducible with the linked proof script.
+
+- `textual_plan_reviewer_helpers.py`: `format_system_prompt_label` and `format_context_item_label` prepend two literal spaces that stack on the tree guide, so context rows sit two cells right of sibling rows at equal depth. `format_node_label` hard-codes `:` in all three branches (running, executed, pending). `populate_context_detail` funnels every non-item, non-persona payload through one aggregate branch emitting `Total Context`, four `•` category rows, `Model`, `Provider`, and `Session Cost`.
+- `textual_plan_reviewer_logic.py`: `is_system_node` is exactly `data == SYSTEM_LABEL or is_persona_leaf(data)`, so the persona leaf inherits the System row's picker branch. `check_action_logic` gates `edit_details` for `SESSION_LABEL`/`TURN_LABEL`/system nodes only, so `HISTORY_LABEL` never enables the binding although `edit_action_logic` already routes it onward.
+- `textual_plan_reviewer_previews.py`: `open_context_node` sends every system payload to the picker, and `_context_target_path` has no `HISTORY_LABEL` or persona-leaf branch.
+- `textual_plan_reviewer_widgets.py`: `build_tui_css` documents that only the pane containers declare padding, yet Textual's `Markdown` widget carries `padding: 0 2 0 2`, which places `#rationale-content` at `content_region.x = 96` against `ParameterDetail` at `94`. An ID selector outranks the type selector, so one `#rationale-content` reset closes the two-cell gap.
+- `core/utils/money.py`: owns `format_cost_usd` and `resolve_session_cost`, the one money standard. The console's cached share is four inline conjuncts plus `min(100, round(...))` inside `planning_service._display_telemetry`, so the reviewer reproducing it by hand would be the second hand-rolled copy.
+- `ISessionManager.load_turn_meta(turn_dir)` returns a turn's `meta.yaml`, where `cumulative_prompt_tokens`/`cumulative_cached_tokens` already carry the pair behind that share. `ReviewerApp` already holds the manager (`self._session_manager`) and `Plan.plan_path` names the reviewed turn, so the figure is derivable inside the adapter with no port widening.
+- Prompt resolution applies one selection rule in two places: `prompts._search_prompt_in_dir` filters `Path` entries by casefolded stem then calls `prefer_markdown`, and `PromptManager._find_prompt_file` filters `IFileSystemManager` names the same way. The persona route needs that rule too, and a third copy in the adapter is what a shared helper prevents.
+- `PromptManager.fetch_system_prompt` resolves `<session_root>/<agent>.md` before any lazy re-composition, so that session-root file is the persona leaf's real edit target. Its resolver compares stems casefolded, which is why a capitalised guess is not resolution: macOS answers `exists()` for the wrong casing and hides the difference.
+
+## Scenarios
+> As a reviewer, I want the detail panel to describe only what my cursor points at, so that I can read a node's own facts without filtering another node's rows out.
+
+```gherkin
+Given a session with a populated context, a resolved model, and a recorded cost with cached tokens
+When I move the cursor to the Context root
+Then the panel shows the total labelled Context, one combined Model row, and Session Cost carrying its cached share
+```
+
+> As a reviewer, I want a context row to line up with the rationale rows beside it, so that the two panes read as one column.
+
+```gherkin
+Given the reviewer with a context item and a rationale section
+When I park the cursor on the context item and then on the rationale section
+Then the rationale text starts at the same gutter as the parameter rows
+```
+
+> As a reviewer, I want the persona leaf to open the prompt file the session actually uses, so that editing it changes what the next turn reads.
+
+```gherkin
+Given a session whose root holds developer.md
+When I press e on the persona leaf beneath System
+Then the editor opens the session-root developer.md and no persona picker appears
+```
+
+## Edge Cases
+- **Unrecorded cost**: If `session_cost` is `None` or a recorded `0.0`, then no cached share renders, because an unmeasured turn and a free provider are different facts.
+- **Zero token pair**: If either cumulative token count is zero, then no cached share renders, because a ratio over zero is not a measurement.
+- **Cached share ceiling**: If cached tokens exceed prompt tokens, then the share renders as `100% cached`, because the console already clamps with `min(100, ...)`.
+- **Provider-less model**: If the model carries no provider prefix, then the combined row renders the bare name, because `split_model_identity` reports `unknown` rather than inventing one.
+- **Unresolved identity**: If no model was resolved, then the combined row reads `Unknown` and no `Provider` row exists.
+- **Category root**: If the cursor sits on `System`, `Session`, `Turn`, or `History`, then the panel renders the total plus the four category rows and neither model nor cost, because those facts belong to the session, not to a category.
+- **Payload matching neither branch**: If a payload is neither the Context root nor a category label, then only the total renders, because the total is appended before the dispatch.
+- **Missing turn handle**: If the plan carries no `plan_path`, then the share is omitted and the History route reports unavailability, because a `--plan-content` run names no turn directory.
+- **Non-mapping metadata**: If `load_turn_meta` answers something that is not a mapping, then the share is omitted, because a test double must not be coerced into a figure.
+- **Persona file casing**: If the session root holds the prompt under a different casing than the payload's agent name, then the on-disk spelling is opened, because resolution compares stems casefolded.
+- **Stale sibling extension**: If both `agent.md` and `agent.xml` exist, then the Markdown file is opened, because `prefer_markdown` owns that tie.
+- **Action row states**: If an action is running, executed, or pending, then each branch renders the type and its summary separated by an en dash, because one separator per row shape keeps the three branches readable alike.
+
+## Key Unknowns
+None. Every unknown was resolved by the sandbox proof in `spikes/debug/tui-reviewer-formatting/`: the gutters were measured while both panes were visible, all four cached-share branches and all three action branches were exercised, and both new edit routes were driven through the real reviewer with the on-disk prompt spelling asserted.
+
+## Impact
+1. `[EXTEND]` `core/utils/money.py` — add `format_cached_share(cost, prompt_tokens, cached_tokens) -> str` beside the existing money helpers, reproducing the console's guard and rounding verbatim.
+2. `[EXTEND]` `core/utils/paths.py` — add `match_prompt_stem(candidates, agent_name)`, the pure casefolded-stem selection that `prefer_markdown` already completes.
+3. `[MIGRATE]` Console and prompt resolvers — `PlanningService._display_telemetry` calls `format_cached_share`; `PromptManager._find_prompt_file` and `prompts._search_prompt_in_dir` delegate their stem filter to `match_prompt_stem`. Public contracts are unchanged; only the internals move onto the shared rule.
+4. `[MIGRATE]` `textual_plan_reviewer_helpers.py` — drop the two literal prefixes, switch the three action branches to the en dash, and branch `populate_context_detail` on the payload with the cached share read from `ISessionManager.load_turn_meta`.
+5. `[MIGRATE]` `textual_plan_reviewer_logic.py` / `textual_plan_reviewer_previews.py` — introduce `is_system_row` for routing while `is_system_node` keeps classifying payloads for `_is_context_data`, widen the `edit_details` gate to `HISTORY_LABEL`, and route the persona leaf and History root to real files.
+6. `[MIGRATE]` `textual_plan_reviewer_widgets.py` — declare `padding: 0` on `#rationale-content` so the sole non-pane padding declaration is an explicit reset.
+
+### Tests to migrate
+Every module below pins a shape this slice retires, so it moves inside the deliverable that causes the change and the suite stays green at each commit.
+
+| Module | Pinned shape | Becomes |
+| --- | --- | --- |
+| `test_textual_plan_reviewer_helpers.py` | `Total Context` plus a separate `Provider` row on the `CONTEXT_ROOT` payload (four call sites) | `Context` with one combined `Model`; the four `•` rows assert on a category-label call |
+| `test_context_display_helpers.py` | `Total Context`, reached with a `None` payload | `Context` via the `CONTEXT_ROOT` constant, and the sentinel total keeps its own assertion |
+| `test_reviewer_app_context_previews.py` | `Total Context` and the four rows inside the rendered pane (two tests) | root asserts `Context`/`Model`/`Session Cost`; the breakdown asserts on a category root |
+| `test_reviewer_app_agent_switch.py` | `details["Model"]` and `details["Provider"]` read while parked on the System row (three tests) | one `Model` row on the Context root holding `provider/name` |
+| `test_reviewer_app_context_actions.py` | openable-node gate over Session, Turn, and System | gains `HISTORY_LABEL`, and the persona leaf gains `edit_details` |
+| `test_reviewer_app_core.py` | `"EXECUTE: ls"` and `"  src/core.py"` | an en-dash action row and a prefix-free context row; the `System:`/`Session:` section labels stay as they are |
+| `test_tui_label_formatting.py` | `"CREATE: test.txt"` | `"CREATE – test.txt"` |
+| `test_reviewer_stylesheet.py` | `"padding" not in stylesheet["#rationale-content"]` | `padding == "0"`, the explicit reset rather than an absent declaration |
+| `test_ai_telemetry.py` | the pinned console cost lines | unchanged, and must stay green through the `format_cached_share` extraction |
+
+## Deliverables
+
+- [ ] **Core** - Add `format_cached_share` to `core/utils/money.py` covering the recorded-cost guard, the zero token pair, the clamping, and the empty suffix.
+- [ ] **Core** - Add `match_prompt_stem` to `core/utils/paths.py` covering the casefolded match, the Markdown-wins tie, and the no-match case.
+- [ ] **Migration** - Route `PlanningService._display_telemetry`, `PromptManager._find_prompt_file`, and `prompts._search_prompt_in_dir` through the two new helpers, keeping every existing assertion green.
+- [ ] **Adapter** - Drop the two literal label prefixes in `format_system_prompt_label` and `format_context_item_label`, migrating the `"  src/core.py"` expectation in `test_reviewer_app_core.py`.
+- [ ] **Adapter** - Switch all three `format_node_label` branches to the en dash separator, migrating the colon expectations in `test_reviewer_app_core.py` and `test_tui_label_formatting.py`.
+- [ ] **Adapter** - Branch `populate_context_detail` so the Context root renders the total, the combined `Model`, and the cached share, category roots render the total plus the breakdown, and any other payload renders the total alone, migrating the `Total Context` and `Provider` assertions across the four modules that pin them.
+- [ ] **Adapter** - Add `is_system_row`, widen the `edit_details` gate to `HISTORY_LABEL`, and route the persona leaf to its session prompt file and the History root to the reviewed turn's `input.md`, extending the openable-node gate test.
+- [ ] **Adapter** - Declare the `#rationale-content` padding reset and invert the stylesheet assertion that currently requires the declaration to be absent.
+- [ ] **Refactor** - Consolidate the migrated test modules onto the shared reviewer harness seams and delete assertions that pin the retired shapes.
+- [ ] **Env** - Add `.githooks/check_reviewer_formatting.py`, register it in the `manual` stage, run it as its own CI quality step, and record it in `ARCHITECTURE.md`.
+
+**Ordering deviation:** Env lands last rather than first. The canonical order places Env ahead of Interface only when tooling must exist for tests to run, and this hook is the opposite case: it is an advisory ratchet that reports two live violations until the adapter deliverables land, so installing it first would make it fail on arrival. No deliverable depends on it.
+
+## Implementation Notes
+Recorded as the deliverables land.
+
+## Verification
+1. **Context root panel:**
+   Run `teddy start` in a session that recorded token usage, open the plan reviewer, and park the cursor on `Context`.
+   Confirm the panel shows a `Context` total, one `Model` row combining provider and name, and a `Session Cost` row ending in a cached-share suffix.
+2. **Category root panel:**
+   Park the cursor on `System`, then `Session`, `Turn`, and `History` in turn.
+   Confirm each shows the `Context` total plus the four category rows and neither `Model` nor `Session Cost`.
+3. **Persona leaf edit route:**
+   Park the cursor on the persona leaf beneath `System` and press `e`.
+   Confirm the editor opens `.teddy/sessions/<session>/<agent>.md` and no persona picker appears.
+4. **History edit route:**
+   Park the cursor on `History` and press `e`.
+   Confirm the editor opens the reviewed turn's `input.md`.
+5. **Action row separator:**
+   Read any pending, running, or executed action row.
+   Confirm the type and the summary are separated by an en dash.
+6. **Shared gutter:**
+   Compare a context file row against a rationale section row.
+   Confirm their text starts in the same column.
