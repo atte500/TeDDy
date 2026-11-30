@@ -2,8 +2,9 @@
 
 Textual layout is not observable from the harness without a screenshot, so the
 one-gutter rule is pinned against the rendered stylesheet: both pane containers
-carry the same inset and no child widget re-declares one, because CSS padding
-stacks and a second declaration reintroduces the drift.
+carry the same inset, no other child widget declares one, and the Markdown view
+resets the padding its own widget ships. CSS padding stacks, so a non-zero
+second declaration reintroduces the drift the inset removed.
 """
 
 import pytest
@@ -16,7 +17,7 @@ from teddy_executor.adapters.inbound.textual_plan_reviewer_widgets import (
 from tests.harness.observers.stylesheet_parser import parse_stylesheet
 
 PANES = ("#left-pane", "#right-pane")
-CHILDREN_WITHOUT_INSET = ("#rationale-content", "ListItem", "Tree")
+CHILDREN_WITHOUT_INSET = ("ListItem", "Tree")
 
 
 def css_padding(inset: tuple[int, int]) -> str:
@@ -38,6 +39,13 @@ class TestShippedStylesheet:
 
         for selector in CHILDREN_WITHOUT_INSET:
             assert "padding" not in stylesheet[selector], selector
+
+    def test_rationale_content_resets_the_padding_its_widget_ships(self):
+        """The pane owns the only inset; the Markdown view must not add one."""
+        stylesheet = parse_stylesheet(ReviewerApp.CSS)
+        padding = stylesheet["#rationale-content"].get("padding")
+
+        assert padding == "0", "#rationale-content"
 
     def test_right_pane_keeps_the_left_border_the_inset_sits_inside(self):
         stylesheet = parse_stylesheet(ReviewerApp.CSS)

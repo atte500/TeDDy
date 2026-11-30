@@ -292,6 +292,7 @@ VerticalScroll {
 }
 #rationale-content {
     background: transparent;
+    padding: 0;
 }
 ListItem {
     height: auto;
@@ -312,8 +313,11 @@ def build_tui_css(inset: tuple[int, int]) -> str:
     """Render the reviewer stylesheet with ``inset`` applied to both panes.
 
     The inset is declared on the pane containers only, because CSS padding
-    stacks: a child that declared its own would put that row back on a
-    different gutter, which is the drift this inset exists to remove.
+    stacks: a non-zero child declaration would put that row back on a different
+    gutter, which is the drift this inset exists to remove. The one child that
+    does declare padding, ``#rationale-content``, resets it to zero, because
+    Textual's ``Markdown`` ships two cells of its own that the inset cannot
+    reach.
     """
     return _TUI_CSS_TEMPLATE.replace(_INSET_SENTINEL, f"{inset[0]} {inset[1]}")
 

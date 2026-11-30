@@ -96,7 +96,7 @@ Every module below pins a shape this slice retires, so it moves inside the deliv
 - [x] **Adapter** - Switch all three `format_node_label` branches to the en dash separator, migrating the colon expectations in `test_reviewer_app_core.py` and `test_tui_label_formatting.py`.
 - [x] **Adapter** - Branch `populate_context_detail` so the Context root renders the total, the combined `Model`, and the cached share, category roots render the total plus the breakdown, and any other payload renders the total alone, migrating the `Total Context` and `Provider` assertions across the four modules that pin them.
 - [x] **Adapter** - Add `is_system_row`, widen the `edit_details` gate to `HISTORY_LABEL`, and route the persona leaf to its session prompt file and the History root to the reviewed turn's `input.md`, extending the openable-node gate test.
-- [ ] **Adapter** - Declare the `#rationale-content` padding reset and invert the stylesheet assertion that currently requires the declaration to be absent.
+- [x] **Adapter** - Declare the `#rationale-content` padding reset and invert the stylesheet assertion that currently requires the declaration to be absent.
 - [ ] **Refactor** - Consolidate the migrated test modules onto the shared reviewer harness seams and delete assertions that pin the retired shapes.
 - [ ] **Env** - Add `.githooks/check_reviewer_formatting.py`, register it in the `manual` stage, run it as its own CI quality step, and record it in `ARCHITECTURE.md`.
 
@@ -193,6 +193,19 @@ The gate could not simply swap one predicate for the other. Replacing `is_system
 `_context_target_path` could not survive as one if-chain. Four label branches, each contributing a notify-then-`None` return plus a resolved-path return, reached complexity 12 against the configured 9 and twelve returns against Ruff's default 6. Turn and History differed only in filename, subject, and notice text, so they share `_resolve_turn_file`; Session and the persona leaf each became their own resolver, `_resolve_session_manifest` and `_resolve_persona_prompt`. The remaining dispatch is a five-way lookup plus a trailing `None`, with every notification string preserved verbatim because this module's tests pin them exactly. Behaviour is unchanged: `9 passed` in the routing module and `3046 passed, 5 skipped` unfiltered both before and after the extraction.
 
 Verification: `9 passed` across the routing module — the four that were red plus the five that already held — and `3046 passed, 5 skipped` unfiltered, which is 3043 from the previous deliverable plus the three route tests added here.
+
+### The rationale padding reset
+One declaration closes the last gutter: `#rationale-content { padding: 0; }` inside `_TUI_CSS_TEMPLATE`. Textual's `Markdown` widget ships `padding: 0 2 0 2` of its own, which the pane container's inset cannot reach, so the rationale view started two cells right of the `ParameterDetail` rows beside it. An ID selector outranks the type selector, so the reset wins without touching `_INSET_SENTINEL` or either pane rule.
+
+This deliverable was a one-line fix with a non-obvious test shape, and the shape is the part worth recording. `#rationale-content` did not gain an assertion; it changed **category**, from a selector that must declare nothing to one that must declare an explicit zero reset. So `CHILDREN_WITHOUT_INSET` narrowed from three selectors to `("ListItem", "Tree")` — both of which genuinely declare no padding — and the new invariant got its own named test rather than a loosened loop. Leaving the selector in the loop would have asserted the opposite of the new contract.
+
+The assertion reads `padding` through `.get()` deliberately. `stylesheet["#rationale-content"]["padding"]` would raise a bare `KeyError` from the parser if a future change dropped the declaration, naming no selector; `.get()` plus `assert padding == "0", "#rationale-content"` fails as an attributable assertion instead. The Red step printed exactly that: `1 failed, 7 passed`, with `AssertionError: #rationale-content` and `assert None == '0'` — one failure, the intended one, and the narrowed loop still green.
+
+`build_tui_css`'s docstring had to move with the code. It stated that "a child that declared its own would put that row back on a different gutter", which this fix made false: a child now declares padding, and the value is zero. The replacement states the narrower rule that survives — a *non-zero* child declaration is the drift — and names the single exception with its reason, that `Markdown` ships two cells the inset cannot reach. Comment Hygiene applies here precisely because the old sentence would have described a file that no longer exists.
+
+The Case File's mounted gutter measurement is deliberately **not** a test. It needs both panes visible inside one mounted app so the offset compares two rendered panes rather than a hidden widget reporting the screen origin, and mounting a live app to check a stylesheet declaration would import a layout dependency into a declaration contract. The proof script keeps the measurement; the stylesheet assertion is its deterministic form.
+
+Verification: Red `1 failed, 7 passed` with the attributable assertion, Green `8 passed`, and `3047 passed, 5 skipped` unfiltered — 3046 from the routing deliverable plus the one new reset test. `ruff check` reported `All checks passed!` and `ruff format` left both files unchanged.
 
 ## Verification
 1. **Context root panel:**
