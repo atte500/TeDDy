@@ -153,6 +153,15 @@ repos:
         # CI-only: repository-wide structural check.
         stages: [manual]
 
+    -   id: check-bracketed-status-prefix
+        name: Check Bracketed Status Prefixes (One Narration Shape)
+        entry: uv run python .githooks/check_bracketed_status_prefix.py
+        language: system
+        types: [python]
+        files: ^src/
+        # CI-only: repository-wide structural check.
+        stages: [manual]
+
     -   id: post-commit-test-gate
         name: Post-commit test gate
         entry: uv run python .githooks/post-commit.py

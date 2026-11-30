@@ -35,6 +35,7 @@ The project `Makefile` is the current automation interface (modular fragments un
 | `make ci-watch` | Monitor and attribute remote CI runs |
 | `make logs RUN=<id> [STEP="<name>"]` | Extract and format failed CI step logs |
 | `make probe REASON="<reason>"` | Trigger the Remote Probing Protocol |
+| `uv run pre-commit run check-bracketed-status-prefix --all-files --hook-stage manual` | Reject a bracketed status prefix (`[SKIPPED] …`) in production console output; CI-only `manual` stage like every structural check |
 
 When a repetitive task or multi-step command sequence arises, agents must not run long ad-hoc shell commands. Add a dedicated target to the appropriate `make/*.mk` fragment (or `scripts/` helper) and document its usage and flags in this section.
 

@@ -200,6 +200,11 @@ jobs:
       run: |
         uv run pre-commit run check-core-tolerated-tracebacks --all-files --hook-stage manual
 
+    - name: "Structural Check (bracketed status prefixes)"
+      if: success() || failure()
+      run: |
+        uv run pre-commit run check-bracketed-status-prefix --all-files --hook-stage manual
+
     - name: "Check Python File Length (Max 500 Lines)"
       if: success() || failure()
       run: |
