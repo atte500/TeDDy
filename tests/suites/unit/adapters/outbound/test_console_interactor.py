@@ -183,26 +183,51 @@ class TestConsoleInteractorAdapter:
         assert reason == "Skipped due to non-interactive session."
         # Prompting logic is now handled by typer.prompt and not asserted here.
 
-    def test_notify_skipped_action_prints_warning(
+    def test_notify_skipped_action_narrates_header_then_status(
         self, adapter: ConsoleInteractorAdapter, monkeypatch
     ):
-        """Test that a skipped action prints a warning to stderr."""
+        """A skipped action narrates like a dispatched one: header, then status."""
         import typer
-        from tests.harness.setup.mocking import POSIXPathMock
 
+        printed: list[tuple[str, dict]] = []
         mock_secho = POSIXPathMock()
+        mock_secho.side_effect = lambda message, **kwargs: printed.append(
+            (message, kwargs)
+        )
         monkeypatch.setattr(typer, "secho", mock_secho)
 
-        dummy_action = ActionData(type="TEST_ACTION", params={})
-        reason = "A test skip reason"
-
-        adapter.notify_skipped_action(dummy_action, reason)
-
-        mock_secho.assert_called_once_with(
-            f"[SKIPPED] TEST_ACTION: {reason}",
-            fg=typer.colors.YELLOW,
-            err=True,
+        dummy_action = ActionData(
+            type="execute",
+            params={},
+            description="The action that never ran",
         )
+
+        adapter.notify_skipped_action(dummy_action, "A test skip reason")
+
+        assert printed == [
+            (
+                "EXECUTE - The action that never ran",
+                {"fg": typer.colors.YELLOW, "err": True},
+            ),
+            ("SKIPPED", {"fg": typer.colors.YELLOW, "err": True}),
+        ]
+
+    def test_notify_skipped_action_omits_a_missing_description(
+        self, adapter: ConsoleInteractorAdapter, monkeypatch
+    ):
+        """An action without a description still narrates header and status."""
+        import typer
+
+        printed: list[str] = []
+        mock_secho = POSIXPathMock()
+        mock_secho.side_effect = lambda message, **kwargs: printed.append(message)
+        monkeypatch.setattr(typer, "secho", mock_secho)
+
+        adapter.notify_skipped_action(
+            ActionData(type="create", params={}), "A test skip reason"
+        )
+
+        assert printed == ["CREATE", "SKIPPED"]
 
     def test_display_message_preserves_newlines(
         self, adapter: ConsoleInteractorAdapter, monkeypatch
