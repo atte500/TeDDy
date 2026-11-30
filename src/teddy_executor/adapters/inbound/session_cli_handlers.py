@@ -498,11 +498,11 @@ def _handle_startup_error(container: Container, error: Exception) -> None:
 
 
 def _determine_session_name(name: Optional[str], message: Optional[str]) -> str:
-    """Determine session name (slugify message if name is missing)."""
+    """Derive the session folder fragment, slugifying the message if unnamed."""
     if name:
         return name
     if message:
-        return slugify(message)
+        return slugify(message) or "session"
     return "session-auto"
 
 
