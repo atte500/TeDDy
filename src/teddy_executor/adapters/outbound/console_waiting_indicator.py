@@ -24,6 +24,8 @@ from rich.console import Console
 from rich.live import Live
 from rich.text import Text
 
+from teddy_executor.core.utils.io import presentation_stream
+
 logger = logging.getLogger(__name__)
 
 SPINNER_FRAMES: tuple[str, ...] = tuple("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
@@ -117,6 +119,24 @@ def create_indicator(console: Console) -> WaitingIndicator:
     )
 
 
+def presentation_console(console: Console) -> Console:
+    """Return the console the transient line draws on.
+
+    ``Tee`` mirrors the process streams for the whole turn, and a console built
+    the way the interactor builds one resolves its file at write time, so
+    drawing on it would send every refresh of the transient line into
+    ``history.log``. The region therefore draws on the terminal behind that
+    mirror, while the banner, the telemetry, and the retry notices keep writing
+    through the console the adapter owns. An unmirrored console is returned
+    unchanged, so a run without a ``Tee`` stays byte-identical.
+    """
+    stream = console.file
+    terminal = presentation_stream(stream)
+    if terminal is stream:
+        return console
+    return Console(file=terminal, width=console.width, height=console.height)
+
+
 class WaitingIndicator:
     """Owns the one transient line drawn for the duration of a model call."""
 
@@ -148,7 +168,7 @@ class WaitingIndicator:
             return
         self._frame = 0
         try:
-            live = self._live_factory(self._console, self._render)
+            live = self._live_factory(presentation_console(self._console), self._render)
             self._live = live
             self._exit_hooks.register(self._teardown_hook)
             live.start()

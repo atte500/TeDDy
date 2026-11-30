@@ -11,6 +11,7 @@ deterministically: no sleeps, no refresh thread, and no global patching.
 
 import io
 import logging
+import sys
 from typing import Any, Callable
 
 from rich.console import Console
@@ -22,6 +23,7 @@ from teddy_executor.adapters.outbound.console_waiting_indicator import (
     WaitingIndicator,
     create_live,
 )
+from teddy_executor.core.utils.io import Tee
 
 LABEL = "Waiting for pathfinder to respond..."
 NEXT_LABEL = "Waiting for architect to respond..."
@@ -311,3 +313,23 @@ def test_a_failing_region_stop_never_breaks_the_unwind(caplog) -> None:
 
     # Assert: a repeated end stays silent rather than tearing down twice.
     indicator.end()
+
+
+def test_a_mirrored_console_draws_on_the_terminal_behind_the_mirror() -> None:
+    # Arrange: ``Tee`` mirrors the process streams for the whole turn, and this
+    # console — built the way the adapter builds it, with no explicit file —
+    # resolves the mirroring writer at write time.
+    terminal = sys.stderr
+    with Tee(io.StringIO()):
+        console = Console(stderr=True, force_terminal=True, width=80, height=25)
+        assert console.file is sys.stderr
+
+        _, factory, _ = _begun_wait(console)
+        drawn = factory.created[0]
+
+        # Assert: the animation is terminal-only presentation, so it draws on
+        # the stream behind the mirror instead of writing its redraws into
+        # ``history.log``, while the durable banner, telemetry, and retry
+        # notices keep flowing through the console the adapter owns.
+        assert drawn.console is not console
+        assert drawn.console.file is terminal
