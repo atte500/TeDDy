@@ -20,6 +20,15 @@ RESUME_HINT = "To continue the session, use `teddy resume`."
 DEFAULT_INTERRUPT_KEY = "Ctrl+C"
 
 
+def _resolve_interrupt_key(source: Optional[str]) -> str:
+    """Return the label of the key that interrupted.
+
+    An unrecorded source means a genuine Ctrl+C, so both composers name the
+    same key for the same press.
+    """
+    return source or DEFAULT_INTERRUPT_KEY
+
+
 def format_interrupt_notice(source: Optional[str] = None) -> str:
     """Compose the one-line interrupt notice naming the pressed key.
 
@@ -27,8 +36,19 @@ def format_interrupt_notice(source: Optional[str] = None) -> str:
     so the boundary notice and the audit-trail reason stay in lockstep; the key
     label defaults to ``Ctrl+C`` when no source was recorded.
     """
-    key = source or DEFAULT_INTERRUPT_KEY
+    key = _resolve_interrupt_key(source)
     return f"{INTERRUPT_REASON.removesuffix('.')} ({key}). {RESUME_HINT}"
+
+
+def format_interrupt_prompt(source: Optional[str] = None) -> str:
+    """Compose the body asking how to proceed after an interrupt.
+
+    A question, not a notice: it carries no resume hint, because a non-empty
+    reply continues the session rather than ending it. The caller renders it
+    through the interactor, which owns the message framing.
+    """
+    key = _resolve_interrupt_key(source)
+    return f"Plan interrupted (pressed `{key}`). How do you want to proceed?"
 
 
 def format_termination_notice(reason: str) -> str:

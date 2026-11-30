@@ -88,7 +88,7 @@ And the run reports `INTERRUPTED`
 - [x] **Cleanup** - Retire the `ABORTED` arm and the `RunStatus.ABORTED` enum member, migrating every remaining fixture and assertion, so the console and `report.md` render one interrupt vocabulary end to end.
 - [x] **Refactor** - Split `finalize_turn` into `persist_report` (format, write, clear the in-flight marker) and the next-turn transition, with `finalize_turn` delegating to both; behaviour unchanged.
 - [x] **Core** - Persist the report on the interrupt path before terminating: invoke only the persistence half on an empty reply so a later `teddy resume` never replays a half-executed plan, and migrate the existing "finalize_turn not called" expectation.
-- [ ] **Interface** - Add the interrupt prompt contract to `core/utils/session_notices`: `format_interrupt_prompt(source)` rendering `Plan interrupted (pressed `<key>`). How do you want to proceed?`, with unit tests covering the recorded-key and Ctrl+C default branches.
+- [x] **Interface** - Add the interrupt prompt contract to `core/utils/session_notices`: `format_interrupt_prompt(source)` rendering `Plan interrupted (pressed `<key>`). How do you want to proceed?`, with unit tests covering the recorded-key and Ctrl+C default branches.
 - [ ] **Migration** - Drive one prompt flow from all four notice sites: render `format_interrupt_prompt` through `ask_question` when a human is present, print `format_termination_notice("Session terminated.")` on an empty reply, keep the one-line notice where no human can answer, and retire `format_interrupt_notice` and its pinned tests once neither file emits it.
 - [ ] **Adapter** - Record `INTERRUPTED` for a hand-executed interrupt: inject the shared `InterruptGuard` into the reviewer execution seam at the composition root and bracket `_execute_silently` with `enter_executing()`, so SIGINT drains instead of raising and the killed action logs `ActionStatus.INTERRUPTED` rather than degrading to `FAILURE`.
 - [ ] **Env** - Add a `manual`-stage structural hook that fails on a bracketed status prefix emitted outside `ActionDispatcher`, register it in `docs/project/PROJECT.md`'s tooling table, and run it as its own CI quality step.
@@ -159,6 +159,20 @@ Two hazards recorded in earlier deliverables turned out to be non-events, and bo
 The scenario's name now states its whole contract: `test_abort_always_prompts_persists_and_guards_transition` replaces `…guards_finalize`, which described only the half that was already true.
 
 The suite total is unchanged at 2930 passed / 5 skipped, which is the expected signature of migrating an existing scenario. As a result, a `teddy resume` on a session interrupted with an empty reply finds `report.md` and does not replay the plan.
+
+### Deliverable 9 - Interrupt prompt contract
+
+Typed **Interface**, so the Red step wrote contract tests against a function that did not exist. All three parameter cases failed with `AttributeError: module 'teddy_executor.core.utils.session_notices' has no attribute 'format_interrupt_prompt'. Did you mean: 'format_interrupt_notice'?` while the file's three pre-existing notice tests stayed green — proving the gap was the missing contract alone, not a fixture or import problem. The `pytest` import the parameterization needed was added in the same Red step, which is why the three cases were collected and reported individually rather than aborting the module.
+
+The three cases come from the slice's `Edge Cases`: a recorded key (`q`), a genuine Ctrl+C (`None`), and a blank source that must fall back like an unrecorded one. The third case exists because `source or DEFAULT_INTERRUPT_KEY` is the module's established rule, and a caller passing `""` must not produce `pressed ``` .
+
+`_resolve_interrupt_key` was extracted rather than duplicated. That rule already lived inline in `format_interrupt_notice`, so giving the new composer its own copy would have created two places where "a blank source means Ctrl+C" could drift apart. Routing both composers through the helper left the notice's output byte-identical — it stays in service until deliverable 10 retires it — while the prompt inherited the same normalization for free.
+
+The prompt deviates from the notice in two deliberate ways, and both are pinned by exact-equality assertions rather than by negative ones. It appends **no** `RESUME_HINT`, because it is a question whose non-empty answer continues the session, whereas the hint belongs to `format_termination_notice("Session terminated.")` that deliverable 10 prints on an empty reply. And its text is a **sibling** of `INTERRUPT_REASON` rather than derived from it, because that constant words the audit-trail drain reason ("Interrupted by user.") while this composer words the question — deriving one from the other would force one event's wording into the other's register.
+
+Forward constraint now on record: the composer emits the body only. `ConsoleInteractorAdapter._display_ask_header` already renders `--- MESSAGE from TeDDy ---` around whatever `ask_question` receives, so deliverable 10 must pass this string straight through rather than wrapping it, or the banner appears twice.
+
+The suite moved from 2930 to 2933 passed / 5 skipped — three above baseline, matching the three new parameter cases exactly, which is the expected signature of an additive contract.
 
 ## Verification
 1. **Reviewer quit leaves a report:**

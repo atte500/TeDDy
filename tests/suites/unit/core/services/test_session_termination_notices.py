@@ -10,6 +10,7 @@ import types
 from datetime import datetime, timezone
 from unittest.mock import Mock
 
+import pytest
 import typer
 
 from teddy_executor.core.domain.models import (
@@ -43,6 +44,10 @@ EMPTY_MESSAGE_NOTICE = (
     "Session terminated (empty message). To continue the session, use `teddy resume`."
 )
 TERMINATION_NOTICE = "Session terminated. To continue the session, use `teddy resume`."
+INTERRUPT_PROMPT_KEYED = "Plan interrupted (pressed `q`). How do you want to proceed?"
+INTERRUPT_PROMPT_CTRL_C = (
+    "Plan interrupted (pressed `Ctrl+C`). How do you want to proceed?"
+)
 
 
 def _capture_secho(monkeypatch) -> list[tuple[str, dict]]:
@@ -90,6 +95,20 @@ def test_format_termination_notice_appends_the_shared_resume_hint():
     assert session_notices.format_termination_notice("Session terminated.") == (
         TERMINATION_NOTICE
     )
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("q", INTERRUPT_PROMPT_KEYED),
+        (None, INTERRUPT_PROMPT_CTRL_C),
+        ("", INTERRUPT_PROMPT_CTRL_C),
+    ],
+    ids=["recorded_key", "ctrl_c_default", "blank_source_falls_back"],
+)
+def test_format_interrupt_prompt_names_the_pressed_key(source, expected):
+    """The prompt names the key that interrupted and asks how to proceed."""
+    assert session_notices.format_interrupt_prompt(source) == expected
 
 
 def test_empty_message_termination_notice_is_one_yellow_stderr_line(monkeypatch):
