@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import atexit
 import logging
+import time
 from typing import Callable, Protocol, TypeVar
 
 from rich.console import Console
@@ -30,6 +31,26 @@ logger = logging.getLogger(__name__)
 
 SPINNER_FRAMES: tuple[str, ...] = tuple("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
 SPINNER_REFRESH_PER_SECOND = 10
+
+SECONDS_PER_MINUTE = 60
+SECONDS_PER_HOUR = 3600
+
+
+def format_elapsed(seconds: float) -> str:
+    """Render an elapsed duration as ``45s``, ``1m0s``, or ``1h3m29s``.
+
+    Every unit from the highest nonzero is rendered and nothing is zero-padded,
+    so the field grows at each boundary rather than narrowing as the wait gets
+    longer. It floors to whole seconds, because a tenths digit repainting ten
+    times a second would read as noise rather than as progress.
+    """
+    total = int(seconds)
+    if total < SECONDS_PER_HOUR:
+        minutes, remainder = divmod(total, SECONDS_PER_MINUTE)
+        return f"{minutes}m{remainder}s" if minutes else f"{remainder}s"
+    hours, past_hours = divmod(total, SECONDS_PER_HOUR)
+    minutes, remainder = divmod(past_hours, SECONDS_PER_MINUTE)
+    return f"{hours}h{minutes}m{remainder}s"
 
 
 class IWaitingIndicator(Protocol):
@@ -116,6 +137,7 @@ def create_indicator(console: Console) -> WaitingIndicator:
         console=console,
         live_factory=_production_live_factory,
         exit_hooks=AtexitExitHooks(),
+        monotonic=time.monotonic,
     )
 
 
@@ -145,16 +167,20 @@ class WaitingIndicator:
         console: Console,
         live_factory: LiveFactory,
         exit_hooks: IExitHooks,
+        monotonic: Callable[[], float],
     ) -> None:
         assert console is not None, "WaitingIndicator requires a console"
         assert live_factory is not None, "WaitingIndicator requires a live factory"
         assert exit_hooks is not None, "WaitingIndicator requires an exit registry"
+        assert monotonic is not None, "WaitingIndicator requires a monotonic clock"
         self._console = console
         self._live_factory = live_factory
         self._exit_hooks = exit_hooks
+        self._monotonic = monotonic
         self._live: ILiveRegion | None = None
         self._message = ""
         self._frame = 0
+        self._started_at = 0.0
         # One stable bound method, so the registry can remove the very hook it
         # was given instead of matching a freshly created bound method.
         self._teardown_hook = self._teardown
@@ -167,6 +193,7 @@ class WaitingIndicator:
         if self._live is not None:
             return
         self._frame = 0
+        self._started_at = self._monotonic()
         try:
             live = self._live_factory(presentation_console(self._console), self._render)
             self._live = live
@@ -190,7 +217,8 @@ class WaitingIndicator:
         """Return the transient line, advancing one frame per refresh."""
         frame = SPINNER_FRAMES[self._frame % len(SPINNER_FRAMES)]
         self._frame += 1
-        return Text(f"{frame} {self._message}", style="cyan")
+        elapsed = format_elapsed(self._monotonic() - self._started_at)
+        return Text(f"{frame} ({elapsed}) {self._message}", style="cyan")
 
     def _teardown(self) -> None:
         """Release the region and the exit hook that guards it."""

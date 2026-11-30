@@ -1,12 +1,13 @@
 """Unit tests: the waiting indicator's stderr live region.
 
 ``WaitingIndicator`` owns the one transient line beneath the telemetry. It
-starts a terminal-gated live region, renders ``{glyph} {message}`` on a callable
-the region re-invokes so successive refreshes advance the glyph, and erases the
-region on ``end`` so the settled layout stays byte-identical to a run without
-the feature. The region arrives through an injected factory and the
-interpreter-exit hook through an injected registry, so every branch is driven
-deterministically: no sleeps, no refresh thread, and no global patching.
+starts a terminal-gated live region, renders ``{glyph} ({elapsed}) {message}`` on
+a callable the region re-invokes so successive refreshes advance the glyph and
+grow the elapsed field, and erases the region on ``end`` so the settled layout
+stays byte-identical to a run without the feature. The region arrives through an
+injected factory and the interpreter-exit hook through an injected registry, so
+every branch is driven deterministically: no sleeps, no refresh thread, and no
+global patching.
 """
 
 import io
@@ -14,6 +15,7 @@ import logging
 import sys
 from typing import Any, Callable
 
+import pytest
 from rich.console import Console
 from rich.text import Text
 
@@ -22,6 +24,7 @@ from teddy_executor.adapters.outbound.console_waiting_indicator import (
     SPINNER_REFRESH_PER_SECOND,
     WaitingIndicator,
     create_live,
+    format_elapsed,
 )
 from teddy_executor.core.utils.io import Tee
 
@@ -87,6 +90,23 @@ class RecordingExitHooks:
             hook()
 
 
+class ControllableClock:
+    """A monotonic clock double the test advances explicitly.
+
+    It opens at 1000.0 rather than 0.0 so a defect that rendered the absolute
+    clock instead of the elapsed delta could not masquerade as ``(0s)``.
+    """
+
+    def __init__(self, start: float = 1000.0) -> None:
+        self._now = start
+
+    def __call__(self) -> float:
+        return self._now
+
+    def advance(self, seconds: float) -> None:
+        self._now += seconds
+
+
 def _terminal_console() -> Console:
     return Console(file=io.StringIO(), force_terminal=True)
 
@@ -97,11 +117,15 @@ def _redirected_console() -> Console:
 
 def _indicator(
     console: Console,
+    clock: ControllableClock | None = None,
 ) -> tuple[WaitingIndicator, RecordingLiveFactory, RecordingExitHooks]:
     factory = RecordingLiveFactory()
     hooks = RecordingExitHooks()
     indicator = WaitingIndicator(
-        console=console, live_factory=factory, exit_hooks=hooks
+        console=console,
+        live_factory=factory,
+        exit_hooks=hooks,
+        monotonic=clock if clock is not None else ControllableClock(),
     )
     return indicator, factory, hooks
 
@@ -113,6 +137,16 @@ def _begun_wait(
     indicator, factory, hooks = _indicator(console or _terminal_console())
     indicator.begin(LABEL)
     return indicator, factory, hooks
+
+
+def _begun_timed_wait(
+    console: Console | None = None,
+) -> tuple[WaitingIndicator, RecordingLiveFactory, ControllableClock]:
+    """Arrange an open wait whose elapsed field the case can advance."""
+    clock = ControllableClock()
+    indicator, factory, _hooks = _indicator(console or _terminal_console(), clock=clock)
+    indicator.begin(LABEL)
+    return indicator, factory, clock
 
 
 def test_redirected_stderr_renders_nothing() -> None:
@@ -151,10 +185,11 @@ def test_the_transient_line_carries_the_label_and_advances_one_glyph_per_refresh
     first = live.render()
     second = live.render()
 
-    # Assert: the core owns the wording, the indicator owns how it is drawn.
+    # Assert: the core owns the wording, the indicator owns how it is drawn —
+    # including the elapsed prefix that rides ahead of the label.
     glyph, _, label = first.partition(" ")
     assert glyph == SPINNER_FRAMES[0]
-    assert label == LABEL
+    assert label == f"(0s) {LABEL}"
 
     # Assert: from a frame counter, never the clock, so the wait looks alive
     # without a timestamp entering the assertion.
@@ -280,6 +315,7 @@ def _failing_indicator(fail_on: str) -> tuple[WaitingIndicator, RecordingExitHoo
         console=_terminal_console(),
         live_factory=_FailingLiveFactory(fail_on),
         exit_hooks=hooks,
+        monotonic=ControllableClock(),
     )
     return indicator, hooks
 
@@ -333,3 +369,59 @@ def test_a_mirrored_console_draws_on_the_terminal_behind_the_mirror() -> None:
         # notices keep flowing through the console the adapter owns.
         assert drawn.console is not console
         assert drawn.console.file is terminal
+
+
+@pytest.mark.parametrize(
+    ("elapsed_seconds", "expected"),
+    [
+        (0, "0s"),
+        (45, "45s"),
+        (59, "59s"),
+        (60, "1m0s"),
+        (3599, "59m59s"),
+        (3600, "1h0m0s"),
+        (3809, "1h3m29s"),
+    ],
+)
+def test_format_elapsed_renders_every_unit_from_the_highest_nonzero(
+    elapsed_seconds: int, expected: str
+) -> None:
+    # Assert: whole seconds, every unit from the highest nonzero, no padding
+    # and no day unit — so the field grows at each boundary instead of
+    # narrowing and the label never jumps left mid-wait.
+    assert format_elapsed(elapsed_seconds) == expected
+
+
+def test_the_elapsed_field_opens_at_zero_seconds() -> None:
+    _, factory, _clock = _begun_timed_wait()
+    live = factory.created[0]
+
+    # Assert: the anchor is taken when the region opens, so the first frame
+    # already reads zero instead of waiting for a refresh to pass.
+    assert live.render() == f"{SPINNER_FRAMES[0]} (0s) {LABEL}"
+
+
+def test_the_elapsed_field_grows_with_the_injected_clock() -> None:
+    _, factory, clock = _begun_timed_wait()
+    live = factory.created[0]
+    live.render()
+
+    clock.advance(45)
+
+    # Assert: the field is a floored delta from the anchor, carried in the
+    # parenthesised prefix the case file settled with the user.
+    assert live.render() == f"{SPINNER_FRAMES[1]} (45s) {LABEL}"
+
+
+def test_a_retry_does_not_reset_the_elapsed_anchor() -> None:
+    indicator, factory, clock = _begun_timed_wait()
+    live = factory.created[0]
+    live.render()
+
+    clock.advance(90)
+    indicator.begin(NEXT_LABEL)
+
+    # Assert: one region spans every attempt, so the field measures the user's
+    # actual wait rather than restarting at the retry notice.
+    assert len(factory.created) == 1
+    assert live.render() == f"{SPINNER_FRAMES[1]} (1m30s) {NEXT_LABEL}"
