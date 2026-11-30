@@ -143,7 +143,7 @@ class MarkdownPlanParser(IPlanParser):
 
         try:
             title, rationale, metadata, section_heading = self._parse_strict_top_level(
-                stream, doc
+                stream, doc, clean_content
             )
 
             self._validate_mutual_exclusivity(doc)
@@ -217,7 +217,7 @@ class MarkdownPlanParser(IPlanParser):
         return stream.next()
 
     def _parse_strict_top_level(
-        self, stream: _PeekableStream, doc: Document
+        self, stream: _PeekableStream, doc: Document, clean_content: str
     ) -> tuple[str, str, dict[str, str], Any]:
         from mistletoe.block_token import Heading
 
@@ -233,6 +233,8 @@ class MarkdownPlanParser(IPlanParser):
             raise InvalidPlanError(rich_msg, offending_nodes=offending_nodes)
 
         title = get_child_text(node).strip()
+
+        self._raise_if_rationale_fence_is_unclosed(doc, clean_content)
 
         validate_plan_structure(doc, start_idx)
 
@@ -252,6 +254,50 @@ class MarkdownPlanParser(IPlanParser):
         section_heading = stream.next()  # H2 Action Plan or Message
 
         return title, rationale, metadata, section_heading
+
+    def _raise_if_rationale_fence_is_unclosed(
+        self, doc: "Document", clean_content: str
+    ) -> None:
+        """Name an unclosed `## Rationale` fence instead of the heading it swallowed.
+
+        A fence closes at a matching delimiter or at the end of the document, and
+        mistletoe records no closing state, so an unclosed rationale block is
+        type-identical to a correctly closed one. Only the source text separates
+        them: a closed fence leaves a line for its own closing delimiter, while an
+        unclosed one runs through the last line of the plan.
+        """
+        from mistletoe.block_token import CodeFence, Heading
+
+        children = list(doc.children or [])
+        rationale_heading_idx = 2  # [002] Heading (Level 2: Rationale)
+        rationale_block_idx = 3  # [003] Code Block (Rationale Content)
+        if len(children) <= rationale_block_idx:
+            return
+
+        rationale_heading = children[rationale_heading_idx]
+        rationale_block = children[rationale_block_idx]
+        if not (
+            isinstance(rationale_heading, Heading)
+            and rationale_heading.level == H2_LEVEL
+            and "Rationale" in get_child_text(rationale_heading)
+            and isinstance(rationale_block, CodeFence)
+        ):
+            return
+
+        opening_line = getattr(rationale_block, "line_number", None)
+        if not opening_line:
+            return
+        closer_line = opening_line + 1 + len(rationale_block.content.splitlines())
+        if closer_line <= len(clean_content.splitlines()):
+            return
+
+        delimiter = rationale_block.delimiter
+        raise InvalidPlanError(
+            f"The `## Rationale` code fence opened on line {opening_line} with "
+            f"`{delimiter}` is never closed; add a matching `{delimiter}` line "
+            "after the rationale",
+            offending_nodes=[rationale_block],
+        )
 
     def _validate_mutual_exclusivity(self, doc: "Document") -> None:
         """Validates that the document does not contain both ## Action Plan and ## Message."""

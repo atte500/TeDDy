@@ -1,5 +1,5 @@
 # Bug: An Unclosed Rationale Fence Surfaces as a Generic EOF Structural Error
-- **Status:** Unresolved
+- **Status:** Resolved
 - **Milestone:** Ad-hoc (00)
 - **Vertical Slice:** —
 - **Specs:** —
@@ -78,7 +78,7 @@ The report is accurate about the schema and silent about the cause. The `[✓]` 
 - [x] The message reported as "generic handling" is in fact the full MRP AST report (Resolved: it is descriptive about the schema but silent about the fence, and its `[✓] [003]` asserts that the rationale block parsed, so it reports the symptom rather than the cause).
 - [x] An unclosed fence and a closed-but-truncated plan produce identical output (Resolved: mistletoe records no closing state, so only source-line arithmetic separates them; the predicate is derived and checked under Root Cause).
 - [x] The rationale code block is reported as satisfied even when it swallowed the rest of the document (Resolved: the schema checks node type at fixed indexes, and absorbing extra lines does not change a node's type).
-- [ ] Whether the existing acceptance suites exercise every parser failure message, so a new one cannot ship without the AST block (Open: the Debugger verifies `test_all_validation_errors_show_ast.py` and extends it if the new message escapes that coverage).
+- [x] Whether the existing acceptance suites exercise every parser failure message, so a new one cannot ship without the AST block (Resolved: `tests/suites/acceptance/test_all_validation_errors_show_ast.py` and `tests/suites/acceptance/test_enhanced_validation.py` pass unchanged, because the new fence error reaches the AST block through the same `parse` wrapper as every other structural diagnostic).
 
 ### Investigation History
 
@@ -91,12 +91,13 @@ The report is accurate about the schema and silent about the cause. The `[✓]` 
 7. Verified that no `with_rationale(...)` call site passes content containing a fence line, which concluded that the blast radius is one production module plus its suites.
 8. Censused the bug-number series; observed `Bug 66` as the highest id in `tests/suites/unit/test_mocking_harness.py` and listed the parser unit and acceptance suites, which concluded this artifact is number 67.
 9. Derived the closure predicate and checked it against the probe's four distinct shapes; observed agreement in every case (table under Root Cause), which concluded the predicate is verified rather than inferred.
+10. Implemented the guard and ran the parser, validation, and diagnostic suites together (`test_parser_errors.py`, `test_parser_resilience.py`, `test_parser_fence_cleanup.py`, `test_parser_formatting.py`, `test_enhanced_validation_integration.py`, `test_enhanced_validation.py`, `test_all_validation_errors_show_ast.py`); observed 30 passed with the three new regressions green and no pre-existing expectation broken, which concluded the fix holds without rewriting a single existing assertion.
 
 ## Solution
 
 ### Root Cause
 
-Verified; the fix is not applied. This case file routes the implementation to the Debugger.
+Verified and fixed directly in the parser, within the small-change bound: one production module plus its matching test file, no new architectural boundary, and the suite green. `parser_reporting.py` needed no change, for the reason recorded under Affected Components.
 
 A fenced code block's extent is decided by the delimiter that closes it, and mistletoe discards whether one was found. The node reaching the parser for an unclosed rationale fence is type-identical to a correctly closed one, so no schema predicate can separate them, and the distinguishing information exists only in the source text — which the parser already holds as `clean_content`.
 
@@ -117,19 +118,19 @@ The fence is closed when `opening_line + 1 + body_lines <= total_lines`, because
 
 Two gating conditions decide whether the predicate may fire at all. It applies only when child `[002]` is the level-two heading containing `Rationale` and child `[003]` is a `CodeFence`; a plan that omits the rationale heading must keep its existing `[002]` diagnostic rather than being misreported as an unclosed fence, and a `BlockCode` has no delimiter to close. It must run before `validate_plan_structure`, because that function raises the generic `[004]` mismatch first.
 
-Three implementation constraints follow from where those numbers come from. `clean_content` is not visible inside `_parse_strict_top_level` today — the helper receives only the stream and the document — so the normalized plan text must be threaded in as a parameter, with the H1 title check still the first thing the method does. The arithmetic is computed on `clean_content` while the AST is built from `_preprocessor.process(clean_content)`, and `_FencePreProcessor.process` maps exactly one input line to one output line: its loop appends to `result` unconditionally and only ever trims trailing text on a six-or-more fence line. That one-to-one property is what makes the two line bases agree, so it must not be weakened by a preprocessor change that drops or inserts a line. Finally, `line_number` counts from 1 and `splitlines()` on the rstripped content produces no phantom trailing empty line, so the `<=` boundary is exact rather than an off-by-one accident.
+Three implementation constraints follow from where those numbers come from. `clean_content` is not visible inside `_parse_strict_top_level`, which receives only the stream and the document, so the normalized plan text is threaded in as a parameter, with the H1 title check still the first thing the method does. The arithmetic is computed on `clean_content` while the AST is built from `_preprocessor.process(clean_content)`, and `_FencePreProcessor.process` maps exactly one input line to one output line: its loop appends to `result` unconditionally and only ever trims trailing text on a six-or-more fence line. That one-to-one property is what makes the two line bases agree, so it must not be weakened by a preprocessor change that drops or inserts a line. Finally, `line_number` counts from 1 and `splitlines()` on the rstripped content produces no phantom trailing empty line, so the `<=` boundary is exact rather than an off-by-one accident.
 
 Keeping the closed-but-truncated case on the current EOF message is the discriminator, not an oversight: that plan is genuinely missing a section heading, and its report is correct.
 
 ### Affected Components
 
-- `src/teddy_executor/core/services/markdown_plan_parser.py`: `_parse_strict_top_level` gains the pre-flight predicate described under Root Cause, after the H1 title is confirmed and before `validate_plan_structure(doc, start_idx)` runs, so the descriptive error preempts the `[004]` mismatch while every other structural diagnosis keeps its current text and wording. The helper currently receives `(stream, doc)` only, so this also threads the normalized plan text through from `parse`, where `clean_content` is already in scope.
-- `src/teddy_executor/core/services/parser_reporting.py`: supplies the rendered diagnostic. The new message must keep the established shape — headline, `### Expected Response Structure (MRP)`, `### Actual Response Structure` carrying the real AST, and the closing hint — so the parser's failure surface stays uniform for the CLI and the acceptance suites. Whether that is a new parameter on `format_structural_mismatch_msg` or a sibling formatter is the implementer's call; reuse is preferred over a second renderer.
-- `docs/architecture/core/services/markdown_plan_parser.md`: records the new invariant beside `strict_top_level_schema` and names the new helper in the internal-helpers paragraph, so the component contract stays truthful.
-- `tests/harness/drivers/plan_builder.py`: cannot express the defect as written — `build` always emits `## Rationale`, a fenced opener, the content, and a matching closer. The regression must either construct the plan text directly or the builder needs an option to emit an unbalanced rationale fence; either way, the chosen path is what lets an acceptance test drive the real CLI surface.
-- `tests/suites/unit/core/services/test_parser_errors.py`: the natural host for a unit regression asserting the new message for an unclosed fence and the unchanged EOF message for the closed-but-truncated control.
-- `tests/suites/acceptance/test_enhanced_validation.py` and `tests/suites/acceptance/test_all_validation_errors_show_ast.py`: pin the user-visible failure output and the AST block respectively; the Debugger confirms the new message reaches them or extends them.
-- `tests/suites/unit/core/services/test_parser_reporting.py`: keeps pinning node-name rendering such as `Code Block (6 tildes)`, which the new message's AST block continues to use.
+- `src/teddy_executor/core/services/markdown_plan_parser.py`: `_raise_if_rationale_fence_is_unclosed` is new, and `_parse_strict_top_level` calls it once the H1 title is confirmed and before `validate_plan_structure(doc, start_idx)` runs, so the descriptive error preempts the `[004]` mismatch while every other structural diagnosis keeps its current text and wording. The helper's signature now takes the normalized plan text — `_parse_strict_top_level(stream, doc, clean_content)` — because the line arithmetic reads the source `parse` already holds.
+- `src/teddy_executor/core/services/parser_reporting.py`: unchanged. Raising a one-line `InvalidPlanError` that carries the offending block lets `parse`'s existing wrapper render the uniform shape — headline, `### Expected Response Structure (MRP)`, `### Actual Response Structure` with the block marked `[✗]`, and the closing hint — so the failure surface stays identical to every other structural diagnostic without a second renderer.
+- `docs/architecture/core/services/markdown_plan_parser.md`: records the `rationale_fence_closure` invariant beside `strict_top_level_schema` and names `_raise_if_rationale_fence_is_unclosed` in the internal-helpers paragraph, so the component contract stays truthful.
+- `tests/harness/drivers/plan_builder.py`: unchanged. `build` always emits `## Rationale`, an opener, the content, and a matching closer, so it cannot express an unclosed rationale; the unit regressions build the plan text directly, which keeps the defect visible in the test instead of hiding it behind a builder option.
+- `tests/suites/unit/core/services/test_parser_errors.py`: hosts the three regressions — `test_parser_names_an_unclosed_rationale_fence`, `test_parser_keeps_the_eof_diagnostic_for_a_closed_truncated_rationale`, and `test_parser_accepts_a_closed_rationale_carrying_an_unclosed_inner_fence`, the last pinning that an unbalanced fence inside the rationale stays content.
+- `tests/suites/acceptance/test_enhanced_validation.py` and `tests/suites/acceptance/test_all_validation_errors_show_ast.py`: unchanged and green; they pin the user-visible failure output and the AST block, and the new message reaches them through the wrapper every structural error already uses.
+- `tests/suites/unit/core/services/test_parser_reporting.py`: unchanged; it keeps pinning node-name rendering such as `Code Block (6 tildes)`, which the new message's AST block reuses.
 
 ### Follow-ups
 

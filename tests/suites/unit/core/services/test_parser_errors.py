@@ -143,3 +143,69 @@ def test_parser_strips_preamble_with_only_whitespace(parser: IPlanParser):
     raw = preamble + _b().add_read("r.md").build()
     plan = parser.parse(raw)
     assert plan.title == "Test Plan"
+
+
+def test_parser_names_an_unclosed_rationale_fence(parser: IPlanParser):
+    """An unclosed rationale fence is reported as a fence, not a missing heading."""
+    plan_content = (
+        "# Test Plan\n"
+        "- **Agent:** Pathfinder\n"
+        "- **Plan Type:** Discovery\n"
+        "- **Status:** ON-TRACK\n"
+        "\n"
+        "## Rationale\n"
+        "~~~~\n"
+        "### Summary\n"
+        "The reasoning.\n"
+        "\n"
+        "## Action Plan\n"
+        "### `READ`\n"
+        "- **Resource:** `README.md`\n"
+        "- **Description:** x\n"
+    )
+
+    with pytest.raises(InvalidPlanError) as excinfo:
+        parser.parse(plan_content)
+
+    message = str(excinfo.value)
+    assert "The `## Rationale` code fence opened on line 7 with `~~~~`" in message
+    assert "is never closed" in message
+    assert '[✗] [003] Code Block (4 tildes): "### Summary"' in message
+    assert "found EOF" not in message
+
+
+def test_parser_keeps_the_eof_diagnostic_for_a_closed_truncated_rationale(
+    parser: IPlanParser,
+):
+    """A closed rationale with no section heading stays a section-heading mismatch."""
+    plan_content = (
+        "# Test Plan\n"
+        "- **Agent:** Pathfinder\n"
+        "- **Plan Type:** Discovery\n"
+        "- **Status:** ON-TRACK\n"
+        "\n"
+        "## Rationale\n"
+        "~~~~\n"
+        "### Summary\n"
+        "The reasoning.\n"
+        "~~~~\n"
+    )
+
+    with pytest.raises(InvalidPlanError) as excinfo:
+        parser.parse(plan_content)
+
+    message = str(excinfo.value)
+    assert "but found EOF" in message
+    assert "never closed" not in message
+
+
+def test_parser_accepts_a_closed_rationale_carrying_an_unclosed_inner_fence(
+    parser: IPlanParser,
+):
+    """An unbalanced fence inside the rationale is content, not an unclosed wrapper."""
+    builder = _b().add_read("r.md")
+    builder.with_rationale("### Notes\nThe notes.\n\n```\n### Behind a fence")
+
+    plan = parser.parse(builder.build())
+
+    assert "### Behind a fence" in plan.rationale
