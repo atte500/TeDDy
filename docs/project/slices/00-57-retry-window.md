@@ -1,5 +1,5 @@
 # Slice: Monotonic Retry Window over Transient Failures Only
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None (ad-hoc)
 - **Depends On:** None
 - **Specs:** None
@@ -213,6 +213,12 @@ What was actually pruned were two artifacts of the rewire, both behaviour-preser
 Because both edits preserve behaviour, this deliverable has no Red of its own: the Red for a Cleanup is that the suite is green before the pruning and stays green after it. The gate is therefore the count — the four targeted suites at **40 passed** and the unfiltered suite at **3052 passed / 5 skipped**, both unchanged from the Migration commit — and an unchanged number is the evidence that a prune left the suite's meaning intact rather than a shortfall in coverage. No new test was written, as the deliverable requires.
 
 One decision is recorded rather than silently deferred. `test_status_coded_verdict_is_not_retried` (422) and `test_context_window_exceeded_is_not_retried` (400) share an execution path, but each is the only assertion for a distinct scenario the slice names — the status-code fallback arm and the context-window rejection — so collapsing them into one parametrized case would trade two named CI failures for one ambiguous one. They stay separate.
+
+Verification closed the slice on evidence rather than on the checkboxes. The production-double audit found no skeleton response and no hardcoded stand-in in either module this slice wrote: the only `placeholder` matches in `litellm_adapter.py` are docstrings about the `$???` money rendering, and `retry_budget.py` is pure arithmetic whose `None` is the documented stop signal. `RetryBudget` has exactly one production consumer — `litellm_adapter.py:163`, constructed per call over the injected clock — so the window carries no global state and two concurrent calls cannot share one deadline.
+
+The seam audit confirmed the injection is total. `LiteLLMAdapter` has one production construction site, `registries/infrastructure.py:158`, and it supplies `monotonic=time.monotonic` explicitly, so production wiring is stated at the boundary instead of inherited from the constructor fallback; every test that scripts a retry constructs over `FakeClock` with `sleep_advancing_clock`, which is what keeps `pytest-timeout` from being the only thing that ends a stuck loop. Both helpers the guard collapse touched keep live callers (`_raise_specific_completion_errors` at `:184` and `_sleep_before_retry` at `:186`, defined at `:317` and `:310`), so the prune orphaned nothing. Suite hygiene raised no in-slice work: the 400/422 pair stays as two named tests for the reason already recorded, and the Rule Ratchet adds no new structural rule because this slice introduced no recurring anti-pattern.
+
+Two debts are escalated rather than widened into this slice. `PlanningService._perform_generation_with_retry` still reads `llm.max_retries` as its empty-content attempt ceiling, now recorded under [07's reliability constraints](/docs/project/milestones/07-runtime-reliability.md), because one config key bounding two different loops is a runtime-behaviour defect rather than a consolidation one. The modules that still reach `litellm.completion` through module-level access instead of the injected `_litellm_provider` are recorded under [06's consolidation constraints](/docs/project/milestones/06-cross-cutting-consolidation.md), whose requirement 3 owns that migration through [05-08](/docs/project/slices/05-08-litellm-probe-seam.md); the entry records the measured inventory so that slice starts from evidence instead of a re-audit.
 
 ## Verification
 1. **A transient failure is retried for the window, not for 1.5 s:**
