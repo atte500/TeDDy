@@ -60,7 +60,7 @@ async def test_jump_to_node_reveals_a_collapsed_subsection():
         tree = app.query_one(ActionTree)
         tree.show_root = False
         session = tree.root.add("Session", data=SESSION_LABEL)
-        row = session.add_leaf("  src/core.py", data="ROW")
+        row = session.add_leaf("src/core.py", data="ROW")
         tree.move_cursor(session)
         await pilot.pause()
         assert session.is_expanded is False

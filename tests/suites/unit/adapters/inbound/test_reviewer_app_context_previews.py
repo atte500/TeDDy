@@ -13,6 +13,8 @@ from teddy_executor.adapters.inbound.textual_plan_reviewer_widgets import (
 )
 from teddy_executor.core.domain.models.plan import ActionData, ActionType
 
+from tests.harness.observers.detail_pane_reader import read_detail_rows
+
 
 class StubConsoleTooling:
     pass
@@ -82,7 +84,7 @@ async def test_reviewer_app_shows_context_aggregate_detail(env):
         pane = app.query_one(ParameterDetail)
         content = "\n".join(str(getattr(child, "data", "")) for child in pane.children)
 
-        assert [item.data["key"] for item in app.query(DetailItem)] == [
+        assert list(read_detail_rows(app.query(DetailItem))) == [
             "Context",
             "Model",
             "Session Cost",
@@ -93,9 +95,7 @@ async def test_reviewer_app_shows_context_aggregate_detail(env):
         await pilot.press("down")
         await pilot.pause()
         await pilot.pause()
-        detail_map = {
-            item.data["key"]: item.data["val"] for item in app.query(DetailItem)
-        }
+        detail_map = read_detail_rows(app.query(DetailItem))
 
         assert detail_map["Context"] == "3.5k / 128k tokens"
         assert detail_map["• System"] == "2.0k"
@@ -349,7 +349,7 @@ async def test_reviewer_app_shows_history_row_in_context_aggregate_detail(env):
         pane = app.query_one(ParameterDetail)
         content = "\n".join(str(getattr(child, "data", "")) for child in pane.children)
 
-        assert [item.data["key"] for item in app.query(DetailItem)] == [
+        assert list(read_detail_rows(app.query(DetailItem))) == [
             "Context",
             "Model",
             "Session Cost",
@@ -361,9 +361,7 @@ async def test_reviewer_app_shows_history_row_in_context_aggregate_detail(env):
         await pilot.press("down")
         await pilot.pause()
         await pilot.pause()
-        detail_map = {
-            item.data["key"]: item.data["val"] for item in app.query(DetailItem)
-        }
+        detail_map = read_detail_rows(app.query(DetailItem))
 
         assert detail_map["• System"] == "1.0k"
         assert detail_map["• Session"] == "0.0k"

@@ -97,7 +97,7 @@ Every module below pins a shape this slice retires, so it moves inside the deliv
 - [x] **Adapter** - Branch `populate_context_detail` so the Context root renders the total, the combined `Model`, and the cached share, category roots render the total plus the breakdown, and any other payload renders the total alone, migrating the `Total Context` and `Provider` assertions across the four modules that pin them.
 - [x] **Adapter** - Add `is_system_row`, widen the `edit_details` gate to `HISTORY_LABEL`, and route the persona leaf to its session prompt file and the History root to the reviewed turn's `input.md`, extending the openable-node gate test.
 - [x] **Adapter** - Declare the `#rationale-content` padding reset and invert the stylesheet assertion that currently requires the declaration to be absent.
-- [ ] **Refactor** - Consolidate the migrated test modules onto the shared reviewer harness seams and delete assertions that pin the retired shapes.
+- [x] **Refactor** - Consolidate the migrated test modules onto the shared reviewer harness seams and delete assertions that pin the retired shapes.
 - [ ] **Env** - Add `.githooks/check_reviewer_formatting.py`, register it in the `manual` stage, run it as its own CI quality step, and record it in `ARCHITECTURE.md`.
 
 **Ordering deviation:** Env lands last rather than first. The canonical order places Env ahead of Interface only when tooling must exist for tests to run, and this hook is the opposite case: it is an advisory ratchet that reports two live violations until the adapter deliverables land, so installing it first would make it fail on arrival. No deliverable depends on it.
@@ -206,6 +206,21 @@ The assertion reads `padding` through `.get()` deliberately. `stylesheet["#ratio
 The Case File's mounted gutter measurement is deliberately **not** a test. It needs both panes visible inside one mounted app so the offset compares two rendered panes rather than a hidden widget reporting the screen origin, and mounting a live app to check a stylesheet declaration would import a layout dependency into a declaration contract. The proof script keeps the measurement; the stylesheet assertion is its deterministic form.
 
 Verification: Red `1 failed, 7 passed` with the attributable assertion, Green `8 passed`, and `3047 passed, 5 skipped` unfiltered — 3046 from the routing deliverable plus the one new reset test. `ruff check` reported `All checks passed!` and `ruff format` left both files unchanged.
+
+### Consolidating the detail-pane readers
+The duplicated reader was larger than the working note claimed: `_detail_map` existed four times across three modules — `_detail_map(pane: list)` in `test_textual_plan_reviewer_helpers.py`, `_detail_map(app)` in `test_reviewer_app_agent_switch.py`, and two identical inline comprehensions in `test_reviewer_app_context_previews.py` — plus two key-list assertions in the previews module that re-derived the same traversal to read only the keys. Six sites, one traversal.
+
+`read_detail_rows(items)` in `tests/harness/observers/detail_pane_reader.py` is the one home, placed beside `stylesheet_parser.py` and duck-typing on `DetailItem` exactly as the helpers copy did. Every pane a reader walks is either a plain list (`root_pane = []`, `scope_pane = []`, `pane = []`) or an `app.query(DetailItem)` result, so one iterable-taking signature covers both and no widget-versus-list branch was needed. Five unit tests pin it in `tests/suites/unit/test_detail_pane_reader.py`: a keyed pair, render order preserved, a non-`DetailItem` entry skipped, a repeated key keeping the last row, and an empty pane reading as `{}`.
+
+A new test file inside a Refactor deliverable needs saying. `ARCHITECTURE.md` makes the Test Harness a first-class boundary that requires its own unit tests, with `test_stylesheet_parser.py` as the precedent, and the "a Refactor writes no new tests" rule governs behaviour changes rather than the creation of a new harness seam. Those five tests are also the equivalence proof for the six sites they replace, which is what let the migration land without re-asserting any panel's content.
+
+The pre-migration scan was mandatory rather than cautious. Deleting the helpers copy orphans its `DetailItem` import, because its only other use sat inside the deleted body, and an orphaned import is an `F401` that `Ruff Linter` turns into a reverted commit. The agent-switch module is the opposite case: the local helper goes but `DetailItem` stays, because all three call sites now hand `app.query(DetailItem)` to the shared reader, and `Any` survives five other uses. The previews module keeps its import at all four sites, and its two key-list assertions became `list(read_detail_rows(...))`, which preserves both the order and the key set they asserted.
+
+The navigation fixture was neutralised, not rerouted. `test_section_navigation.py` hand-built `"  src/core.py"` as the leaf label its reveal test expands toward; that label is a fixture, not a formatting claim, so the honest fix is `"src/core.py"` carrying no gutter at all. Sending it through `format_context_item_label` would have coupled a navigation test to a formatter it does not exercise.
+
+Verification: `ruff check` reported `All checks passed!` and `ruff format` left all five files unchanged; the five affected modules reported `54 passed`, and the unfiltered suite reported `3052 passed, 5 skipped` — 3047 from the padding reset plus the five new observer tests.
+
+One debt is deliberately not paid here. `_session_usage` reads `cumulative_prompt_tokens`/`cumulative_cached_tokens` as literals while `TURN_USAGE_META_KEYS` declares that pair, and `planning_service` plus `session_service` hand-write the same names. Single-sourcing it spans production modules well outside this deliverable's test-module boundary, so it is recorded under [Milestone 6](/docs/project/milestones/06-cross-cutting-consolidation.md)'s Requirement 1 instead of being folded into a consolidation of test readers.
 
 ## Verification
 1. **Context root panel:**

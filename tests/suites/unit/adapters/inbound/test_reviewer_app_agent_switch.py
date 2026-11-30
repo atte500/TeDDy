@@ -34,6 +34,7 @@ from teddy_executor.core.ports.outbound import (
 )
 
 from tests.harness.drivers.tui_driver import TuiDriver
+from tests.harness.observers.detail_pane_reader import read_detail_rows
 from tests.harness.setup.fake_agent_catalog import FakeAgentCatalog
 from tests.harness.setup.mocking import spec_mock
 
@@ -105,11 +106,6 @@ def _config(agents: dict[str, Any], llm_model: str) -> Any:
 
     config.get_setting.side_effect = get_setting
     return config
-
-
-def _detail_map(app) -> dict[str, Any]:
-    """Read the mounted context pane as a keyed map of its rows."""
-    return {item.data["key"]: item.data["val"] for item in app.query(DetailItem)}
 
 
 async def _press_e(driver: TuiDriver, pilot, matches) -> None:
@@ -273,7 +269,7 @@ async def test_switch_re_resolves_the_model_row_from_the_persona_overlay(env, tm
         await pilot.pause()
         await pilot.pause()
         await driver.park_cursor(pilot, lambda data: data == CONTEXT_ROOT)
-        details = _detail_map(pilot.app)
+        details = read_detail_rows(pilot.app.query(DetailItem))
 
     assert driver.app.project_context.model_name == "anthropic/claude-sonnet-4-5"
     assert details["Model"] == "anthropic/claude-sonnet-4-5"
@@ -295,7 +291,7 @@ async def test_switch_falls_back_to_the_global_model_when_the_persona_omits_one(
         await pilot.pause()
         await pilot.pause()
         await driver.park_cursor(pilot, lambda data: data == CONTEXT_ROOT)
-        details = _detail_map(pilot.app)
+        details = read_detail_rows(pilot.app.query(DetailItem))
 
     assert driver.app.project_context.model_name == "google/gemini-2.0-flash"
     assert details["Model"] == "google/gemini-2.0-flash"
@@ -313,7 +309,7 @@ async def test_switch_without_a_config_service_reports_an_unknown_model(env, tmp
         await pilot.pause()
         await pilot.pause()
         await driver.park_cursor(pilot, lambda data: data == CONTEXT_ROOT)
-        details = _detail_map(pilot.app)
+        details = read_detail_rows(pilot.app.query(DetailItem))
 
     assert driver.app.project_context.model_name == "Unknown"
     assert details["Model"] == "Unknown"

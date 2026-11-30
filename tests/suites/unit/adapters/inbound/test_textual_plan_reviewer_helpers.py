@@ -21,17 +21,8 @@ from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
     CONTEXT_ROOT,
     SYSTEM_LABEL,
 )
-from teddy_executor.adapters.inbound.textual_plan_reviewer_widgets import DetailItem
+from tests.harness.observers.detail_pane_reader import read_detail_rows
 from tests.harness.setup.context_scenarios import COSTED_SESSION
-
-
-def _detail_map(pane: list) -> dict[str, object]:
-    """Read a populated pane as a keyed map of its rows."""
-    return {
-        item.data["key"]: item.data["val"]
-        for item in pane
-        if isinstance(item, DetailItem)
-    }
 
 
 def test_format_action_log_success():
@@ -124,11 +115,11 @@ def test_populate_context_detail_shows_merged_system_line():
     # breakdown.
     root_pane = []
     populate_context_detail(app, root_pane, CONTEXT_ROOT)
-    root_map = _detail_map(root_pane)
+    root_map = read_detail_rows(root_pane)
 
     scope_pane = []
     populate_context_detail(app, scope_pane, SYSTEM_LABEL)
-    detail_map = _detail_map(scope_pane)
+    detail_map = read_detail_rows(scope_pane)
 
     # Assert - the total is content_tokens + system_prompt_tokens
     # 1000 + 500 = 1500 -> 1.5k / 128k tokens, stated on both payloads
@@ -179,7 +170,7 @@ def test_populate_context_detail_system_info_tokens_equals_content_tokens_when_n
     # Act
     scope_pane = []
     populate_context_detail(app, scope_pane, SYSTEM_LABEL)
-    detail_map = _detail_map(scope_pane)
+    detail_map = read_detail_rows(scope_pane)
 
     # Assert - a scope row states the total plus the breakdown
     assert detail_map["Context"] == "1.5k / 128k tokens"
@@ -240,7 +231,7 @@ def test_the_context_root_states_one_combined_model_row(model_name, expected):
 
     populate_context_detail(app, pane, CONTEXT_ROOT)
 
-    detail_map = _detail_map(pane)
+    detail_map = read_detail_rows(pane)
     assert detail_map["Model"] == expected
     assert "Provider" not in detail_map
 
@@ -258,7 +249,7 @@ def test_the_context_root_states_the_session_cost():
 
     populate_context_detail(app, pane, CONTEXT_ROOT)
 
-    assert _detail_map(pane)["Session Cost"] == "$0.4200"
+    assert read_detail_rows(pane)["Session Cost"] == "$0.4200"
 
 
 def test_an_unrecorded_cost_renders_an_honest_placeholder():
@@ -269,7 +260,7 @@ def test_an_unrecorded_cost_renders_an_honest_placeholder():
 
     populate_context_detail(app, pane, CONTEXT_ROOT)
 
-    assert _detail_map(pane)["Session Cost"] == "$???"
+    assert read_detail_rows(pane)["Session Cost"] == "$???"
 
 
 class _StubSessionManager:
@@ -301,7 +292,7 @@ def test_the_context_root_states_the_cached_share_from_the_turn_metadata():
 
     populate_context_detail(app, pane, CONTEXT_ROOT)
 
-    assert _detail_map(pane)["Session Cost"] == "$0.1234 (25% cached)"
+    assert read_detail_rows(pane)["Session Cost"] == "$0.1234 (25% cached)"
 
 
 def test_a_payload_matching_no_branch_states_only_the_total():
