@@ -537,18 +537,22 @@ class SessionOrchestrator(IRunPlanUseCase):
         self, report: ExecutionReport, plan: Optional[Plan]
     ) -> ExecutionReport:
         """Handles user interaction and metadata updates when a session is aborted."""
-        from teddy_executor.core.domain.models import RunStatus
+        from teddy_executor.core.domain.models import ActionStatus, RunStatus
+        from teddy_executor.core.utils.session_notices import format_interrupt_prompt
 
         if report.run_summary.status != RunStatus.INTERRUPTED:
             return report
 
-        typer.secho("Plan aborted by user.", fg=typer.colors.YELLOW, err=True)
+        if any(log.status == ActionStatus.INTERRUPTED for log in report.action_logs):
+            # A killed command leaves the session loop holding the guard, so the
+            # loop owns the question; asking again here would prompt twice for a
+            # single press.
+            return report
 
-        # We always prompt for a NEW message when a plan is aborted,
-        # unless one was explicitly captured during the abort process itself
-        # (e.g. via the 'm' key in TUI). Pre-existing turn messages are ignored.
+        # A reviewer quit asked nothing of the operator yet, so the operator is
+        # asked here, once, with the key they actually pressed.
         new_message = self._user_interactor.ask_question(
-            "Plan aborted. How do you want to proceed?"
+            format_interrupt_prompt(report.metadata.get("interrupt_source"))
         )
 
         # If still empty after potential prompt, return None to signal session termination.

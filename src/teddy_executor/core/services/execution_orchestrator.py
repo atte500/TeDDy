@@ -333,6 +333,14 @@ class ExecutionOrchestrator(IRunPlanUseCase):
                     self._action_executor.handle_skipped_action(a, INTERRUPT_REASON)
                 )
 
+        # The pressed key travels on the report so the session boundary names the
+        # key instead of defaulting to Ctrl+C. The guard is process-global, so the
+        # source is consumed here: a leftover press must not label a later one.
+        guard = self._interrupt_guard
+        if guard is not None and guard.source is not None:
+            plan.metadata["interrupt_source"] = guard.source
+            guard.clear_source()
+
         report = self._report_assembler.assemble(
             ReportAssemblyData(
                 plan=plan,

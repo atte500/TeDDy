@@ -254,6 +254,11 @@ class ReviewerApp(App):
             except Exception as e:
                 logger.debug("Failed to delete temporary log preview file %s: %s", f, e)
 
+        # `q` is this action's only binding, so the recorded key is the one the
+        # operator pressed and the interrupt prompt can name it.
+        if self._interrupt_guard is not None:
+            self._interrupt_guard.record_source("q")
+
         self.exit(None)
 
     @work
