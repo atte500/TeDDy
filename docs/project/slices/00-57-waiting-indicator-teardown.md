@@ -1,5 +1,5 @@
 # Slice: Waiting-Indicator Teardown, Drawing Surface, and Banner Contraction
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None (ad-hoc)
 - **Depends On:** None
 - **Specs:** None
@@ -83,7 +83,7 @@ And the cursor is visible at the shell prompt
 **Excluded from this slice:** `core/ports/outbound/user_interactor.py` and `adapters/outbound/console_interactor.py` are unchanged. The `draws_waiting_indicator()` predicate the case file designed was for a non-terminal non-pipeline run that kept the banner's wording; with the wording gone in every mode that case does not exist, so no port operation, adapter override, or composition-root wiring is needed.
 
 ## Deliverables
-- [ ] **Core** — Add `presentation_stream(stream)` beside `Tee` in `core/utils/io.py`, with unit cases for a mirrored stream unwrapping to its terminal and a plain stream passing through.
+- [x] **Core** — Add `presentation_stream(stream)` beside `Tee` in `core/utils/io.py`, with unit cases for a mirrored stream unwrapping to its terminal and a plain stream passing through.
 - [ ] **Core** — Contract the turn banner to the turn and session only in `PlanningService.generate_plan`, migrating `test_ai_telemetry.py`'s banner assertion to the startup identity line and the two casing-suite docstrings, and add one unit case pinning that the turn header carries no waiting label.
 - [ ] **Core** — Erase the wait on the thread that catches `KeyboardInterrupt` around the single `run_interruptible` call in `generate_plan`, re-raising unchanged, with one case asserting the final erase happens on the calling thread after an interrupted wait and one control case asserting a completed wait erases exactly once.
 - [ ] **Adapter** — Draw the indicator's region on `presentation_stream(self._console.file)` while the terminal gate keeps reading the injected console, with unit cases proving a mirrored console draws on the terminal behind the mirror and an unmirrored console is used unchanged.
@@ -92,7 +92,12 @@ And the cursor is visible at the shell prompt
 - [ ] **Cleanup** — Update the `WaitingIndicator`, `Tee`, and `PlanningService` component pages and `ARCHITECTURE.md`, then sweep for stale references to the removed banner wording.
 
 ## Implementation Notes
-None yet; findings are recorded here per deliverable as they land.
+
+### Deliverable 1 — `presentation_stream` (`core/utils/io.py`)
+- The helper is one `isinstance(stream, _TeeWriter)` branch returning `stream._original`, and every other stream unchanged. The unmirrored branch is the *Unmirrored stream* edge case rather than defensive padding: a run without a `Tee` must keep drawing on the very object the interactor owns, so its output stays byte-identical.
+- The two cases live in `tests/suites/unit/core/utils/test_io.py` as `TestPresentationStream`. They arrange the mirror through a real `Tee` over the existing `tee_log_path` fixture, so the assertion covers the composition the production turn actually creates, and the private `_TeeWriter` stays unimported — which is the whole reason the helper exists.
+- Evidence: Red observed as `ImportError: cannot import name 'presentation_stream'` at collection; Green brought `test_io.py` to 11 passed; the Integration gate ran `make test` unfiltered to 2931 passed, 5 skipped. No application code outside `presentation_stream` changed, so no regression was classified.
+- Refactor found nothing in scope: no duplicated logic, no hardcoded default, no silenced exception, and no shadow literal in the new tests.
 
 ## Verification
 1. **Elapsed prefix:**

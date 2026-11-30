@@ -108,3 +108,17 @@ class Tee:
             except OSError:
                 pass
         self._saved_handlers = []
+
+
+def presentation_stream(stream: TextIO) -> TextIO:
+    """Return the terminal behind a mirroring writer, or ``stream`` itself.
+
+    ``Tee`` replaces the process streams with a mirroring writer for the whole
+    turn, so a console that resolves its file late would draw terminal-only
+    presentation into ``history.log``. Unwrapping here is what keeps the private
+    writer class out of every caller, and returning any other stream unchanged
+    keeps a run without a ``Tee`` byte-identical.
+    """
+    if isinstance(stream, _TeeWriter):
+        return stream._original
+    return stream

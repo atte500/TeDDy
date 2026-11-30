@@ -15,7 +15,7 @@ from typing import Iterator
 
 import pytest
 
-from teddy_executor.core.utils.io import Tee
+from teddy_executor.core.utils.io import Tee, presentation_stream
 
 
 # ---------------------------------------------------------------------------
@@ -241,6 +241,44 @@ class TestTee:
         assert stderr_fd >= 0, (
             f"Expected non-negative file descriptor for stderr, got {stderr_fd}"
         )
+
+
+class TestPresentationStream:
+    """Unit tests for ``presentation_stream``, the mirror-unwrapping helper.
+
+    ``Tee`` replaces ``sys.stdout`` and ``sys.stderr`` with a mirroring writer
+    for the whole turn, so a console that resolves its file late would draw its
+    animation into ``history.log``. The helper exposes the terminal behind that
+    mirror, which is what lets no caller import the private writer class.
+    """
+
+    def test_a_mirrored_stream_unwraps_to_the_terminal_behind_it(
+        self, tee_log_path: Path
+    ) -> None:
+        terminal_before = sys.stderr
+
+        with open(tee_log_path, "a", encoding="utf-8") as log_file:
+            with Tee(log_file):
+                mirror = sys.stderr
+                assert mirror is not terminal_before, (
+                    "Tee should have replaced sys.stderr with its mirroring writer"
+                )
+
+                # Act
+                terminal = presentation_stream(mirror)
+
+        # Assert: the terminal behind the mirror is the stream Tee replaced.
+        assert terminal is terminal_before
+
+    def test_a_plain_stream_passes_through_unchanged(self) -> None:
+        stream = io.StringIO()
+
+        # Act
+        same = presentation_stream(stream)
+
+        # Assert: a run without a Tee keeps drawing on the very stream it owns,
+        # so an unmirrored console stays byte-identical.
+        assert same is stream
 
 
 class TestTeeHandlerRestoration:
