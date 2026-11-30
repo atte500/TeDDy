@@ -530,12 +530,7 @@ class SessionOrchestrator(IRunPlanUseCase):
         """Handles user interaction and metadata updates when a session is aborted."""
         from teddy_executor.core.domain.models import RunStatus
 
-        # Dual-vocabulary window: the producer still forces ABORTED until the
-        # run-status migration lands, so either status takes the interrupt path.
-        if report.run_summary.status not in (
-            RunStatus.ABORTED,
-            RunStatus.INTERRUPTED,
-        ):
+        if report.run_summary.status != RunStatus.INTERRUPTED:
             return report
 
         typer.secho("Plan aborted by user.", fg=typer.colors.YELLOW, err=True)

@@ -42,7 +42,7 @@ from teddy_executor.core.utils import session_notices
 EMPTY_MESSAGE_NOTICE = (
     "Session terminated (empty message). To continue the session, use `teddy resume`."
 )
-ABORTED_NOTICE = "Session terminated. To continue the session, use `teddy resume`."
+TERMINATION_NOTICE = "Session terminated. To continue the session, use `teddy resume`."
 
 
 def _capture_secho(monkeypatch) -> list[tuple[str, dict]]:
@@ -88,7 +88,7 @@ def _notice_calls(calls: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
 def test_format_termination_notice_appends_the_shared_resume_hint():
     """The composition helper appends the shared hint to the situation lead-in."""
     assert session_notices.format_termination_notice("Session terminated.") == (
-        ABORTED_NOTICE
+        TERMINATION_NOTICE
     )
 
 
@@ -156,8 +156,8 @@ def test_empty_message_termination_notice_is_one_yellow_stderr_line(monkeypatch)
     assert kwargs.get("err") is True
 
 
-def test_aborted_termination_notice_is_one_yellow_stderr_line(monkeypatch):
-    """Aborted termination: ONE yellow stderr line ending with the hint."""
+def test_interrupt_termination_notice_is_one_yellow_stderr_line(monkeypatch):
+    """Interrupt termination: ONE yellow stderr line ending with the hint."""
     # Arrange
     calls = _capture_secho(monkeypatch)
 
@@ -175,7 +175,9 @@ def test_aborted_termination_notice_is_one_yellow_stderr_line(monkeypatch):
     exec_orch = Mock(spec=IRunPlanUseCase)
     now = datetime.now(timezone.utc)
     exec_orch.execute.return_value = ExecutionReport(
-        run_summary=RunSummary(status=RunStatus.ABORTED, start_time=now, end_time=now),
+        run_summary=RunSummary(
+            status=RunStatus.INTERRUPTED, start_time=now, end_time=now
+        ),
         user_request="Original",
         metadata={},
         action_logs=[],
@@ -200,6 +202,6 @@ def test_aborted_termination_notice_is_one_yellow_stderr_line(monkeypatch):
     notices = _notice_calls(calls)
     assert len(notices) == 1
     text, kwargs = notices[0]
-    assert text == ABORTED_NOTICE
+    assert text == TERMINATION_NOTICE
     assert kwargs.get("fg") == typer.colors.YELLOW
     assert kwargs.get("err") is True

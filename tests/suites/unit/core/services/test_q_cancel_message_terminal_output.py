@@ -1,9 +1,9 @@
 """
 Regression test for Bug 40: 'q' Cancel Message Not Logged as User Message in Terminal.
 
-Tests that when an execution report has ABORTED status, the abort prompt captures
+Tests that when an execution report has INTERRUPTED status, the prompt captures
 a user message, and _print_user_message is called with that captured message
-(proving the ordering is correct: abort handling before printing).
+(proving the ordering is correct: interrupt handling before printing).
 """
 
 from datetime import datetime, timezone
@@ -43,13 +43,13 @@ def make_valid_plan() -> Plan:
     return plan
 
 
-# ---- Helper: create an ExecutionReport with ABORTED status ----
-def make_abort_report() -> ExecutionReport:
+# ---- Helper: create an ExecutionReport with INTERRUPTED status ----
+def make_interrupt_report() -> ExecutionReport:
     now = datetime.now(timezone.utc)
     return ExecutionReport(
         plan_title="Test Plan",
         run_summary=RunSummary(
-            status=RunStatus.ABORTED,
+            status=RunStatus.INTERRUPTED,
             start_time=now,
             end_time=now,
         ),
@@ -61,7 +61,7 @@ def make_abort_report() -> ExecutionReport:
 def build_mocks():
     """Build standard mocks for SessionOrchestrator dependencies."""
     exec_orch = _MagicMock()
-    exec_orch.execute.return_value = make_abort_report()
+    exec_orch.execute.return_value = make_interrupt_report()
     session_svc = _MagicMock()
     fs_manager = _MagicMock()
     fs_manager.path_exists.return_value = True  # meta.yaml exists → is_session
@@ -106,7 +106,7 @@ class TestQCancelMessageTerminalOutput:
 
     def test_q_abort_message_printed_to_terminal(self):
         """
-        When an execution report has ABORTED status, _handle_aborted_session
+        When an execution report has INTERRUPTED status, _handle_aborted_session
         should capture the user's cancel message, and _print_user_message
         should be called with that message (proving the ordering is correct:
         abort handling before printing).
@@ -179,7 +179,7 @@ class TestQCancelMessageTerminalOutput:
             )
 
         assert report is not None, "Report should not be None"
-        assert report.run_summary.status == RunStatus.ABORTED
+        assert report.run_summary.status == RunStatus.INTERRUPTED
         assert report.user_request == "My cancel reason", (
             f"Expected 'My cancel reason' in report.user_request, got '{report.user_request}'"
         )

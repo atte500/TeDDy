@@ -15,11 +15,6 @@ from teddy_executor.core.services.session_orchestrator import SessionOrchestrato
 from tests.harness.setup.mocking import spec_mock
 
 
-# The dual-vocabulary window: the consumer accepts both statuses until the
-# producer flips and the retired member is pruned.
-INTERRUPT_RUN_STATUSES = (RunStatus.ABORTED, RunStatus.INTERRUPTED)
-
-
 @pytest.fixture
 def orchestrator(  # noqa: PLR0913
     mock_run_plan,
@@ -62,9 +57,11 @@ def orchestrator(  # noqa: PLR0913
     return orchestrator_instance
 
 
-def create_abort_report(status: RunStatus, user_request="Original"):
+def create_interrupt_report(user_request="Original"):
     summary = RunSummary(
-        status=status, start_time=datetime.now(), end_time=datetime.now()
+        status=RunStatus.INTERRUPTED,
+        start_time=datetime.now(),
+        end_time=datetime.now(),
     )
     return ExecutionReport(
         run_summary=summary,
@@ -76,9 +73,7 @@ def create_abort_report(status: RunStatus, user_request="Original"):
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("interrupt_status", INTERRUPT_RUN_STATUSES)
 async def test_abort_always_prompts_and_guards_finalize(  # noqa: PLR0913
-    interrupt_status,
     orchestrator,
     mock_user_interactor,
     mock_fs,
@@ -94,8 +89,8 @@ async def test_abort_always_prompts_and_guards_finalize(  # noqa: PLR0913
     mock_plan_parser.parse.return_value = mock_plan
     mock_plan_validator.validate.return_value = []
 
-    report = create_abort_report(
-        interrupt_status, user_request="Original Message (Should be ignored)"
+    report = create_interrupt_report(
+        user_request="Original Message (Should be ignored)"
     )
     mock_run_plan.execute.return_value = report
     mock_user_interactor.ask_question.return_value = ""
@@ -108,9 +103,7 @@ async def test_abort_always_prompts_and_guards_finalize(  # noqa: PLR0913
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("interrupt_status", INTERRUPT_RUN_STATUSES)
 async def test_abort_with_new_message_continues_session(  # noqa: PLR0913
-    interrupt_status,
     orchestrator,
     mock_user_interactor,
     mock_fs,
@@ -126,7 +119,7 @@ async def test_abort_with_new_message_continues_session(  # noqa: PLR0913
     mock_plan_parser.parse.return_value = mock_plan
     mock_plan_validator.validate.return_value = []
 
-    report = create_abort_report(interrupt_status, user_request="Original")
+    report = create_interrupt_report(user_request="Original")
     mock_run_plan.execute.return_value = report
 
     mock_user_interactor.ask_question.return_value = "Try something else"
