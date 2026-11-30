@@ -1,8 +1,9 @@
-"""Unit tests: the session loop EXITS after an interrupt drain (Bug 58 Option B).
+"""Unit tests: a drained interrupt ends the loop when no human can answer.
 
 Once a bare `q`/Ctrl+C has drained a plan (in-flight action terminated,
-remaining actions skipped, report.md finalized), the turn loop must stop
-instead of auto-advancing to the next turn, so the user regains control.
+remaining actions skipped, report.md persisted), the session loop asks how to
+proceed. With no terminal attached nobody can answer, so the loop keeps the
+one-line notice as its fallback and stops instead of auto-advancing.
 """
 
 import time
@@ -17,12 +18,13 @@ from teddy_executor.core.ports.outbound.config_service import IConfigService
 from teddy_executor.core.ports.outbound.quit_key_listener import IQuitKeyListener
 from teddy_executor.core.ports.outbound.session_loop_guard import ISessionLoopGuard
 from teddy_executor.core.ports.outbound.session_manager import ISessionManager
+from teddy_executor.core.ports.outbound.system_environment import ISystemEnvironment
 from teddy_executor.core.utils.interrupt_guard import InterruptGuard
 from tests.harness.setup.container_stub import ContainerStub
 from tests.harness.setup.fake_quit_key_listener import FakeQuitKeyListener
 
 
-def test_session_loop_exits_after_an_interrupt_drain(monkeypatch):
+def test_drained_interrupt_ends_the_loop_when_no_human_can_answer(monkeypatch):
     # Arrange: suppress report printing (a Mock report would otherwise crash).
     monkeypatch.setattr(
         "teddy_executor.adapters.inbound.cli_helpers.handle_report_output",
@@ -56,6 +58,12 @@ def test_session_loop_exits_after_an_interrupt_drain(monkeypatch):
     orchestrator = Mock(spec=IRunPlanUseCase)
     orchestrator.resume.side_effect = resume
 
+    # Presence is injected rather than inherited from the stub's fallback: an
+    # unmapped ISystemEnvironment answers isatty() with a truthy child mock,
+    # which would turn the no-human fallback into a prompt and spin the loop.
+    system_env = Mock(spec=ISystemEnvironment)
+    system_env.isatty.return_value = False
+
     container = ContainerStub(
         {
             IRunPlanUseCase: orchestrator,
@@ -64,6 +72,7 @@ def test_session_loop_exits_after_an_interrupt_drain(monkeypatch):
             IConfigService: config_service,
             InterruptGuard: guard,
             IQuitKeyListener: FakeQuitKeyListener(),
+            ISystemEnvironment: system_env,
         }
     )
 
@@ -75,5 +84,6 @@ def test_session_loop_exits_after_an_interrupt_drain(monkeypatch):
         no_copy=True,
     )
 
-    # Assert: the loop stopped after the interrupt drain (did NOT auto-advance).
+    # Assert: the notice fallback ended the loop after one drained turn, so the
+    # session never auto-advanced into a new turn.
     assert calls["n"] == 1

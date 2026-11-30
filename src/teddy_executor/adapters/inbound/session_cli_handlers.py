@@ -24,7 +24,6 @@ from teddy_executor.core.ports.outbound.config_service import IConfigService
 from teddy_executor.core.ports.outbound.file_system_manager import IFileSystemManager
 from teddy_executor.core.ports.outbound.session_repository import ISessionRepository
 from teddy_executor.core.utils.interrupt_guard import InterruptGuard
-from teddy_executor.core.utils.session_notices import format_interrupt_notice
 from teddy_executor.core.utils.string import canonical_agent_name, slugify
 from teddy_executor.adapters.inbound.cli_formatter import format_project_context
 from teddy_executor.adapters.inbound.cli_helpers import (
@@ -547,6 +546,57 @@ def _is_communication_turn(report: Any) -> bool:
     )
 
 
+def _prompt_after_interrupt(
+    container: Container,
+    guard: InterruptGuard,
+    pipeline: bool,
+    can_continue: bool = True,
+) -> Optional[str]:
+    """Resolve the interrupt collaborators and run the shared interrupt flow.
+
+    Presence and the interactor resolve here rather than at the loop's entry: a
+    turn that never interrupts must not depend on ports only the interrupt path
+    renders through.
+    """
+    from teddy_executor.adapters.inbound.cli_helpers import handle_interrupt
+    from teddy_executor.core.ports.outbound.system_environment import ISystemEnvironment
+    from teddy_executor.core.ports.outbound.user_interactor import IUserInteractor
+
+    return handle_interrupt(
+        guard,
+        container.resolve(IUserInteractor),
+        container.resolve(ISystemEnvironment),
+        can_continue=can_continue,
+        pipeline=pipeline,
+    )
+
+
+def _should_end_turn_loop(
+    report: Any,
+    turn_count: int,
+    loop_guard: ISessionLoopGuard,
+    pipeline: bool,
+    require_approval: bool,
+) -> bool:
+    """Decide whether the turn loop ends after a completed turn.
+
+    A communication turn shows the human is present and approves the
+    continuation, so the budget baseline is re-anchored before the limit check:
+    a message turn therefore never trips the limit.
+    """
+    cumulative_cost = float(report.metadata.get("cumulative_cost", 0.0))
+    if _is_communication_turn(report):
+        loop_guard.reset_baseline(turn_count, cumulative_cost)
+    should_continue, guard_reason = loop_guard.should_continue(
+        turn_count, cumulative_cost, require_approval
+    )
+    if not should_continue:
+        _emit_guard_termination(guard_reason)
+        return True
+    # Pipeline mode: exit cleanly after the first ## Message
+    return _should_exit_pipeline(pipeline, report)
+
+
 def _orchestrate_session_loop(  # noqa: PLR0913
     container: Container,
     session_name: str,
@@ -596,12 +646,24 @@ def _orchestrate_session_loop(  # noqa: PLR0913
             turn_count = 0
             while True:
                 turn_count += 1
-                session_name, report = orchestrator.resume(
-                    session_name=session_name,
-                    require_approval=require_approval,
-                    pipeline=pipeline,
-                    message=message,
-                )
+                try:
+                    session_name, report = orchestrator.resume(
+                        session_name=session_name,
+                        require_approval=require_approval,
+                        pipeline=pipeline,
+                        message=message,
+                    )
+                except KeyboardInterrupt:
+                    # The turn persisted nothing, so there is no cost to account
+                    # for: an answered reply continues straight into the next
+                    # instruction.
+                    reply = _prompt_after_interrupt(
+                        container, interrupt_guard, pipeline
+                    )
+                    if reply is None:
+                        break
+                    message = reply
+                    continue
                 # The injected reply is consumed by the first resume; a stale
                 # message must NOT re-plan later COMPLETE_TURNs.
                 message = None
@@ -616,43 +678,28 @@ def _orchestrate_session_loop(  # noqa: PLR0913
 
                 # Graceful interrupt drain (Bug 58 Option B): a bare `q`/Ctrl+C
                 # during action execution terminated the in-flight action and
-                # skipped the rest; the turn's report.md was already finalized by
-                # the orchestrator's turn-transition path. EXIT the session so the
-                # user regains control instead of auto-advancing to the next turn.
+                # skipped the rest; the turn's report.md was already persisted by
+                # the orchestrator. Ask how to proceed and, when the operator
+                # answers, re-enter the loop with that answer as the next
+                # instruction instead of auto-advancing to a fresh turn.
                 if interrupt_guard.interrupted.is_set():
-                    typer.secho(
-                        format_interrupt_notice(interrupt_guard.source),
-                        fg=typer.colors.YELLOW,
+                    reply = _prompt_after_interrupt(
+                        container, interrupt_guard, pipeline
                     )
-                    break
+                    if reply is None:
+                        break
+                    message = reply
 
-                cumulative_cost = float(report.metadata.get("cumulative_cost", 0.0))
-
-                # A communication turn means the human is present and approves the
-                # continuation, so re-anchor the budget BEFORE the limit check. The
-                # message turn therefore never trips the limit, and the next segment
-                # starts fresh. The guard itself gates the reset on
-                # guardrails.message_reset.
-                if _is_communication_turn(report):
-                    loop_guard.reset_baseline(turn_count, cumulative_cost)
-
-                should_continue, guard_reason = loop_guard.should_continue(
-                    turn_count, cumulative_cost, require_approval
-                )
-                if not should_continue:
-                    _emit_guard_termination(guard_reason)
-                    break
-
-                # Pipeline mode: exit cleanly after the first ## Message
-                if _should_exit_pipeline(pipeline, report):
+                if _should_end_turn_loop(
+                    report, turn_count, loop_guard, pipeline, require_approval
+                ):
                     break
     except KeyboardInterrupt:
         # Immediate-exit semantics (Task Brief): Ctrl+C while nothing is in
-        # flight (prompts, planning) terminates the session with a notice —
-        # no report is generated and nothing is mutated.
-        typer.secho(
-            format_interrupt_notice(interrupt_guard.source),
-            fg=typer.colors.YELLOW,
+        # flight (prompts, planning) terminates the session — no report is
+        # generated and nothing is mutated, so there is nothing to continue.
+        _prompt_after_interrupt(
+            container, interrupt_guard, pipeline, can_continue=False
         )
 
 

@@ -23,6 +23,7 @@ from teddy_executor.core.ports.outbound.config_service import IConfigService
 from teddy_executor.core.ports.outbound.quit_key_listener import IQuitKeyListener
 from teddy_executor.core.ports.outbound.session_loop_guard import ISessionLoopGuard
 from teddy_executor.core.ports.outbound.session_manager import ISessionManager
+from teddy_executor.core.ports.outbound.system_environment import ISystemEnvironment
 from teddy_executor.core.utils.interrupt_guard import InterruptGuard
 from tests.harness.setup.container_stub import ContainerStub
 from tests.harness.setup.fake_quit_key_listener import FakeQuitKeyListener
@@ -55,6 +56,12 @@ def _build_quit_listener_harness(
 
     guard = InterruptGuard(monotonic=time.monotonic)
 
+    # Presence is injected rather than inherited from the stub's fallback: an
+    # unmapped ISystemEnvironment answers isatty() with a truthy child mock,
+    # which would turn the no-human fallback into a prompt.
+    system_env = Mock(spec=ISystemEnvironment)
+    system_env.isatty.return_value = False
+
     return ContainerStub(
         {
             IRunPlanUseCase: orchestrator,
@@ -63,6 +70,7 @@ def _build_quit_listener_harness(
             IConfigService: config_service,
             InterruptGuard: guard,
             IQuitKeyListener: listener,
+            ISystemEnvironment: system_env,
         }
     )
 

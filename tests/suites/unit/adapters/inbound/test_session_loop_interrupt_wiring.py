@@ -11,22 +11,29 @@ nothing is in flight, no report, the process exits cleanly).
 
 import signal
 import time
+from datetime import datetime
 from unittest.mock import Mock
 
 from teddy_executor.adapters.inbound.session_cli_handlers import (
     _orchestrate_session_loop,
 )
+from teddy_executor.core.domain.models import ExecutionReport, RunStatus, RunSummary
 from teddy_executor.core.domain.models.orchestrator_ports import OrchestratorPorts
 from teddy_executor.core.ports.inbound.run_plan_use_case import IRunPlanUseCase
+from teddy_executor.core.ports.outbound import ISystemEnvironment, IUserInteractor
 from teddy_executor.core.ports.outbound.config_service import IConfigService
 from teddy_executor.core.ports.outbound.session_loop_guard import ISessionLoopGuard
 from teddy_executor.core.ports.outbound.session_manager import ISessionManager
 from teddy_executor.core.utils.interrupt_guard import InterruptGuard
+from teddy_executor.core.utils.session_notices import format_interrupt_prompt
 from tests.harness.setup.container_stub import ContainerStub
 
 
 def _build_interrupt_harness(
     resume_side_effect: object = KeyboardInterrupt,
+    *,
+    presence: bool = False,
+    reply: str = "",
 ) -> tuple[ContainerStub, Mock]:
     """Container stub + orchestrator double for the interrupt wiring.
 
@@ -35,6 +42,10 @@ def _build_interrupt_harness(
     the orchestrator double raises KeyboardInterrupt from resume() to
     simulate a Ctrl+C escaping the turn loop; tests pinning the handler
     lifecycle inject a capturing side_effect instead.
+
+    Presence is injected rather than inherited from the stub's fallback: an
+    unmapped ``ISystemEnvironment`` answers ``isatty()`` with a truthy child
+    mock, which would silently turn the no-human fallback into a prompt.
     """
     config_service = Mock(spec=IConfigService)
     config_service.get_setting.side_effect = lambda key, default=None: default
@@ -49,6 +60,12 @@ def _build_interrupt_harness(
     orchestrator = Mock(spec=IRunPlanUseCase)
     orchestrator.resume.side_effect = resume_side_effect
 
+    system_env = Mock(spec=ISystemEnvironment)
+    system_env.isatty.return_value = presence
+
+    user_interactor = Mock(spec=IUserInteractor)
+    user_interactor.ask_question.return_value = reply
+
     guard = InterruptGuard(monotonic=time.monotonic)
 
     container = ContainerStub(
@@ -58,6 +75,8 @@ def _build_interrupt_harness(
             ISessionLoopGuard: loop_guard,
             IConfigService: config_service,
             InterruptGuard: guard,
+            ISystemEnvironment: system_env,
+            IUserInteractor: user_interactor,
         }
     )
     return container, orchestrator
@@ -196,3 +215,92 @@ def test_container_guard_identity_across_boundary_and_ports_factory(container):
 
     # Assert: one process-global guard instance serves both consumers.
     assert ports.interrupt_guard is guard
+
+
+def _success_report() -> ExecutionReport:
+    """A minimal successful report so the loop reaches its interrupt branch."""
+    now = datetime.now()
+    return ExecutionReport(
+        run_summary=RunSummary(status=RunStatus.SUCCESS, start_time=now, end_time=now)
+    )
+
+
+def _drain_first_turn(container: ContainerStub):
+    """Return a resume side_effect whose first turn drains via a `q` press.
+
+    Later turns return no report, so a continuation leaves the loop instead of
+    spinning.
+    """
+
+    pending = {"first": True}
+
+    def resume(*args: object, **kwargs: object):
+        if pending["first"]:
+            pending["first"] = False
+            guard = container.resolve(InterruptGuard)
+            guard.record_source("q")
+            guard.interrupted.set()
+            return ("test-session", _success_report())
+        return ("test-session", None)
+
+    return resume
+
+
+def test_drained_interrupt_prompts_then_terminates_on_an_empty_reply(
+    monkeypatch, capsys
+):
+    """A drained interrupt with a terminal attached asks how to proceed, and an
+    empty reply ends the session with the shared termination notice."""
+    monkeypatch.setattr(
+        "teddy_executor.adapters.inbound.cli_helpers.handle_report_output",
+        lambda *args, **kwargs: None,
+    )
+    container, orchestrator = _build_interrupt_harness(presence=True)
+    orchestrator.resume.side_effect = _drain_first_turn(container)
+
+    # Act
+    _orchestrate_session_loop(
+        container=container,
+        session_name="test-session",
+        require_approval=False,
+        no_copy=True,
+    )
+
+    # Assert: the framed question replaces the one-line notice, and the empty
+    # reply ends the session on the shared termination notice.
+    user_interactor = container.resolve(IUserInteractor)
+    user_interactor.ask_question.assert_called_once_with(format_interrupt_prompt("q"))
+    assert (
+        "Session terminated. To continue the session, use `teddy resume`."
+        in capsys.readouterr().out
+    )
+
+
+def test_drained_interrupt_reply_becomes_the_next_instruction(monkeypatch, capsys):
+    """A non-empty reply continues the session: the loop resumes with the
+    operator's answer as the next instruction and clears the drain state."""
+    monkeypatch.setattr(
+        "teddy_executor.adapters.inbound.cli_helpers.handle_report_output",
+        lambda *args, **kwargs: None,
+    )
+    container, orchestrator = _build_interrupt_harness(
+        presence=True, reply="Try something else"
+    )
+    orchestrator.resume.side_effect = _drain_first_turn(container)
+
+    # Act
+    _orchestrate_session_loop(
+        container=container,
+        session_name="test-session",
+        require_approval=False,
+        no_copy=True,
+    )
+
+    # Assert: the answer is threaded into the next turn, the drain flag is
+    # cleared so the next turn is not re-prompted, and nothing terminated.
+    instructions = [
+        call.kwargs["message"] for call in orchestrator.resume.call_args_list
+    ]
+    assert instructions == [None, "Try something else"]
+    assert container.resolve(InterruptGuard).interrupted.is_set() is False
+    assert "Session terminated" not in capsys.readouterr().out

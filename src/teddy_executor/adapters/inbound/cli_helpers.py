@@ -17,6 +17,14 @@ from teddy_executor.core.ports.inbound.run_plan_use_case import IRunPlanUseCase
 from teddy_executor.core.ports.outbound.markdown_report_formatter import (
     IMarkdownReportFormatter,
 )
+from teddy_executor.core.ports.outbound.system_environment import ISystemEnvironment
+from teddy_executor.core.ports.outbound.user_interactor import IUserInteractor
+from teddy_executor.core.utils.interrupt_guard import InterruptGuard
+from teddy_executor.core.utils.session_notices import (
+    format_interrupt_notice,
+    format_interrupt_prompt,
+    format_termination_notice,
+)
 from teddy_executor.core.services.plan_validator import ValidationError
 
 logger = logging.getLogger(__name__)
@@ -32,6 +40,46 @@ def find_project_root() -> Path:
         if (parent / ".teddy").is_dir():
             return parent
     return current
+
+
+def handle_interrupt(
+    guard: InterruptGuard,
+    user_interactor: IUserInteractor,
+    system_env: ISystemEnvironment,
+    can_continue: bool,
+    pipeline: bool = False,
+) -> Optional[str]:
+    """Resolve one interrupt into one interaction.
+
+    Presence decides whether anyone can be asked: a pipeline run and a run
+    without a terminal keep the one-line notice, because a prompt gated on
+    approval rather than presence would hang an unattended run. A boundary with
+    no session to continue announces the composed message instead of asking,
+    because a reply could not be used.
+
+    A continuable interrupt asks how to proceed: a non-empty answer becomes the
+    next instruction and clears the drain state so the next turn is not
+    re-prompted, while an empty one ends the session.
+
+    Returns:
+        The operator's next instruction, or ``None`` when the run must end.
+    """
+    if pipeline or not system_env.isatty():
+        typer.secho(format_interrupt_notice(guard.source), fg=typer.colors.YELLOW)
+        return None
+
+    if not can_continue:
+        user_interactor.display_message(format_interrupt_prompt(guard.source))
+        return None
+
+    reply = user_interactor.ask_question(format_interrupt_prompt(guard.source))
+    if not reply.strip():
+        typer.echo(format_termination_notice("Session terminated."))
+        return None
+
+    guard.interrupted.clear()
+    guard.clear_source()
+    return reply
 
 
 def normalize_context_values(
