@@ -61,7 +61,12 @@ class TestRetryBudgetWindow:
         # Act
         for _ in range(4):
             budget.begin_attempt()
-            delays.append(budget.delay_before_retry())
+            delay = budget.delay_before_retry()
+            assert delay is not None, (
+                "a fresh window always schedules a retry; a None here means the "
+                "budget stopped before its deadline"
+            )
+            delays.append(delay)
             clock.advance(0.1)
 
         # Assert
