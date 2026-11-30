@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import atexit
 import logging
+import threading
 import time
 from typing import Callable, Protocol, TypeVar
 
@@ -181,6 +182,9 @@ class WaitingIndicator:
         self._message = ""
         self._frame = 0
         self._started_at = 0.0
+        # Teardown is reachable from the worker's ``finally`` and from the
+        # thread that receives a quit, so ownership transfers under this lock.
+        self._lock = threading.Lock()
         # One stable bound method, so the registry can remove the very hook it
         # was given instead of matching a freshly created bound method.
         self._teardown_hook = self._teardown
@@ -220,12 +224,26 @@ class WaitingIndicator:
         elapsed = format_elapsed(self._monotonic() - self._started_at)
         return Text(f"{frame} ({elapsed}) {self._message}", style="cyan")
 
+    def _claim_live(self) -> ILiveRegion | None:
+        """Take exclusive ownership of the open region, or return ``None``.
+
+        Teardown is reachable from the worker's ``finally`` and from the thread
+        that receives a quit, so the check-and-clear must be one atomic step: a
+        check-then-clear split across threads could hand the same region to
+        both of them and stop it twice.
+        """
+        with self._lock:
+            live = self._live
+            self._live = None
+            return live
+
     def _teardown(self) -> None:
         """Release the region and the exit hook that guards it."""
-        live = self._live
+        live = self._claim_live()
         if live is None:
             return
-        self._live = None
+        # The lock covers the claim only: holding it across ``stop`` would let a
+        # worker frozen inside a terminal write block the exit hook at shutdown.
         self._exit_hooks.unregister(self._teardown_hook)
         try:
             live.stop()
