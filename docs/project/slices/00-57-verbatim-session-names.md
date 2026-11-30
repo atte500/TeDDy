@@ -1,5 +1,5 @@
 # Slice: Verbatim Session Names
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None (ad-hoc slice)
 - **Depends On:** None
 - **Specs:** None
@@ -78,21 +78,23 @@ None blocking. Both `[Domain]` decisions were confirmed by the user on 2026-11-3
 
 1. `[EXTEND]` `core/domain/models/exceptions.py` — add `InvalidSessionNameError(TeddyError)` carrying the rejected fragment.
 2. `[EXTEND]` `core/utils/string.py.slugify` — keep digit-bearing words; the stopword filter, ASCII split, and 40-character cap stay unchanged.
-3. `[MIGRATE]` `core/services/session_service.py.create_session` — treat `SessionOptions.name` as the final folder fragment, validate it as one portable path segment, and stop slugifying; the `or "session"` fallback and the `slugify` import leave with it.
+3. `[MIGRATE]` `core/services/session_service.py.create_session` — treat `SessionOptions.name` as the final folder fragment, validate it as one portable path segment, and stop slugifying; the `or "session"` fallback and the `slugify` import leave with it. The same commit migrates the acceptance expectations that hardcode a slugified literal, because a name whose slug differs from itself (`my-session`, `turn-1`, `my-feature`) changes its folder the moment slugification leaves.
 4. `[MIGRATE]` `adapters/inbound/session_cli_handlers.py._determine_session_name` — own the empty-slug fallback so the message path never hands `create_session` an empty fragment.
 5. `[PRUNE]` `rename_session` across all four declarations (`ISessionManager`, `ISessionRepository`, `SessionService`, `SessionRepository`), its two component-doc sections, the `DummyManager` stub, and `tests/suites/unit/core/services/test_session_service_robustness.py`, once nothing references them. `resolve_session_from_slug` needs no change because it already matches the timestamp-stripped fragment.
 
 ## Deliverables
 
-- [ ] **Interface** - Add `InvalidSessionNameError(TeddyError)` to `core/domain/models/exceptions.py`, carrying the rejected fragment in its message. Document `SessionOptions.name` as the final single-segment folder fragment (docstring only; the frozen field and its signature stay unchanged).
-- [ ] **Core** - In `slugify`, keep digit-bearing words by dropping the `\d` filter, and update its docstring plus the module comment to match. In `create_session`, validate `options.name` as one portable path segment, raise `InvalidSessionNameError` on violation, build `f"{timestamp}-{options.name}"`, and prune the slugify call, the `or "session"` fallback, and the now-unused import.
+- [▶] **Interface** - Add `InvalidSessionNameError(TeddyError)` to `core/domain/models/exceptions.py`, carrying the rejected fragment in its message. Document `SessionOptions.name` as the final single-segment folder fragment (docstring only; the frozen field and its signature stay unchanged).
+- [ ] **Core** - Slug digit retention: in `slugify`, keep digit-bearing words by dropping the `\d` filter, update its docstring plus the module comment to match, and migrate the two slug unit expectations that encode the old digit stripping in the same commit.
+- [ ] **Core** - Verbatim folder fragment: in `create_session`, validate `options.name` as one portable path segment, raise `InvalidSessionNameError` on violation, build `f"{timestamp}-{options.name}"`, and prune the slugify call, the `or "session"` fallback, and the now-unused import. Migrate in the same commit every existing expectation whose literal folder name encodes the old slugification (`test_ai_telemetry.py`, `test_session_resume_robustness.py`, `test_streamlined_init.py`), because the behavior change and those literals cannot be separated by a green commit.
 - [ ] **Adapter** - In `_determine_session_name`, return `slugify(message) or "session"` for the message path, so the fallback that leaves `create_session` reappears at the derivation seam with the identical folder fragment and no existing expectation changes.
-- [ ] **Migration** - Migrate every existing expectation encoding digit stripping: the slug unit expectations, plus any acceptance test that derives an expected folder name through `slugify` (those follow the new behavior automatically). Cover the Scenarios and Edge Cases through the existing string, session-service, CLI-handler, and acceptance surfaces without adding global patching.
+- [ ] **Migration** - Cover the Scenarios and Edge Cases through new tests on the string, session-service, CLI-handler and acceptance surfaces, without adding global patching: a digit-bearing message slug, a verbatim name with capitals and spaces, a verbatim-name resume, and the empty, path-hostile, trailing dot or space, over-long, digit-suffixed-collision and non-ASCII fragment cases.
 - [ ] **Cleanup** - Prune the dead `rename_session` path now that no caller remains: drop the method from `ISessionManager`, `ISessionRepository`, `SessionService`, and `SessionRepository`; delete `tests/suites/unit/core/services/test_session_service_robustness.py` (all three of its tests cover only that method); drop the `DummyManager` stub from the session-manager contract test; delete the `rename_session` sections from `docs/architecture/core/ports/outbound/session_manager.md` and `docs/architecture/core/services/session_service.md`; and confirm `git grep rename_session -- src tests docs/architecture` returns nothing. Then record the Session Name versus Session Slug distinction in the `ARCHITECTURE.md` Ubiquitous Language, so later work does not re-confuse the verbatim folder fragment with its slugified derivation.
 
 ## Implementation Notes
 
-None recorded yet.
+- Audit finding (2026-11-30): the Core deliverable was decomposed in two. Slug digit retention ships alone with its two unit expectations. The verbatim `create_session` fragment ships with the three acceptance literal migrations (`test_ai_telemetry.py:135,142`, `test_session_resume_robustness.py:83,109,169`, `test_streamlined_init.py:55`), because those literals encode the old slugification and therefore fail the instant the behavior changes, so no green commit can separate them. The original Migration deliverable narrowed to new Scenario/Edge-Case coverage.
+- Verified during the audit: `create_session` has exactly one production caller; no existing `SessionOptions(name=...)` carries a digit, capital or space, so only the literals above migrate; `rename_session` has zero production callers.
 
 ## Verification
 
