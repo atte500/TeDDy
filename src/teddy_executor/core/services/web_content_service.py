@@ -6,7 +6,10 @@ from typing import Mapping, Optional, Sequence
 
 from teddy_executor.core.domain.models import CachedWebContent
 from teddy_executor.core.domain.models.config_schema import ReadConfig
-from teddy_executor.core.domain.models.exceptions import WebContentCacheError
+from teddy_executor.core.domain.models.exceptions import (
+    WebContentCacheError,
+    WebContentFetchError,
+)
 from teddy_executor.core.ports.outbound.config_service import IConfigService
 from teddy_executor.core.ports.outbound.web_content_cache import IWebContentCache
 from teddy_executor.core.ports.outbound.web_scraper import WebScraper as IWebScraper
@@ -58,13 +61,20 @@ class WebContentService:
             The URL's body, capped when ``truncate`` is True.
 
         Raises:
-            The scraper's own fetch error propagates unchanged, so each surface
-            keeps its existing translation.
+            WebContentFetchError: The session recorded this URL as unfetchable.
+                The message states the recorded reason, so the caller knows why
+                without paying for another attempt.
+            The scraper's own fetch error propagates unchanged for a URL the
+                session has not seen yet, so each surface keeps its existing
+                translation either way.
         """
         assert url, "fetch_one requires a non-empty URL"
         entries = self._cache.load_entries(session_root)
         if url in entries:
-            body = entries[url].body
+            record = entries[url]
+            if record.is_failure:
+                raise WebContentFetchError(record.failure_reason, url=url)
+            body = record.body
         else:
             body = self._web_scraper.get_content(url)
             self._merge_entries(session_root, {url: CachedWebContent.of_body(body)})

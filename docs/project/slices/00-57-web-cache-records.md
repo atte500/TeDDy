@@ -75,7 +75,7 @@ None. Every open question on this seam is settled by measurement or by an owner 
 - [x] **Migration** - Return records from `fetch_many` and project them in `ContextService`, rendering a failed record with today's marker so the payload stays byte-identical.
 - [x] **Core** - Render `--- FETCH FAILED: <reason> ---` for a failed record, leaving the local-file marker and every non-URL path untouched.
 - [x] **Core** - Merge every outcome into the session cache so a failed URL costs one attempt per session, and prove it with the MRE and the acceptance scenario.
-- [ ] **Core** - Raise `WebContentFetchError` from `fetch_one` for a cached failure so a READ reports the recorded reason without a new attempt.
+- [x] **Core** - Raise `WebContentFetchError` from `fetch_one` for a cached failure so a READ reports the recorded reason without a new attempt.
 
 ## Implementation Notes
 
@@ -96,7 +96,7 @@ Deliberately kept: `of_body`'s `assert body is not None` reads as defensive unde
 
 ## Verification
 1. **One attempt per session:**
-   Run `uv run python spikes/debug/web-fetch-traceback-console/01-tolerated-fetch-traceback-mre.py src`.
+   Run `uv run python spikes/debug/web-fetch-traceback-console/01-tolerated-fetch-traceback-mre.py`.
    Verify the verdict block reports `console lines at INFO: 0`, `failure reason recorded at DEBUG: True`, `fetch attempts across two turns: 1`, and `PASS`.
 2. **Reason in the payload and on disk:**
    Run `teddy start -m "inspect the failing resource" -c https://www.modulos.ai/mcp/` and let one turn complete.
@@ -166,3 +166,17 @@ Decisions this deliverable settled:
 Red → Green evidence: 7 failed / 47 passed across the three suites, with the MRE reporting `fetch attempts across two turns: 2`; then 54 passed, and the MRE reporting `console lines at INFO: 0`, `traceback rendered: False`, `failure reason recorded at DEBUG: True`, `fetch attempts across two turns: 1`, `PASS`.
 
 Count: full suite 2953 passed / 5 skipped — 2950 plus the three added unit cases, since the batch case and the acceptance case were renamed and the fresh-failure URL case was retargeted.
+
+### Deliverable 6 — a recorded failure states its reason
+
+`fetch_one`'s cache-hit branch now checks `is_failure` and raises `WebContentFetchError(record.failure_reason, url=url)` before it touches `.body`. **The ordering is the fix**: `.body` on a failure record *is* a contract assertion, so reversing the two lines reinstates the developer-facing abort the Red step observed.
+
+Decisions this deliverable settled:
+
+- **No call site changed, and that is measured rather than assumed.** `ActionFactory`'s `WebReadAction.execute` catches `Exception` and returns `Error: Failed to fetch URL (<e>)`, so the recorded reason reaches the agent verbatim; the reviewer preview catches `Exception` and notifies `Failed to fetch URL: <resource>`, which names the resource only. The slice states neither call site changes, so the asymmetry is recorded here rather than silently "fixed" — the preview is a UI affordance, the action result is the model's input, and only the second needs the reason.
+- **Only a *cached* failure gains the typed raise.** A fresh READ failure still propagates the scraper's own error unchanged, which is `fetch_one`'s documented raise surface and what `test_web_read_error_log_level.py` pins. Consequence worth stating: a fresh READ failure is not recorded, so a later READ retries it. That asymmetry between the batch path (records every outcome) and the single path (records only successes) is deliberate and out of this deliverable's scope.
+- **A docstring now distinguishes both raise surfaces.** It documented only the propagated scraper error; it now names the typed raise for a recorded failure and the unchanged propagation for an unseen URL, because the method's contract genuinely has two now.
+
+**What the Red step proved.** Two failures, neither an import error. The coordinator case aborted at `cached_web_content.py:51` with `a failed fetch outcome holds no body; check is_failure first`. The READ case failed on the diff `- Error: Failed to fetch URL (405 Client Error: Method Not Allowed)` versus `+ Error: Failed to fetch URL (a failed fetch outcome holds no body; check is_failure first)`, which showed the translation surface was already correct and only the coordinator's branch was wrong. Nineteen cases passed around them, `test_failed_fetch_propagates_and_merges_nothing` included, proving the fresh-failure surface needed no change.
+
+Red → Green evidence: 2 failed / 19 passed; then 21 passed, and the full suite 2955 passed / 5 skipped. The count is 2953 plus the two cases the Red added — one inside `test_web_content_service.py`, one in the new `test_web_read_cached_failure.py` — which corrects an earlier note that miscounted the delta as one.

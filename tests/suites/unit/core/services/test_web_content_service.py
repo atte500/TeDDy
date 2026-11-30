@@ -11,6 +11,7 @@ from teddy_executor.core.domain.models.config_schema import ReadConfig
 from teddy_executor.core.domain.models.exceptions import (
     PdfExtractionError,
     WebContentCacheError,
+    WebContentFetchError,
 )
 from teddy_executor.core.services.web_content_service import WebContentService
 from teddy_executor.core.utils.pdf import cap_extracted_text
@@ -76,6 +77,27 @@ def test_cached_body_is_served_without_a_fetch():
     assert result == "cached body"
     assert scraper.calls == []
     assert cache.merge_calls == []
+
+
+def test_a_cached_failure_raises_the_recorded_reason_without_a_fetch():
+    """A URL the session knows is dead reports why, not a broken contract.
+
+    Unwrapping a failure record's body aborts on the record's own assertion,
+    which states a developer contract rather than the fetch outcome. The recorded
+    reason becomes a typed error instead, so every surface's existing
+    translation names the cause and no network round trip is paid again.
+    """
+    reason = "405 Client Error: Method Not Allowed"
+    scraper = FakeWebScraper(contents={PDF_URL: "fresh body"})
+    cache = FakeWebContentCache(entries={PDF_URL: CachedWebContent.of_failure(reason)})
+
+    with pytest.raises(WebContentFetchError) as excinfo:
+        _service(scraper, cache).fetch_one(PDF_URL, session_root=SESSION_ROOT)
+
+    assert str(excinfo.value) == reason
+    assert excinfo.value.url == PDF_URL
+    assert scraper.calls == [], "a cached failure must cost no network round trip"
+    assert cache.merge_calls == [], "a cache hit must write nothing back"
 
 
 def test_capped_read_returns_the_announced_cap_and_stores_the_full_body():

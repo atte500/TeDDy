@@ -17,9 +17,10 @@ from teddy_executor.core.domain.models.exceptions import WebContentCacheError
 class FakeWebContentCache:
     """Deterministic ``IWebContentCache`` double for harness-driven tests.
 
-    Holds a URL-keyed body map, records every load and merge, and mirrors the
-    port's absent-session rule: a ``None`` session root reads as empty and
-    accepts no merge. An optional scripted ``WebContentCacheError`` fails the
+    Holds a URL-keyed map of ``CachedWebContent`` outcome records, records
+    every load and merge, and mirrors the port's absent-session rule: a
+    ``None`` session root reads as empty and accepts no merge. An optional
+    scripted ``WebContentCacheError`` fails the
     merge before the map is touched, matching the adapter's promise that a
     failed write leaves the stored entries as they were.
     """
