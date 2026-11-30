@@ -24,6 +24,27 @@ def format_cost_usd(cost: Optional[float]) -> str:
     return f"${cost:.4f}"
 
 
+def format_cached_share(
+    cost: Optional[float], prompt_tokens: int, cached_tokens: int
+) -> str:
+    """Render the provider's cache share beside a recorded session cost.
+
+    The telemetry line and the reviewer's Context row both state how much of the
+    prompt the provider served from its cache, so the guard and the rounding live
+    here and both surfaces call it. A share is rendered only when the cost is a
+    recorded positive figure and both token counts are known: an unmeasured turn,
+    a free provider, and an absent token pair are three different facts and must
+    not look alike. The ceiling is clamped to 100% because a provider may report
+    more cached tokens than prompt tokens across attempts.
+    """
+    if cost is None or cost <= 0:
+        return ""
+    if prompt_tokens <= 0 or cached_tokens <= 0:
+        return ""
+    pct = min(100, round(cached_tokens * 100 / prompt_tokens))
+    return f" ({pct}% cached)"
+
+
 def resolve_session_cost(
     meta: Mapping[str, Any], pricing_supported: bool
 ) -> Optional[float]:

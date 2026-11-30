@@ -1,5 +1,5 @@
 # Slice: Reviewer Panel Formatting and Edit Routing
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** Ad-hoc (00)
 - **Depends On:** None
 - **Specs:** None
@@ -89,7 +89,7 @@ Every module below pins a shape this slice retires, so it moves inside the deliv
 
 ## Deliverables
 
-- [ ] **Core** - Add `format_cached_share` to `core/utils/money.py` covering the recorded-cost guard, the zero token pair, the clamping, and the empty suffix.
+- [x] **Core** - Add `format_cached_share` to `core/utils/money.py` covering the recorded-cost guard, the zero token pair, the clamping, and the empty suffix.
 - [ ] **Core** - Add `match_prompt_stem` to `core/utils/paths.py` covering the casefolded match, the Markdown-wins tie, and the no-match case.
 - [ ] **Migration** - Route `PlanningService._display_telemetry`, `PromptManager._find_prompt_file`, and `prompts._search_prompt_in_dir` through the two new helpers, keeping every existing assertion green.
 - [ ] **Adapter** - Drop the two literal label prefixes in `format_system_prompt_label` and `format_context_item_label`, migrating the `"  src/core.py"` expectation in `test_reviewer_app_core.py`.
@@ -103,7 +103,15 @@ Every module below pins a shape this slice retires, so it moves inside the deliv
 **Ordering deviation:** Env lands last rather than first. The canonical order places Env ahead of Interface only when tooling must exist for tests to run, and this hook is the opposite case: it is an advisory ratchet that reports two live violations until the adapter deliverables land, so installing it first would make it fail on arrival. No deliverable depends on it.
 
 ## Implementation Notes
-Recorded as the deliverables land.
+
+### `format_cached_share` (Core)
+Added to `core/utils/money.py` as the fourth public helper, next to `format_cost_usd`, `resolve_session_cost`, and `_recorded_amount`. The guard and the rounding were reproduced from `PlanningService._display_telemetry` verbatim rather than re-derived: `cost is None or cost <= 0` first, then `prompt_tokens <= 0 or cached_tokens <= 0`, then `min(100, round(cached_tokens * 100 / prompt_tokens))`, returning either ` (NN% cached)` or an empty suffix.
+
+The order of the two guards is load-bearing. Testing the cost first means an unmeasured turn renders nothing at all, so a provider that reports cached tokens against an unpriced model cannot produce an orphaned suffix. Collapsing the pair into one conjunction would have hidden that.
+
+The Red step failed with the exact expected `ImportError: cannot import name 'format_cached_share'`, and the Green step reported `21 passed` — the nine pre-existing money tests plus eight branch cases: 25%, 33%, the exact 100% ceiling, a clamped over-100% report, an unrecorded `None`, a recorded `0.0`, and each zero half of the token pair.
+
+Nothing in `src/` calls the new helper yet, which is what makes this commit additive: `_display_telemetry` still carries its own copy until the Migration deliverable routes it here, and the acceptance telemetry tests that pin the console cost lines therefore stay green unchanged.
 
 ## Verification
 1. **Context root panel:**

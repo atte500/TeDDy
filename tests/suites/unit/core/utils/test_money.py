@@ -1,6 +1,10 @@
 import pytest
 
-from teddy_executor.core.utils.money import format_cost_usd, resolve_session_cost
+from teddy_executor.core.utils.money import (
+    format_cached_share,
+    format_cost_usd,
+    resolve_session_cost,
+)
 
 
 @pytest.mark.parametrize(
@@ -56,3 +60,28 @@ def test_a_malformed_accumulated_total_reads_as_a_recorded_zero():
     meta = {"cumulative_cost": "unavailable", "cost_recorded": True}
 
     assert resolve_session_cost(meta, pricing_supported=False) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("cost", "prompt_tokens", "cached_tokens", "expected"),
+    [
+        (0.1234, 1000, 250, " (25% cached)"),
+        (0.1234, 1000, 333, " (33% cached)"),
+        (0.1234, 1000, 1000, " (100% cached)"),
+        (0.1234, 1000, 1200, " (100% cached)"),
+        (None, 1000, 250, ""),
+        (0.0, 1000, 250, ""),
+        (0.1234, 0, 250, ""),
+        (0.1234, 1000, 0, ""),
+    ],
+)
+def test_the_cached_share_appears_only_for_a_measured_recorded_cost(
+    cost: float | None, prompt_tokens: int, cached_tokens: int, expected: str
+):
+    """One share for both surfaces: a recorded cost plus a known token pair.
+
+    An unmeasured cost, a recorded free-provider zero, and an absent token pair
+    each render nothing, because those are three different facts. The ceiling is
+    clamped because a provider may report more cached tokens than prompt tokens.
+    """
+    assert format_cached_share(cost, prompt_tokens, cached_tokens) == expected
