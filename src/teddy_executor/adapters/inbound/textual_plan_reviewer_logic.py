@@ -187,6 +187,11 @@ def is_system_node(data: Any) -> bool:
     return data == SYSTEM_LABEL or is_persona_leaf(data)
 
 
+def is_system_row(data: Any) -> bool:
+    """Whether a payload is the System row itself, not the persona leaf below it."""
+    return data == SYSTEM_LABEL
+
+
 def _is_context_data(data: Any) -> bool:
     """Check if data belongs to the context section."""
     from teddy_executor.core.domain.models.project_context import ContextItem
@@ -404,9 +409,12 @@ def check_action_logic(app: ReviewerApp, action_name: str) -> bool:
             "cancel",
         )
 
-    if node.data in (SESSION_LABEL, TURN_LABEL) or is_system_node(node.data):
-        # A scope header opens its own manifest and the System row opens the
-        # persona picker; neither accepts another action.
+    if node.data in (SESSION_LABEL, TURN_LABEL, HISTORY_LABEL) or is_system_node(
+        node.data
+    ):
+        # A scope header opens its own manifest, the System row opens the persona
+        # picker, and the leaf beneath it opens its session prompt file; none of
+        # them accepts another action.
         return action_name == "edit_details"
 
     if not isinstance(node.data, ActionData):

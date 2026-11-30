@@ -264,10 +264,10 @@ async def open_context_node(app: ReviewerApp, node: Any) -> None:
     buffer, because a blank editor would misrepresent a file that is not there.
     """
     from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
-        is_system_node,
+        is_system_row,
     )
 
-    if is_system_node(node.data):
+    if is_system_row(node.data):
         _open_agent_selector(app)
         return
 
@@ -278,33 +278,88 @@ async def open_context_node(app: ReviewerApp, node: Any) -> None:
     await launch_editor(app, "", persistent_path=target, skip_confirm=True)
 
 
+def _resolve_session_manifest(app: ReviewerApp) -> Optional[str]:
+    """Resolve the Session row to the session's own manifest file."""
+    context = app.project_context
+    session_root = context.session_root if context else None
+    if not session_root:
+        app.notify("No session in scope.")
+        return None
+    return _existing_path(
+        app, pathlib.Path(session_root) / "session.context", "Session manifest"
+    )
+
+
+def _resolve_turn_file(
+    app: ReviewerApp, filename: str, subject: str, unavailable_message: str
+) -> Optional[str]:
+    """Resolve a file inside the reviewed turn, reporting a plan that names none."""
+    plan_path = app.plan.plan_path
+    if not plan_path:
+        app.notify(unavailable_message)
+        return None
+    return _existing_path(app, pathlib.Path(plan_path).parent / filename, subject)
+
+
+def _resolve_persona_prompt(app: ReviewerApp, data: Any) -> Optional[str]:
+    """Resolve the persona leaf to the prompt file the session holds for it."""
+    from teddy_executor.core.utils.paths import match_prompt_stem
+
+    context = app.project_context
+    session_root = context.session_root if context else None
+    if not session_root:
+        app.notify("No session in scope.")
+        return None
+    agent = str(data.get("agent", "")).strip()
+    if not agent:
+        app.notify("The persona leaf names no agent.")
+        return None
+    prompt_dir = pathlib.Path(session_root)
+    entries = (
+        [entry for entry in prompt_dir.iterdir() if entry.is_file()]
+        if prompt_dir.is_dir()
+        else []
+    )
+    prompt_path = match_prompt_stem(entries, agent)
+    if prompt_path is None:
+        app.notify(f"No prompt file for {agent} in this session.")
+        return None
+    return _existing_path(app, prompt_path, "Persona prompt")
+
+
 def _context_target_path(app: ReviewerApp, data: Any) -> Optional[str]:
     """Resolve a context node payload to the file it names, notifying on failure."""
     from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
+        HISTORY_LABEL,
         SESSION_LABEL,
         TURN_LABEL,
+        is_persona_leaf,
     )
 
     if isinstance(data, ContextItem):
         return _existing_path(app, pathlib.Path(data.path), "Context file")
 
     if data == SESSION_LABEL:
-        session_root = app.project_context.session_root if app.project_context else None
-        if not session_root:
-            app.notify("No session in scope.")
-            return None
-        return _existing_path(
-            app, pathlib.Path(session_root) / "session.context", "Session manifest"
-        )
+        return _resolve_session_manifest(app)
 
     if data == TURN_LABEL:
-        plan_path = app.plan.plan_path
-        if not plan_path:
-            app.notify("Turn context is unavailable for this plan.")
-            return None
-        return _existing_path(
-            app, pathlib.Path(plan_path).parent / "turn.context", "Turn manifest"
+        return _resolve_turn_file(
+            app,
+            "turn.context",
+            "Turn manifest",
+            "Turn context is unavailable for this plan.",
         )
+
+    if data == HISTORY_LABEL:
+        return _resolve_turn_file(
+            app,
+            "input.md",
+            "Turn input",
+            "History is unavailable for this plan.",
+        )
+
+    if is_persona_leaf(data):
+        return _resolve_persona_prompt(app, data)
 
     return None
 

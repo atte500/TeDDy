@@ -9,9 +9,11 @@ untouched.
 import pytest
 
 from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
+    HISTORY_LABEL,
     SESSION_LABEL,
     SYSTEM_LABEL,
     TURN_LABEL,
+    is_persona_leaf,
 )
 from teddy_executor.core.domain.models.plan import ActionData, Plan
 from teddy_executor.core.domain.models.project_context import (
@@ -102,12 +104,17 @@ async def test_file_row_opens_the_named_file(env, tmp_path, monkeypatch):
 
 @pytest.mark.anyio
 async def test_edit_details_is_enabled_only_on_openable_context_nodes(env, tmp_path):
-    """Session, Turn, file, and System rows all accept ``e``."""
+    """Every context node that names a file, a manifest, or a picker accepts ``e``."""
+    session_root = tmp_path / ".teddy" / "sessions" / "demo"
     driver = _driver(
         env,
         _panel(
-            (tmp_path / "session").as_posix(),
-            [_item("src/app.py", "Session"), _item("docs/project/PROJECT.md", "Turn")],
+            session_root.as_posix(),
+            [
+                _item("src/app.py", "Session"),
+                _item("docs/project/PROJECT.md", "Turn"),
+                _item((session_root / "01" / "plan.md").as_posix(), "Turn"),
+            ],
         ),
     )
 
@@ -116,12 +123,80 @@ async def test_edit_details_is_enabled_only_on_openable_context_nodes(env, tmp_p
         assert pilot.app.check_action("edit_details", ()) is True
         assert pilot.app.check_action("toggle_selection", ()) is True
 
-        for payload in (SESSION_LABEL, TURN_LABEL):
+        for payload in (SESSION_LABEL, TURN_LABEL, HISTORY_LABEL):
             await driver.park_cursor(pilot, lambda data, p=payload: data == p)
             assert pilot.app.check_action("edit_details", ()) is True
 
         await driver.park_cursor(pilot, lambda data: data == SYSTEM_LABEL)
         assert pilot.app.check_action("edit_details", ()) is True
+
+        # The leaf sits beneath the row it shares a payload shape with, and it
+        # must keep accepting ``e`` even though only the row opens the picker.
+        await driver.park_cursor(pilot, is_persona_leaf)
+        assert pilot.app.check_action("edit_details", ()) is True
+
+
+@pytest.mark.anyio
+async def test_persona_leaf_opens_its_session_prompt_file(env, tmp_path, monkeypatch):
+    """The leaf opens the prompt file the session holds, in its on-disk casing."""
+    monkeypatch.setenv("TEDDY_TEST_MOCK_EDITOR_OUTPUT", EDITOR_REPLACEMENT)
+    session_root = tmp_path / "session"
+    session_root.mkdir()
+    prompt = session_root / "developer.md"
+    prompt.write_text("ORIGINAL\n", encoding="utf-8")
+    driver = _driver(env, _panel(session_root.as_posix(), [_item("src/app.py")]))
+
+    async with driver.interaction() as pilot:
+        await _press_e_on(driver, pilot, is_persona_leaf)
+
+    assert prompt.read_text(encoding="utf-8") == EDITOR_REPLACEMENT
+
+
+@pytest.mark.anyio
+async def test_history_label_opens_the_reviewed_turn_input(env, tmp_path, monkeypatch):
+    """The History root opens the ``input.md`` of the turn under review."""
+    monkeypatch.setenv("TEDDY_TEST_MOCK_EDITOR_OUTPUT", EDITOR_REPLACEMENT)
+    session_root = tmp_path / ".teddy" / "sessions" / "demo"
+    turn_dir = session_root / "01"
+    turn_dir.mkdir(parents=True)
+    turn_input = turn_dir / "input.md"
+    turn_input.write_text("ORIGINAL\n", encoding="utf-8")
+    driver = _driver(
+        env,
+        _panel(
+            session_root.as_posix(),
+            [_item((turn_dir / "plan.md").as_posix(), "Turn")],
+        ),
+        plan=_plan(plan_path=(turn_dir / "plan.md").as_posix()),
+    )
+
+    async with driver.interaction() as pilot:
+        await _press_e_on(driver, pilot, lambda data: data == HISTORY_LABEL)
+
+    assert turn_input.read_text(encoding="utf-8") == EDITOR_REPLACEMENT
+
+
+@pytest.mark.anyio
+async def test_history_label_notifies_when_the_turn_directory_is_unknown(
+    env, tmp_path, monkeypatch
+):
+    """A ``--plan-content`` run names no turn directory, so ``e`` must say so."""
+    monkeypatch.setenv("TEDDY_TEST_MOCK_EDITOR_OUTPUT", EDITOR_REPLACEMENT)
+    session_root = tmp_path / ".teddy" / "sessions" / "demo"
+    driver = _driver(
+        env,
+        _panel(
+            session_root.as_posix(),
+            [_item((session_root / "01" / "plan.md").as_posix(), "Turn")],
+        ),
+        plan=_plan(plan_path=None),
+    )
+    notifications = driver.record_notifications()
+
+    async with driver.interaction() as pilot:
+        await _press_e_on(driver, pilot, lambda data: data == HISTORY_LABEL)
+
+    assert notifications == ["History is unavailable for this plan."]
 
 
 @pytest.mark.anyio
