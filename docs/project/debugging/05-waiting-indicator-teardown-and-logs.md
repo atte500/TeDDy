@@ -260,8 +260,8 @@ and the boundary notice prints onto the spinner line.
 `Console(theme=..., stderr=True)` declares no explicit `file`, so rich reads `sys.stderr` at write time and
 `Tee.__enter__` has already replaced it with a mirroring `_TeeWriter`. Every refresh reaches `history.log`
 with ANSI stripped and frames intact.
-
-**Fix state: the two behavioural fixes are proven in sandbox replicas; nothing in `src/` has been touched.**
+**Fix state: delivered by slice [`00-57`](../slices/00-57-waiting-indicator-teardown.md), which landed
+the two behavioural fixes, the banner contraction, and the elapsed field in `src/`.**
 The drawing-surface fix was verified in
 [`replica_console_waiting_indicator.py`](../../../spikes/debug/waiting-indicator/replica_console_waiting_indicator.py)
 and the interrupt fix in
@@ -279,7 +279,7 @@ The banner edit and the elapsed suffix are display-only and are specified rather
 edit is one term removed from an existing f-string, the suffix is one injected clock plus a formatted suffix,
 and both are pinned by the suites named below. The whole change touches three production modules plus their
 tests, which exceeds the one-production-file-and-its-test bound for direct resolution, so implementation
-belongs to the Developer.
+went to the Developer.
 
 ### Affected Components
 

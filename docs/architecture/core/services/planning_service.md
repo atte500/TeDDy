@@ -39,6 +39,8 @@ Implements the `IPlanningUseCase` inbound port. It gathers project context, reso
 - `cache_suffix_gate`: `_display_telemetry` appends ` (N% cached)` only when `resolve_session_cost` returned a recorded figure greater than zero, the cumulative prompt denominator is positive, and the cumulative cached count is positive; `N = min(100, round(cached * 100 / prompt))`. `$???`, a recorded free-model `$0.0000`, a zero denominator, and an absent or zero cache all render suffix-free, because an unrecorded or zero cost has no spend for a ratio to attribute.
 - `estimate_versus_usage`: The pre-call `token_count` stays the request estimate that feeds the context-budget check; provider accounting arrives separately through `get_token_usage` as a `TokenUsage` and never overwrites the estimate.
 - `waiting_bracket`: `_perform_generation_with_retry` brackets its whole retry loop with `begin_waiting` and a `finally`-guarded `end_waiting`, so one region spans every attempt and the wait always ends — on the first success, across a retry, and when the completion raises.
+- `interrupt_erase`: That bracket runs on the interruptible worker, while a quit raises `KeyboardInterrupt` on the waiting thread, so `_run_interruptible_generation` erases there too, guarded on the injected interactor and before the boundary prints the quit notice. The worker's late `finally` then finds the region already claimed, so the second erase is a no-op rather than a second stop.
+- `turn_banner`: `generate_plan` prints the turn header as `[{turn}] {natural_name}` only. The persona is stated once per run by the startup identity block, so no durable per-turn surface repeats it; the transient line names it live through `waiting_label`.
 
 ## Inbound Ports
 - **`IPlanningUseCase`**: Exposes `generate_plan(...)`.
@@ -50,6 +52,7 @@ None declared directly — the service consumes the ports bundled in `PlanningPo
 - **`PlanningPorts`** (`teddy_executor.core.domain.models.planning_ports`): The injected DTO bundling context, LLM, file system, config, prompts, user interactor, and session manager.
 - **`ProjectContext`** (`teddy_executor.core.domain.models.project_context`): The gathered context returned to the caller.
 - **Return tuple:** `(plan_path, turn_cost, project_context)`.
+- **`waiting_label(agent_name) -> str`**: The transient line's wording, `Waiting for {agent} to respond...`. It is the only per-turn surface naming the persona.
 - **`TokenUsage`** (`teddy_executor.core.domain.models.token_usage`): The provider accounting read from the completion and persisted into `meta.yaml`; never the request estimate.
 - **`ConfigurationError`** (`teddy_executor.core.domain.models.exceptions`): Raised when request strictly exceeds the model context window budget.
 
@@ -62,6 +65,13 @@ None declared directly — the service consumes the ports bundled in `PlanningPo
   - `ConfigurationError`: Configuration is invalid or request exceeds context window budget.
   - `FileNotFoundError`: System prompt file is missing in turn directory.
   - `KeyboardInterrupt`: User quits while the planning wait is pending.
+
+### `_run_interruptible_generation(messages, model, meta, llm_overrides, *, agent_name) -> tuple[Any, int, str, float]`
+- **Preconditions:** `messages` holds the assembled system and context messages; `model` is the resolved effective model; `meta` carries the turn telemetry; `llm_overrides` is the persona overlay; `agent_name` names the persona the waiting label announces.
+- **Postconditions:** Runs `_run_planning_phase` through `run_interruptible`, so the blocking network phase happens on the `interruptible-call` daemon worker while this thread polls a future. Returns the worker's response, token count, plan content, and turn cost unchanged.
+- **Exceptions:**
+  - `KeyboardInterrupt`: A quit interrupted the wait. The region is erased on this thread first when an interactor is injected, so the boundary notice cannot land on the spinner line, and the interrupt is then re-raised unchanged.
+  - Any completion failure: forwarded from the worker and re-raised unchanged, after the worker's own `finally` has closed the region.
 
 ### `_run_planning_phase(messages, model, meta, llm_overrides=None, *, agent_name) -> tuple[Any, int, str, float]`
 - **Preconditions:** `messages` holds the assembled system and context messages; `model` is the resolved effective model; `meta` carries the turn telemetry; `llm_overrides` is the persona overlay (empty or `None` for a project without an `agents` block); `agent_name` names the persona whose response the waiting label announces.
@@ -77,7 +87,7 @@ None declared directly — the service consumes the ports bundled in `PlanningPo
 
 ### `_perform_generation_with_retry(messages, model, llm_overrides=None, *, agent_name) -> tuple[Any, str, float]`
 - **Preconditions:** `messages` holds the assembled system and context messages; `model` is the resolved effective model; `llm_overrides` is the persona overlay (empty or `None` for a project without an `agents` block), forwarded to every attempt; `agent_name` names the persona whose response the waiting label announces.
-- **Postconditions:** Opens one waiting region before the first attempt, retries an empty completion up to `llm.max_retries` times, accumulates every billed attempt into the turn cost, and closes the region in a `finally`. Returns the response, the plan content, and the turn cost.
+- **Postconditions:** Opens one waiting region before the first attempt, retries an empty completion up to `llm.max_retries` times, accumulates every billed attempt into the turn cost, and closes the region in a `finally` — on success, across a retry, and on a completion failure. A quit never reaches that `finally`, so the erase belongs to `_run_interruptible_generation`. Returns the response, the plan content, and the turn cost.
 - **Exceptions:**
-  - `KeyboardInterrupt`: The wait was quit; the region closes before the interrupt propagates.
+  - `KeyboardInterrupt`: The wait was quit; the wrapping seam erases the region on the interrupting thread before the interrupt propagates.
   - Any completion failure: re-raised unchanged after the region closes, so a traceback never interleaves with the animation.

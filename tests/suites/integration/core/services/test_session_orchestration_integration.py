@@ -593,7 +593,7 @@ def test_history_log_contains_planning_output(tmp_path, monkeypatch, env):
     log_content = history_log.read_text(encoding="utf-8")
 
     # The log should contain planning output:
-    # 1. Turn header line (e.g., "[01] test-history-planning | Waiting for ...")
+    # 1. Turn header line (e.g., "[01] test-history-planning")
     assert "[01]" in log_content, (
         f"Turn header '[01]' not found in history.log. Content:\n{log_content}"
     )

@@ -4,10 +4,11 @@
 - **Source:** [`src/teddy_executor/core/utils/io.py`](/src/teddy_executor/core/utils/io.py)
 
 ## Purpose
-Provides a `Tee` context manager and a `_TeeWriter` stream proxy that duplicate `sys.stdout` and `sys.stderr` writes into a session log file. It lets `SessionOrchestrator` produce `history.log` from existing console output without adding new log statements.
+Provides a `Tee` context manager and a `_TeeWriter` stream proxy that duplicate `sys.stdout` and `sys.stderr` writes into a session log file. It lets `SessionOrchestrator` produce `history.log` from existing console output without adding new log statements. `presentation_stream` is the reverse operation, returning the terminal behind a mirrored stream so terminal-only presentation can bypass the log.
 
 ## Consumers
 - [`SessionOrchestrator`](../services/session_orchestrator.md): Wraps the session execution loop in a `Tee` context to write `history.log`.
+- [`WaitingIndicator`](../../adapters/outbound/console_waiting_indicator.md): Calls `presentation_stream` to reach the terminal behind the mirror, so its animation frames never enter `history.log`.
 
 ## Dependencies
 None — the module uses only the Python standard library (`sys`, `re`, `logging`).
@@ -26,7 +27,7 @@ None — the module writes directly to the process streams and the log file.
 
 ## Data Contracts
 - **`Tee`**: The context manager holding the optional log file, the saved streams, and the saved logging handlers.
-- **`_TeeWriter`**: The stream proxy exposing `write`, `flush`, `isatty`, `fileno`, and `encoding`.
+- **`_TeeWriter`**: The stream proxy exposing `write`, `flush`, `isatty`, `fileno`, and `encoding`, and holding the stream it mirrors as `_original` so `presentation_stream` can unwrap it.
 
 ## Operations
 
@@ -51,3 +52,8 @@ None — the module writes directly to the process streams and the log file.
 
 ### `_TeeWriter.fileno() -> int`
 - **Postconditions:** Returns the original stream's file descriptor so descriptor-based terminal checks keep working.
+
+### `presentation_stream(stream) -> TextIO`
+- **Preconditions:** `stream` is any text stream, mirrored or not.
+- **Postconditions:** Returns the original terminal behind a `_TeeWriter`, and otherwise returns `stream` unchanged, so the private writer class stays out of every caller and a run without a `Tee` behaves identically.
+- **Exceptions:** None.
