@@ -82,15 +82,15 @@ def test_slugify_basic():
 
 
 def test_slugify_special_characters():
-    """It should remove special characters and digits."""
-    assert slugify("Refactor: Auth Service (v2)!!!") == "refactor-auth-service"
+    """It should remove special characters while keeping digit-bearing words."""
+    assert slugify("Refactor: Auth Service (v2)!!!") == "refactor-auth-service-v2"
 
 
-def test_slugify_removes_numbers():
-    """It should strip digits from session names entirely."""
-    assert slugify("Feature 2.0 release!") == "feature-release"
-    assert slugify("Fix bug #42 now") == "fix-bug"
-    assert slugify("Update v3 of the API") == "update-api"
+def test_slugify_keeps_digit_bearing_words():
+    """It should keep digits so versions and issue numbers survive in the name."""
+    assert slugify("Feature 2.0 release!") == "feature-2-0-release"
+    assert slugify("Fix bug #42 now") == "fix-bug-42"
+    assert slugify("Update v3 of the API") == "update-v3-api"
 
 
 def test_slugify_truncation():

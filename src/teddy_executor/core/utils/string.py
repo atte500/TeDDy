@@ -210,18 +210,15 @@ def slugify(text: str, max_length: int = 40) -> str:
     Converts a string into a URL-friendly slug.
 
     1. Lowercase and strip apostrophes (e.g., don't -> dont).
-    2. Split into words and remove aggressive stopwords.
+    2. Split into words, keep digit-bearing words, and remove aggressive stopwords.
     3. Join words with hyphens until max_length is reached (whole-word truncation).
     """
     # 1. Lowercase and strip apostrophes
     s = text.lower().replace("'", "")
 
-    # 2. Split and filter stopwords (words containing digits are dropped entirely)
-    all_words = [
-        w
-        for w in re.split(r"[^a-z0-9]+", s)
-        if w and not re.search(r"\d", w) and w not in STOPWORDS
-    ]
+    # 2. Split and filter stopwords (digit-bearing words survive, so versions
+    # and issue numbers stay in the slug)
+    all_words = [w for w in re.split(r"[^a-z0-9]+", s) if w and w not in STOPWORDS]
 
     # 3. Build slug word by word to respect max_length
     slug_words: list[str] = []
