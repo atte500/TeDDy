@@ -106,3 +106,4 @@ error_screenshot.png
 # Archived Folders
 *archive
 spikes/debug/probe_output.txt
+spikes/debug/waiting-indicator/05-nonterminal-live-output.txt
