@@ -1,5 +1,6 @@
 """Unit tests for the coordinator owning the cached remote-fetch workflow."""
 
+import logging
 import threading
 from typing import Any, Mapping
 
@@ -219,3 +220,48 @@ def test_batch_fetches_misses_concurrently():
     assert probe.max_in_flight == 2, (
         "uncached URLs must be fetched concurrently, not one after another"
     )
+
+
+def test_batch_records_the_failure_reason_at_debug(caplog):
+    """A tolerated fetch failure records its reason at DEBUG, silent on console.
+
+    The console runs at the default INFO level through a ``%(message)s`` handler,
+    so a record at WARNING or above reaches the operator. A tolerated failure is
+    reported in the payload instead, which keeps the console clean while a DEBUG
+    run still shows why the resource disappeared.
+
+    ``exc_info`` stays off too: at ``%(message)s`` the handler would print a full
+    stack trace for a failure the coordinator deliberately tolerates.
+    """
+    failure = TimeoutError("405 Client Error: Method Not Allowed")
+    scraper = FakeWebScraper(failures={PDF_URL: failure})
+    cache = FakeWebContentCache()
+
+    with caplog.at_level(
+        logging.DEBUG,
+        logger="teddy_executor.core.services.web_content_service",
+    ):
+        bodies = _service(scraper, cache).fetch_many(
+            [PDF_URL], session_root=SESSION_ROOT
+        )
+
+    assert bodies == {PDF_URL: None}
+
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "teddy_executor.core.services.web_content_service"
+    ]
+    assert len(records) == 1
+    record = records[0]
+    assert record.levelno == logging.DEBUG, (
+        f"Expected DEBUG level, got {logging.getLevelName(record.levelno)}. "
+        "WARNING or above would leak to stderr at the default INFO configuration."
+    )
+    assert record.exc_info is None, (
+        "A tolerated fetch failure must not attach a traceback; the console "
+        "renders it in full at the default INFO level."
+    )
+    message = record.getMessage()
+    assert PDF_URL in message
+    assert "405 Client Error" in message

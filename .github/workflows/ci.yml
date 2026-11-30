@@ -195,6 +195,11 @@ jobs:
       run: |
         uv run pre-commit run no-unisolated-raw-cli-invoke --all-files --hook-stage manual
 
+    - name: "Structural Check (tolerated-failure tracebacks)"
+      if: success() || failure()
+      run: |
+        uv run pre-commit run check-core-tolerated-tracebacks --all-files --hook-stage manual
+
     - name: "Check Python File Length (Max 500 Lines)"
       if: success() || failure()
       run: |

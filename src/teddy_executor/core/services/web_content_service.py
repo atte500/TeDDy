@@ -142,13 +142,15 @@ class WebContentService:
 
         The scraper port documents that it raises on network and HTTP failures,
         so that raise surface is expected rather than a defect. One unreachable
-        URL must not abort a whole payload: the failure is logged with its
-        traceback and rendered as missing data by the caller.
+        URL must not abort a whole payload, and the caller renders the resource
+        as missing data. The failure is therefore recorded at DEBUG: the console
+        runs at the default INFO level, so nothing reaches the operator, while a
+        DEBUG run still shows the URL and the reason. ``exc_info`` stays off,
+        because at ``%(message)s`` the handler would print the trace in full and
+        read like a crash for a failure the coordinator deliberately tolerates.
         """
         try:
             return self._web_scraper.get_content(url)
-        except Exception:  # Documented raise surface of the scraper port.
-            logger.warning(
-                "Fetching %s failed; rendering it as missing.", url, exc_info=True
-            )
+        except Exception as exc:  # Documented raise surface of the scraper port.
+            logger.debug("Fetching %s failed; rendering it as missing: %s", url, exc)
             return None

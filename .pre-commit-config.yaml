@@ -144,6 +144,15 @@ repos:
         # CI-only: repository-wide structural check.
         stages: [manual]
 
+    -   id: check-core-tolerated-tracebacks
+        name: Check Core Tolerated-Failure Tracebacks (No exc_info at WARNING)
+        entry: uv run python .githooks/check_core_tolerated_tracebacks.py
+        language: system
+        types: [python]
+        files: ^src/teddy_executor/core/
+        # CI-only: repository-wide structural check.
+        stages: [manual]
+
     -   id: post-commit-test-gate
         name: Post-commit test gate
         entry: uv run python .githooks/post-commit.py
