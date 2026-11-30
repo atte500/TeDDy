@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Optional
 
-from teddy_executor.core.utils.paths import prefer_markdown
+from teddy_executor.core.utils.paths import match_prompt_stem
 
 
 def _search_prompt_in_dir(directory: Path, prompt_name: str) -> Optional[str]:
@@ -13,13 +13,8 @@ def _search_prompt_in_dir(directory: Path, prompt_name: str) -> Optional[str]:
     """
     if not directory.is_dir():
         return None
-    prompt_name_cased = prompt_name.casefold()
-    matches = [
-        f
-        for f in directory.iterdir()
-        if f.is_file() and f.stem.casefold() == prompt_name_cased
-    ]
-    preferred = prefer_markdown(matches)
+    candidates = [entry for entry in directory.iterdir() if entry.is_file()]
+    preferred = match_prompt_stem(candidates, prompt_name)
     if preferred is None:
         return None
     return preferred.read_text(encoding="utf-8")

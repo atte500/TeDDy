@@ -85,13 +85,13 @@ Every module below pins a shape this slice retires, so it moves inside the deliv
 | `test_reviewer_app_core.py` | `"EXECUTE: ls"` and `"  src/core.py"` | an en-dash action row and a prefix-free context row; the `System:`/`Session:` section labels stay as they are |
 | `test_tui_label_formatting.py` | `"CREATE: test.txt"` | `"CREATE – test.txt"` |
 | `test_reviewer_stylesheet.py` | `"padding" not in stylesheet["#rationale-content"]` | `padding == "0"`, the explicit reset rather than an absent declaration |
-| `test_ai_telemetry.py` | the pinned console cost lines | unchanged, and must stay green through the `format_cached_share` extraction |
+| `test_ai_telemetry.py` | the pinned cost lines, and only the *absence* of `% cached` for a zero token pair | the resumed-turn scenario seeds the cumulative pair and asserts `$0.0500 (25% cached)`, pinning the positive branch the extraction now owns |
 
 ## Deliverables
 
 - [x] **Core** - Add `format_cached_share` to `core/utils/money.py` covering the recorded-cost guard, the zero token pair, the clamping, and the empty suffix.
 - [x] **Core** - Add `match_prompt_stem` to `core/utils/paths.py` covering the casefolded match, the Markdown-wins tie, and the no-match case.
-- [ ] **Migration** - Route `PlanningService._display_telemetry`, `PromptManager._find_prompt_file`, and `prompts._search_prompt_in_dir` through the two new helpers, keeping every existing assertion green.
+- [x] **Migration** - Route `PlanningService._display_telemetry`, `PromptManager._find_prompt_file`, and `prompts._search_prompt_in_dir` through the two new helpers, keeping every existing assertion green.
 - [ ] **Adapter** - Drop the two literal label prefixes in `format_system_prompt_label` and `format_context_item_label`, migrating the `"  src/core.py"` expectation in `test_reviewer_app_core.py`.
 - [ ] **Adapter** - Switch all three `format_node_label` branches to the en dash separator, migrating the colon expectations in `test_reviewer_app_core.py` and `test_tui_label_formatting.py`.
 - [ ] **Adapter** - Branch `populate_context_detail` so the Context root renders the total, the combined `Model`, and the cached share, category roots render the total plus the breakdown, and any other payload renders the total alone, migrating the `Total Context` and `Provider` assertions across the four modules that pin them.
@@ -121,6 +121,13 @@ The helper needed no twin for its two future callers. `paths.py` already declare
 Resolution must select from the candidates actually present, never from a guessed file name. The Case File recorded why: macOS's case-insensitive filesystem answers `exists()` for a capitalised guess and thereby hides the difference between the spelling on disk and the spelling in the payload, which is what made the persona leaf hand the editor `Developer.md` while the session held `developer.md`.
 
 The Red step failed with the exact expected `ImportError: cannot import name 'match_prompt_stem'`, and the Green step reported `20 passed` — the eleven pre-existing path tests plus nine branch cases: a non-Markdown match, an exact match, two case variations of the same name, the Markdown-wins tie across extensions, an uppercase `.MD` suffix, a missing name, an empty candidate list, and `Path` candidates keeping their type.
+
+### Migration onto the shared helpers
+Three delegations, verified against a fixed baseline of `30 passed` across the four modules that pin the touched behaviour, then re-verified as `30 passed` afterwards.
+
+`PlanningService._display_telemetry` had its four-conjunct guard and its `min(100, round(...))` replaced by one `format_cached_share(session_cost, cumulative_prompt, cumulative_cached)` call over the same `int(self._safe_float(...))` pair. `PromptManager._find_prompt_file` had its stem filter and its `prefer_markdown` call replaced by one `match_prompt_stem(self._file_system_manager.list_directory(directory), agent_name)` call. `prompts._search_prompt_in_dir` kept its `is_file()` guard at the call site and handed the surviving entries to the same helper, because `match_prompt_stem` compares stems but cannot exclude a directory that shares one.
+
+The finding that shaped the tests is a negative result. The positive console cached-share suffix was **unpinned**: `test_ai_telemetry.py` asserted only the cost figure and `test_cache_telemetry_wiring.py` only the absence of `% cached` for a zero token pair. Migrating onto `format_cached_share` would therefore have been guarded on the zero branch alone, so a later drift in the shared helper could leave both surfaces wrong with every suite green — the exact failure the single-sourcing exists to prevent. `test_pre_response_telemetry_sequence` was the right site because it already seeded a resumed turn's `meta.yaml` and asserted the rendered Session Cost line; it gained the cumulative pair and a tightened `$0.0500 (25% cached)` assertion, which passes against the inline console logic before the rewire and against the helper after it. No new test file was created, per the Migration rule.
 
 ## Verification
 1. **Context root panel:**

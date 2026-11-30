@@ -9,7 +9,7 @@ from teddy_executor.core.domain.models.token_usage import TokenUsage
 from teddy_executor.core.ports.outbound.file_system_manager import IFileSystemManager
 from teddy_executor.core.ports.outbound.user_interactor import IUserInteractor
 from teddy_executor.core.ports.outbound.prompt_manager import IPromptManager
-from teddy_executor.core.utils.paths import prefer_markdown
+from teddy_executor.core.utils.paths import match_prompt_stem
 from teddy_executor.core.utils.serialization import scrub_dict_for_serialization
 
 # The bundled Markdown Response Protocol base prompt. It lives OUTSIDE
@@ -96,12 +96,9 @@ class PromptManager(IPromptManager):
         """
         if not self._file_system_manager.path_exists(directory):
             return None
-        matches = [
-            f
-            for f in self._file_system_manager.list_directory(directory)
-            if Path(f).stem.casefold() == agent_name.casefold()
-        ]
-        preferred = prefer_markdown(matches)
+        preferred = match_prompt_stem(
+            self._file_system_manager.list_directory(directory), agent_name
+        )
         if preferred is None:
             return None
         return f"{directory}/{preferred}"

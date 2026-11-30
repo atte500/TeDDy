@@ -7,7 +7,11 @@ from teddy_executor.core.domain.models.config_schema import (
 )
 from teddy_executor.core.ports.inbound.planning_use_case import IPlanningUseCase
 from teddy_executor.core.utils.interruptible_call import run_interruptible
-from teddy_executor.core.utils.money import format_cost_usd, resolve_session_cost
+from teddy_executor.core.utils.money import (
+    format_cached_share,
+    format_cost_usd,
+    resolve_session_cost,
+)
 from teddy_executor.core.utils.paths import session_root_from_turn_dir
 
 
@@ -350,15 +354,9 @@ class PlanningService(IPlanningUseCase):
 
         cumulative_prompt = int(self._safe_float(meta.get("cumulative_prompt_tokens")))
         cumulative_cached = int(self._safe_float(meta.get("cumulative_cached_tokens")))
-        cached_suffix = ""
-        if (
-            session_cost is not None
-            and session_cost > 0
-            and cumulative_prompt > 0
-            and cumulative_cached > 0
-        ):
-            pct = min(100, round(cumulative_cached * 100 / cumulative_prompt))
-            cached_suffix = f" ({pct}% cached)"
+        cached_suffix = format_cached_share(
+            session_cost, cumulative_prompt, cumulative_cached
+        )
 
         self._user_interactor.display_message(
             f"[blue]• Session Cost:[/blue]"

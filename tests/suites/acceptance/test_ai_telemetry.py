@@ -191,6 +191,8 @@ def test_pre_response_telemetry_sequence(tmp_path, monkeypatch):
     meta_content = {
         "model": "gpt-4o",
         "cumulative_cost": 0.0500,
+        "cumulative_prompt_tokens": 1000,
+        "cumulative_cached_tokens": 250,
         "total_tokens": 5000,
     }
     (session_dir / "01" / "meta.yaml").write_text(
@@ -223,8 +225,9 @@ def test_pre_response_telemetry_sequence(tmp_path, monkeypatch):
     assert re.search(r"• Model:.*gpt-4o", combined_output)
     # Context check: 1.2k / 128.0k
     assert re.search(r"• Context:.*1.2k / 128.0k tokens", combined_output)
-    # Session Cost check: $0.0500 (inherited from meta)
-    assert re.search(r"• Session Cost:.*\$0.0500", combined_output)
+    # Session Cost check: the inherited $0.0500 plus the provider's cache share,
+    # which reads the same cumulative pair the shared money helper renders.
+    assert re.search(r"• Session Cost:.*\$0\.0500 \(25% cached\)", combined_output)
 
 
 def test_input_log_during_replan(tmp_path, monkeypatch):
