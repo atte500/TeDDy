@@ -1,5 +1,5 @@
 # Slice: Reviewer Panel Formatting and Edit Routing
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** Ad-hoc (00)
 - **Depends On:** None
 - **Specs:** None
@@ -234,6 +234,21 @@ Registration follows the project rather than the template's illustrative shape. 
 The Red step ran the not-yet-registered id and observed ``No hook with id `check-reviewer-formatting` ``. The Green step then proved the gate has teeth before trusting it: a hermetic control in a system temp directory wrote one module carrying both defects and asserted three things from one run — exit 1, a header naming `format_x_label`, and a `#child` line, with no line mentioning `#rationale-content`. Both clauses fired and the zero reset stayed legal. The real `--all-files` run then reported `Passed`, so the eight delivered fixes leave `src/` clean, which is the arrival state an advisory ratchet requires and the reason this deliverable landed last rather than first.
 
 Sourcing the function name was a fix, not a polish. The first control exited 1 with both violations but failed its own assertion `"format_x_label" in stdout`, because the label header named only file and line while the CSS clause named its selector. A structural check whose report makes the reader infer the offending symbol is exactly the friction these hooks exist to remove, so the AST walk now yields the enclosing function's name. No committed test script accompanies the hook: it is an Env deliverable, and the control was a one-off probe that left nothing behind.
+
+### Verification audit
+The suite is the gate and it is green: `3052 passed, 5 skipped` run with `pipefail`, so the pipeline reports pytest's own status rather than `tail`'s.
+
+No production double survived. `format_cached_share` and `match_prompt_stem` each have exactly one definition — in `core/utils/money.py` and `core/utils/paths.py` — and every consumer imports them: the telemetry line, the panel's Session Cost row, `PromptManager`, `prompts`, and the persona route. That matters because the sandbox replica carried a local copy of the cached share, and the delivered adapter does not. The audit's one `placeholder` hit is prose: `section_sequence`'s docstring explains why an empty scope group's `(None)` leaf must not displace its header when the section list is read, and no stand-in row is constructed anywhere.
+
+Consumers moved with the shapes they consume. `is_system_row` is read by routing alone (`textual_plan_reviewer_previews.open_context_node`), while `is_system_node` remains where classification is meant — `_is_context_data` and the `edit_details` gate — so the pair is a distinction rather than a duplicate. `read_detail_rows` serves the three migrated modules plus its own unit test, and no `_detail_map` definition survives.
+
+The `edit_details` gate keeps the wide predicate and gives the persona leaf its own branch instead of swapping the predicate outright. That is a shape difference from the Case File's prescription and not a lost route: the branch names all three destinations, so `e` works on the System row and on the leaf beneath it. Swapping the predicate alone would have silenced the leaf, which is the route the bug asked to gain.
+
+Suite hygiene found no redundant pair to prune. The four modules asserting panel rows drive four distinct surfaces — a plain list a formatter appended to, a mounted app after a persona switch, and the rendered pane at its root and at a category root — and the two separator assertions pin different `format_node_label` states.
+
+The slice is `Ad-hoc (00)` with `Depends On: None`, so no milestone becomes complete and no box needs ticking. [Milestone 6](/docs/project/milestones/06-cross-cutting-consolidation.md) mentions this slice only as the measurement that added the third copy of the turn-metadata usage vocabulary, which cites it as the owner of that debt rather than as a deliverable slot. The two reviewer modules remain above the advisory 500-line ceiling and this slice extends both; that violation stays recorded in [Milestone 5](/docs/project/milestones/05-quality-gate-debt-reconciliation.md) rather than being resolved inside a bug-fix slice.
+
+The stale-reference sweep is a judgement, not just a run. Retired shapes survive only in the Case File and the completed [04-05](/docs/project/slices/04-05-context-metadata.md) / [04-06](/docs/project/slices/04-06-context-actions.md) slices, whose problem statements narrate the pre-slice state by design; rewriting those would falsify the record rather than clear a stale reference. Every current architecture and component document describes the delivered shape.
 
 ## Verification
 1. **Context root panel:**
