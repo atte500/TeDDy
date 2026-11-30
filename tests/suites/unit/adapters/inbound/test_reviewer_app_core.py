@@ -18,7 +18,7 @@ def test_format_node_label_with_execution_state():
     action.state = ExecutionStatus.SUCCESS
     label = format_node_label(action)
     assert "[green][SUCCESS]" in label
-    assert "EXECUTE: ls" in label
+    assert "EXECUTE – ls" in label
 
 
 @pytest.mark.anyio

@@ -93,7 +93,7 @@ Every module below pins a shape this slice retires, so it moves inside the deliv
 - [x] **Core** - Add `match_prompt_stem` to `core/utils/paths.py` covering the casefolded match, the Markdown-wins tie, and the no-match case.
 - [x] **Migration** - Route `PlanningService._display_telemetry`, `PromptManager._find_prompt_file`, and `prompts._search_prompt_in_dir` through the two new helpers, keeping every existing assertion green.
 - [x] **Adapter** - Drop the literal label gutters in `format_system_prompt_label`, `format_context_item_label`, and the empty-scope `(None)` placeholder, migrating the `"  src/core.py"` expectation in `test_reviewer_app_core.py`.
-- [ ] **Adapter** - Switch all three `format_node_label` branches to the en dash separator, migrating the colon expectations in `test_reviewer_app_core.py` and `test_tui_label_formatting.py`.
+- [x] **Adapter** - Switch all three `format_node_label` branches to the en dash separator, migrating the colon expectations in `test_reviewer_app_core.py` and `test_tui_label_formatting.py`.
 - [ ] **Adapter** - Branch `populate_context_detail` so the Context root renders the total, the combined `Model`, and the cached share, category roots render the total plus the breakdown, and any other payload renders the total alone, migrating the `Total Context` and `Provider` assertions across the four modules that pin them.
 - [ ] **Adapter** - Add `is_system_row`, widen the `edit_details` gate to `HISTORY_LABEL`, and route the persona leaf to its session prompt file and the History root to the reviewed turn's `input.md`, extending the openable-node gate test.
 - [ ] **Adapter** - Declare the `#rationale-content` padding reset and invert the stylesheet assertion that currently requires the declaration to be absent.
@@ -150,6 +150,19 @@ All seven `MagicMock()` call sites moved to `spec_mock` bound to the real depend
 The migration is behaviourally inert: `22 passed` before and after, with no assertion edited.
 
 `test_tui_label_formatting.py` still holds a bare `MagicMock`, which Ruff will reject the moment that file is staged. It belongs to the next deliverable rather than this one, so it stays out of this commit.
+
+### Action row separator
+All three `format_node_label` branches now render `{type_str} – {summary}`. The token occurred exactly three times in the helpers module and nowhere else, so one `Match All` edit covered the running, the executed, and the pending branch together; three hand edits could have silently missed one.
+
+The separator is inline in the three f-strings rather than a module constant. It is a presentation detail of one function's three branches, and no other module has a reason to name the glyph, which is also the shape the sandbox proof pinned.
+
+`test_tui_label_formatting.py`'s bare `MagicMock` was **deleted** rather than spec-mocked. `ActionType` is `class ActionType(str, Enum)` and `ActionData.type` is annotated `str`, so a real `ActionData(type=ActionType.CREATE, params={}, description="test.txt")` satisfies the annotation while still driving the formatter's `hasattr(action.type, "value")` branch. A real domain object proves the stringification every reviewer row takes, and it removes the `TID251` wall this file would otherwise have hit on staging — the same wall that blocked the previous deliverable.
+
+That migration forced one assertion to be reshaped. The old negative check named the deleted fixture class; with a real enum the honest form is `"ActionType" not in label`, because Python renders `str(ActionType.CREATE)` as `"ActionType.CREATE"`. Keeping the old spelling would have pinned deleted code.
+
+Two pre-existing facts bounded the Red step. `get_action_summary` reads `action.description` before falling back to `params`, which is why the fixture needs no `params` entry. And no third module pinned the colon: `test_reviewer_move_delete_rendering.py` asserts only label ordering by index, and `test_tui_content_harvest.py`'s `CREATE:`/`EXECUTE:` occurrences are docstrings.
+
+The en dash is introduced by this fix, not matched from the console. `cli_formatter` still renders `[SKIPPED] {type}: {reason}` with a colon, so the reviewer's action rows now deliberately differ from the skip narration.
 
 ## Verification
 1. **Context root panel:**

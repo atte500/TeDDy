@@ -1,26 +1,18 @@
-from enum import Enum
-from unittest.mock import MagicMock
 from teddy_executor.adapters.inbound.textual_plan_reviewer_helpers import (
     format_node_label,
 )
-
-
-class MockActionType(Enum):
-    CREATE = "CREATE"
+from teddy_executor.core.domain.models.plan import ActionData, ActionType
 
 
 def test_format_node_label_stringifies_enums():
-    # Setup
-    action = MagicMock()
-    action.type = MockActionType.CREATE
-    action.description = "test.txt"
-    action.selected = True
-    action.executed = False
-    action.modified = False
+    """A label carries the action type's value, never the enum's own repr.
 
-    # Driver
+    ``ActionType`` is a ``str``-backed enum, so a row must read ``CREATE`` and
+    not ``ActionType.CREATE``: every reviewer row takes that path.
+    """
+    action = ActionData(type=ActionType.CREATE, params={}, description="test.txt")
+
     label = format_node_label(action)
 
-    # Observer: Should not contain "MockActionType.CREATE"
-    assert "CREATE: test.txt" in label
-    assert "MockActionType" not in label
+    assert "CREATE – test.txt" in label
+    assert "ActionType" not in label

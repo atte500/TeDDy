@@ -353,14 +353,14 @@ def format_node_label(action: "ActionData") -> str:
     type_str = action.type.value if hasattr(action.type, "value") else str(action.type)
 
     if action.state == ExecutionStatus.RUNNING:
-        return f"[blue][RUNNING] {type_str}: {summary}[/]"
+        return f"[blue][RUNNING] {type_str} – {summary}[/]"
 
     if action.executed:
         color = "green" if action.state.value == "SUCCESS" else "red"
-        return f"[{color}][{action.state.value}] {type_str}: {summary}[/]"
+        return f"[{color}][{action.state.value}] {type_str} – {summary}[/]"
 
     prefix = "[✓]" if action.selected else "[ ]"
-    label = f"{prefix} {type_str}: {summary}"
+    label = f"{prefix} {type_str} – {summary}"
     if action.modified:
         label += " *modified"
     return label
