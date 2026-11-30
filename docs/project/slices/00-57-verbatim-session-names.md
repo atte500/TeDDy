@@ -1,0 +1,110 @@
+# Slice: Verbatim Session Names
+- **Status:** Planned
+- **Milestone:** None (ad-hoc slice)
+- **Depends On:** None
+- **Specs:** None
+- **Prototype:** None
+- **Component Docs:** None
+- **Scope Slug:** `session-naming`
+
+## Goal
+
+A session folder keeps the numbers its auto-generated slug derives from the first request, and a session name typed on the command line becomes the folder fragment exactly as typed. Today `Fix bug 42` collapses to `fix-bug` and `Auth 2.0 Rewrite` to `auth-rewrite`, so sessions of the same shape become indistinguishable in `.teddy/sessions/` and ambiguous in `teddy resume`.
+
+## Context
+
+- `slugify` (`core/utils/string.py`): lowercases the text, strips apostrophes, splits on `[^a-z0-9]+`, drops every word matching `\d` and every `STOPWORDS` entry, then joins whole words up to a 40-character cap. The digit drop is the single predicate `not re.search(r"\d", w)` in the word filter.
+- `SessionService.create_session` (`core/services/session_service.py`): builds the folder as `f"{timestamp}-{slugify(options.name) or 'session'}"` where `timestamp = now().strftime("%Y%m%d_%H%M%S")`, so a name already resolved by `_determine_session_name` is slugified a second time.
+- `_determine_session_name` (`adapters/inbound/session_cli_handlers.py`): returns a supplied `name` untouched, otherwise `slugify(message)`, otherwise `"session-auto"`. Its empty-slug case currently leans on the `or "session"` fallback inside `create_session`.
+- `teddy start [name]`: the name is a Typer positional argument (`name: Optional[str] = typer.Argument(None, ...)` in `src/teddy_executor/__main__.py`). `create_session` has exactly one production caller (`session_cli_handlers.py`), so no flow feeds it an un-derived message.
+- `SessionRepository._strip_prefix` removes a leading `^\d{8}_\d{6}-` and `resolve_session_from_slug` casefolds the remainder before matching, so `teddy resume <name>` resolves a session by its timestamp-stripped fragment. A verbatim name stays resolvable through that same rule.
+- `_claim_session_root` claims each candidate through an exclusive directory creation and retries via `_calculate_continuation_name`, which increments a trailing `-<digits>` suffix (`feat-2` becomes `feat-3`) or appends `-2` to a suffix-free base.
+- `SessionOptions` (`core/domain/models/session.py`) is a frozen dataclass whose `name` field carries no validation today.
+- `core/domain/models/exceptions.py`: domain errors inherit `TeddyError`, and `ARCHITECTURE.md` forbids a bare `ValueError` for a domain-level rejection. No session-naming error exists yet.
+- Surfaces that derive a session folder name, all reaching the same `_determine_session_name` → `create_session` pair: `teddy start [name]`, `teddy start -m <message>`, `teddy start` with the prompted initial message, and `--pipeline` runs.
+- Surfaces excluded because they only read an existing folder name: `teddy resume` slug resolution, and the replan continuation name (`Path(turn_dir).parent.name`).
+- Dead code in scope: `rename_session` is declared on `ISessionManager` (`core/ports/outbound/session_manager.py`) and `ISessionRepository` (`core/ports/outbound/session_repository.py`), implemented by `SessionService` (pure delegation) and `SessionRepository` (a prefix-preserving wrapper over `move_path`), and covered only by the three tests in `tests/suites/unit/core/services/test_session_service_robustness.py`. It has zero production callers: the auto-naming that once used it is gone, so `SessionPlanner.trigger_new_plan` simply returns `Path(turn_dir).parent.name`. Two component docs still describe it (`docs/architecture/core/ports/outbound/session_manager.md`, `docs/architecture/core/services/session_service.md`), and the `DummyManager` facade in `tests/suites/unit/core/ports/test_session_manager_contract.py` declares a stub for it.
+- Terminal ergonomics, not a design question: a verbatim name may contain spaces or capitals, so resuming it needs shell quoting (`teddy resume "Auth 2.0 Rewrite"`). The timestamp prefix is still prepended, because ordering, `get_latest_session_name`, and `_strip_prefix` all rely on it.
+
+## Scenarios
+
+> As a developer starting a session, I want the session folder to keep the numbers in my request and to keep a name I typed verbatim, so that I can find and resume the right session without decoding a mangled slug.
+
+```gherkin
+Given no session folder ends with "fix-bug-42-parser"
+When I run `teddy start -m "Fix bug 42 in the parser"`
+Then a session folder is created as ".teddy/sessions/<YYYYmmdd_HHMMSS>-fix-bug-42-parser"
+```
+
+```gherkin
+Given no session folder ends with "Auth 2.0 Rewrite"
+When I run `teddy start "Auth 2.0 Rewrite"`
+Then a session folder is created as ".teddy/sessions/<YYYYmmdd_HHMMSS>-Auth 2.0 Rewrite"
+```
+
+```gherkin
+Given the session folder ".teddy/sessions/20261130_120000-Auth 2.0 Rewrite" exists
+When I run `teddy resume "Auth 2.0 Rewrite"`
+Then that session is resumed
+```
+
+```gherkin
+Given the sessions root is unchanged
+When I run `teddy start "../escape"`
+Then the run fails with an InvalidSessionNameError naming the rejected fragment
+And no directory is created outside ".teddy/sessions/"
+```
+
+## Edge Cases
+
+- **Empty fragment**: if the supplied name is empty or whitespace-only, then `create_session` raises `InvalidSessionNameError`, because an empty fragment would produce a bare timestamp folder that `_strip_prefix` resolves to an empty slug.
+- **Path-hostile fragment**: if the fragment contains `/`, `\`, `..`, a control character, or a character illegal in a Windows path segment (`<`, `>`, `:`, `"`, `|`, `?`, `*`), then `create_session` raises `InvalidSessionNameError` before claiming the root, because removing slugification would otherwise let a name escape `.teddy/sessions/`.
+- **Trailing dot or space**: if the fragment ends with `.` or a space, then it is rejected, because Windows silently strips those characters and two sessions could collide.
+- **Empty message slug**: if `slugify(message)` returns an empty string, then `_determine_session_name` returns `"session"`, reproducing the fragment `create_session` derived through its own `or "session"` fallback, because the fallback moves to the derivation seam without changing the resulting folder.
+- **Long verbatim fragment**: if the supplied fragment exceeds 40 characters, then it is kept in full, because the cap is a slug rule, not a folder rule.
+- **Digit-suffixed collision**: if the supplied fragment `feat-2` is already claimed, then the claimed root ends in `feat-3`, because `_calculate_continuation_name` increments the trailing number rather than appending `-2`.
+- **Digit adjacent to punctuation**: if the message is `Feature 2.0 release`, then the slug is `feature-2-0-release`, because `.` remains a word separator.
+- **Non-ASCII fragment**: if the supplied name contains non-ASCII characters, then it is kept verbatim, while a message-derived slug still drops them, because only the slug path applies the ASCII word filter.
+
+## Key Unknowns
+
+None blocking. Both `[Domain]` decisions were confirmed by the user on 2026-11-30, along with the instruction to prune the dead `rename_session` path inside this slice.
+
+- [x] [Domain] Rejection instead of silent normalization: a fragment that cannot be a single portable path segment is rejected with `InvalidSessionNameError`, because silently transforming it would contradict "keep exactly as is". If reversed, `create_session` gains a normalization step and the error class is dropped.
+- [x] [Domain] Timestamp prefix on a verbatim name: the prefix is still prepended and only the name portion is verbatim, because ordering, `get_latest_session_name`, and `resolve_session_from_slug` all depend on it. If reversed, `_strip_prefix`, the resume lookup, and session ordering change together.
+- [x] [Functional] Names containing spaces need shell quoting: resolved by documenting the quoted resume form in the Scenario and Verification steps rather than by forbidding spaces, so no prototype is required.
+
+## Impact
+
+1. `[EXTEND]` `core/domain/models/exceptions.py` — add `InvalidSessionNameError(TeddyError)` carrying the rejected fragment.
+2. `[EXTEND]` `core/utils/string.py.slugify` — keep digit-bearing words; the stopword filter, ASCII split, and 40-character cap stay unchanged.
+3. `[MIGRATE]` `core/services/session_service.py.create_session` — treat `SessionOptions.name` as the final folder fragment, validate it as one portable path segment, and stop slugifying; the `or "session"` fallback and the `slugify` import leave with it.
+4. `[MIGRATE]` `adapters/inbound/session_cli_handlers.py._determine_session_name` — own the empty-slug fallback so the message path never hands `create_session` an empty fragment.
+5. `[PRUNE]` `rename_session` across all four declarations (`ISessionManager`, `ISessionRepository`, `SessionService`, `SessionRepository`), its two component-doc sections, the `DummyManager` stub, and `tests/suites/unit/core/services/test_session_service_robustness.py`, once nothing references them. `resolve_session_from_slug` needs no change because it already matches the timestamp-stripped fragment.
+
+## Deliverables
+
+- [ ] **Interface** - Add `InvalidSessionNameError(TeddyError)` to `core/domain/models/exceptions.py`, carrying the rejected fragment in its message. Document `SessionOptions.name` as the final single-segment folder fragment (docstring only; the frozen field and its signature stay unchanged).
+- [ ] **Core** - In `slugify`, keep digit-bearing words by dropping the `\d` filter, and update its docstring plus the module comment to match. In `create_session`, validate `options.name` as one portable path segment, raise `InvalidSessionNameError` on violation, build `f"{timestamp}-{options.name}"`, and prune the slugify call, the `or "session"` fallback, and the now-unused import.
+- [ ] **Adapter** - In `_determine_session_name`, return `slugify(message) or "session"` for the message path, so the fallback that leaves `create_session` reappears at the derivation seam with the identical folder fragment and no existing expectation changes.
+- [ ] **Migration** - Migrate every existing expectation encoding digit stripping: the slug unit expectations, plus any acceptance test that derives an expected folder name through `slugify` (those follow the new behavior automatically). Cover the Scenarios and Edge Cases through the existing string, session-service, CLI-handler, and acceptance surfaces without adding global patching.
+- [ ] **Cleanup** - Prune the dead `rename_session` path now that no caller remains: drop the method from `ISessionManager`, `ISessionRepository`, `SessionService`, and `SessionRepository`; delete `tests/suites/unit/core/services/test_session_service_robustness.py` (all three of its tests cover only that method); drop the `DummyManager` stub from the session-manager contract test; delete the `rename_session` sections from `docs/architecture/core/ports/outbound/session_manager.md` and `docs/architecture/core/services/session_service.md`; and confirm `git grep rename_session -- src tests docs/architecture` returns nothing. Then record the Session Name versus Session Slug distinction in the `ARCHITECTURE.md` Ubiquitous Language, so later work does not re-confuse the verbatim folder fragment with its slugified derivation.
+
+## Implementation Notes
+
+None recorded yet.
+
+## Verification
+
+1. **Digit-bearing auto slug:**
+   Run `teddy start -m "Fix bug 42 in the parser"`.
+   Verify the output contains `Session created at: .teddy/sessions/` followed by a `YYYYmmdd_HHMMSS-fix-bug-42-parser` folder, and confirm it with `ls .teddy/sessions`.
+2. **Verbatim name:**
+   Run `teddy start "Auth 2.0 Rewrite"`.
+   Verify the created folder is `.teddy/sessions/<YYYYmmdd_HHMMSS>-Auth 2.0 Rewrite`, preserving the capitals, spaces, and the `2.0`.
+3. **Resume a verbatim name:**
+   Run `teddy resume "Auth 2.0 Rewrite"`.
+   Verify the session resumes instead of reporting no matching session.
+4. **Rejected path-hostile name:**
+   Run `teddy start "../escape"`.
+   Verify the command fails with a message naming `InvalidSessionNameError` and the rejected fragment, and confirm with `ls .teddy/sessions` that no new folder appeared.
