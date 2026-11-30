@@ -12,9 +12,13 @@ from typing import Any
 
 import pytest
 
+from teddy_executor.core.domain.models import ProjectContext
 from teddy_executor.core.domain.models.planning_ports import PlanningPorts
+from teddy_executor.core.ports.inbound.get_context_use_case import IGetContextUseCase
 from teddy_executor.core.ports.outbound.config_service import IConfigService
 from teddy_executor.core.ports.outbound.llm_client import ILlmClient
+from teddy_executor.core.ports.outbound.prompt_manager import IPromptManager
+from teddy_executor.core.ports.outbound.user_interactor import IUserInteractor
 from teddy_executor.core.services.planning_service import PlanningService
 from tests.harness.setup.mocking import (
     POSIXPathMock,
@@ -112,6 +116,45 @@ def test_the_wait_ends_when_the_completion_raises(env: Any) -> None:
     # Assert: the region closed first, so the traceback cannot interleave with
     # the animation.
     _assert_single_wait(interactor)
+
+
+def test_the_turn_header_states_the_turn_without_the_waiting_label(env: Any) -> None:
+    service, mock_llm = _service(env)
+    mock_llm.get_completion.return_value = completion_response(PLAN_CONTENT)
+    mock_llm.validate_config.return_value = []
+    mock_llm.supports_pricing.return_value = True
+    mock_llm.get_token_count.return_value = 1000
+    mock_llm.get_context_window.return_value = 128000
+
+    prompts = env.mock_port(IPromptManager)
+    prompts.resolve_message.return_value = "ship it"
+    prompts.resolve_agent_metadata.return_value = (AGENT, {}, "meta.yaml")
+    prompts.fetch_system_prompt.return_value = "system"
+    prompts.log_telemetry.return_value = 0.0
+    env.mock_port(IGetContextUseCase).get_context.return_value = ProjectContext(
+        header="H", content="C", scoped_paths={}
+    )
+    env.mock_port(IUserInteractor)
+    interactor = env.get_mock_user_interactor()
+
+    # Act
+    service.generate_plan(
+        user_message="ship it",
+        turn_dir="sessions/20260101_120000-demo/02",
+        context_files={},
+    )
+
+    # Assert: the header states the turn and its session only. Every mode
+    # already names the persona once at startup, and the transient line — the
+    # one surface a human watches live — keeps it, so the header restating it
+    # only painted the same words twice.
+    headers = [
+        call[0][0]
+        for call in interactor.display_message.call_args_list
+        if "[02] demo" in call[0][0]
+    ]
+    assert len(headers) == 1
+    assert "[02] demo[/cyan]" in headers[0]
 
 
 def test_a_retry_stays_inside_one_wait(env: Any) -> None:

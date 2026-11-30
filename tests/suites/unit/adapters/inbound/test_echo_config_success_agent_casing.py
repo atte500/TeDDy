@@ -3,7 +3,7 @@
 Item 6 (session-behaviour): the startup banner must display the canonical
 agent form (first letter uppercase, remainder lowercase) so ``-a PATHFINDER``
 renders as ``Agent: Pathfinder`` -- matching the persisted ``agent_name`` and
-the ``Waiting for <Agent> to respond...`` planning header.
+naming the persona once per run, because the turn header no longer repeats it.
 """
 
 import pytest

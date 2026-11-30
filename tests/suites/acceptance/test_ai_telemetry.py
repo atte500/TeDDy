@@ -213,8 +213,10 @@ def test_pre_response_telemetry_sequence(tmp_path, monkeypatch):
     # Assert: Verify sequence and telemetry content
     combined_output = result.stdout + (result.stderr or "")
 
-    # 1. Waiting message (Dynamic based on agent)
-    assert "Waiting for pathfinder to respond" in combined_output
+    # 1. Turn header: the turn and its natural session name are stated once,
+    # derived from the same name the resume path was given.
+    natural_name = session_name.split("-", 1)[1]
+    assert re.search(rf"\[\d{{2}}\] {re.escape(natural_name)}", combined_output)
 
     # 2. Telemetry block follows
     # Model check

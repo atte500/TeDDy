@@ -2,10 +2,9 @@
 
 Item 6 (session-behaviour): the agent name written to turn metadata must be
 the canonical form (first letter uppercase, remainder lowercase), so
-``teddy start -a PATHFINDER`` persists ``agent_name: Pathfinder``. The planning
-header (``Waiting for Pathfinder to respond...``) reads this persisted value
-directly, so canonicalising it here fixes the header without any
-planning-service change.
+``teddy start -a PATHFINDER`` persists ``agent_name: Pathfinder``. The persisted
+value is what the startup identity line and the transient waiting line display,
+so canonicalising it here fixes both without any planning-service change.
 """
 
 from datetime import datetime, timezone

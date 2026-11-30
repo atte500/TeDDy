@@ -14,8 +14,8 @@ from teddy_executor.core.utils.paths import session_root_from_turn_dir
 def waiting_label(agent_name: str) -> str:
     """Return the single user-facing wording for a wait.
 
-    The banner and the transient indicator say the same thing from one source,
-    so the two can never drift apart.
+    The transient indicator is the only surface that renders it: the persona is
+    named once per run at startup, so the turn banner no longer repeats it.
 
     Args:
         agent_name: The persona that is answering.
@@ -59,7 +59,7 @@ class PlanningService(IPlanningUseCase):
         if self._user_interactor:
             session_folder = turn_path.parent.name
             natural_name = re.sub(r"^\d{8}_\d{6}-", "", session_folder)
-            msg = f"\n[cyan][{turn_path.name}] {natural_name} | {waiting_label(agent_name)}[/cyan]"
+            msg = f"\n[cyan][{turn_path.name}] {natural_name}[/cyan]"
             self._user_interactor.display_message(msg)
 
         self._run_preflight_check()
