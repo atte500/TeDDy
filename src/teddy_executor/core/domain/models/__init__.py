@@ -10,8 +10,10 @@ from .exceptions import (
     FileAlreadyExistsError,
     MultipleMatchesFoundError,
     SearchTextNotFoundError,
+    WebContentFetchError,
     WebSearchError,
 )
+from .cached_web_content import CachedWebContent
 from .web_search_results import QueryResult
 from .web_search_results import SearchResult
 from .web_search_results import WebSearchResults
@@ -23,6 +25,7 @@ from .token_usage import TokenUsage
 
 __all__ = [
     "ActionPorts",
+    "CachedWebContent",
     "ChangeSet",
     "ContextItem",
     "ProjectContext",
@@ -39,6 +42,7 @@ __all__ = [
     "FileAlreadyExistsError",
     "MultipleMatchesFoundError",
     "SearchTextNotFoundError",
+    "WebContentFetchError",
     "WebSearchError",
     "WebSearchResults",
     "QueryResult",

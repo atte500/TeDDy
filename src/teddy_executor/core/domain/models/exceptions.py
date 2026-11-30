@@ -60,5 +60,17 @@ class WebContentCacheError(TeddyError):
         self.session_root = session_root
 
 
+class WebContentFetchError(TeddyError):
+    """Raised when a remote resource is known to be unfetchable.
+
+    The message states the recorded reason, so each surface's existing
+    ``Failed to fetch URL`` translation can name it.
+    """
+
+    def __init__(self, message: str, url: str):
+        super().__init__(message)
+        self.url = url
+
+
 class AgentCatalogError(TeddyError):
     """Raised when the workspace's agent personas cannot be listed."""

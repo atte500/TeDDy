@@ -1,5 +1,5 @@
 # Slice: Record-Based Web Content Cache
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None (ad-hoc)
 - **Depends On:** [Session-Scoped Content Cache for Every Remote Fetch](00-55-web-cache.md)
 - **Specs:** None
@@ -70,7 +70,7 @@ None. Every open question on this seam is settled by measurement or by an owner 
 4. `[PRUNE]` The string-shaped cache scripting surface on `FakeWebContentCache` once records land, and the "absence means 'not fetched yet', never 'fetch failed'" contract sentence in `ARCHITECTURE.md` (Ubiquitous Language and the Web Content Cache key decision) together with case file 39's matching conclusion, replaced by the record contract in this slice's Documentation phase.
 
 ## Deliverables
-- [ ] **Interface** - Add `CachedWebContent` (an `of_body` / `of_failure` record stating exactly one outcome) and `WebContentFetchError(TeddyError)`, exported from `core/domain/models`.
+- [x] **Interface** - Add `CachedWebContent` (an `of_body` / `of_failure` record stating exactly one outcome) and `WebContentFetchError(TeddyError)`, exported from `core/domain/models`.
 - [ ] **Interface** - Widen `IWebContentCache` to records and move its sole consumer plus all three implementors onto them in one commit, while `fetch_one` still returns a body and `fetch_many` still returns the body map so nothing outside the seam changes.
 - [ ] **Migration** - Return records from `fetch_many` and project them in `ContextService`, rendering a failed record with today's marker so the payload stays byte-identical.
 - [ ] **Core** - Render `--- FETCH FAILED: <reason> ---` for a failed record, leaving the local-file marker and every non-URL path untouched.
@@ -78,7 +78,21 @@ None. Every open question on this seam is settled by measurement or by an owner 
 - [ ] **Core** - Raise `WebContentFetchError` from `fetch_one` for a cached failure so a READ reports the recorded reason without a new attempt.
 
 ## Implementation Notes
-Recorded as each deliverable lands.
+
+### Deliverable 1 — the typed fetch outcome record
+
+Landed as `core/domain/models/cached_web_content.py` (`CachedWebContent`) plus `WebContentFetchError` in `core/domain/models/exceptions.py`, both re-exported from `core/domain/models` so the package root is the pinned public surface. Contract coverage is `tests/suites/unit/core/domain/models/test_cached_web_content.py` (12 cases).
+
+Decisions this deliverable settled:
+
+- **Guarded access, not bare fields.** The stored values are `_body` / `_failure_reason`; callers read `body` / `failure_reason`, each behind a contract assertion. That is what makes bug 39's invariant structural: asking a failure record for a body is an assertion failure rather than a `None` that flows into the payload and renders as missing content.
+- **One outcome by identity, not truthiness.** The invariant compares against `None`, so an empty fetched body stays a body outcome while a blank failure reason is refused. Distinguishing "empty" from "absent" is precisely the ambiguity that killed the empty-string sentinel in slice `00-55-web-cache`.
+- **Failure reasons are single-line by construction.** `of_failure` collapses internal line breaks and whitespace, because deliverable 4 renders the reason inside a one-line fenced marker and must never grow it into prose.
+- **`WebContentFetchError` carries the URL beside its message.** Both existing translations (`ActionFactory` returning `Error: Failed to fetch URL (...)`, the reviewer preview notifying `Failed to fetch URL: <url>`) render the message unchanged, so deliverable 6 needs no call-site change.
+
+Deferred on purpose: the empty-exception-message fallback to the exception type name belongs to deliverable 5, where the exception object is actually in hand; implementing it here would have been an untested guess.
+
+Deliberately kept: `of_body`'s `assert body is not None` reads as defensive under a `str` annotation. It stays as a guard for untyped callers and is recorded as a candidate for the Verification hygiene audit rather than churned mid-deliverable.
 
 ## Verification
 1. **One attempt per session:**
