@@ -54,11 +54,17 @@ def extract_status_emoji(raw_status: str) -> str:
 
 def populate_context_detail(app: "ReviewerApp", pane: Any, data: Any) -> None:
     """Extract context-specific detail population logic."""
+    from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
+        CONTEXT_ROOT,
+        HISTORY_LABEL,
+        SESSION_LABEL,
+        SYSTEM_LABEL,
+        TURN_LABEL,
+    )
     from teddy_executor.adapters.inbound.textual_plan_reviewer_widgets import DetailItem
     from teddy_executor.core.domain.models.project_context import ContextItem
     from teddy_executor.core.utils.markdown import is_session_history_path
-    from teddy_executor.core.utils.model_identity import split_model_identity
-    from teddy_executor.core.utils.money import format_cost_usd
+    from teddy_executor.core.utils.money import format_cached_share, format_cost_usd
 
     if isinstance(data, ContextItem):
         pane.append(DetailItem("Path", data.path))
@@ -94,16 +100,11 @@ def populate_context_detail(app: "ReviewerApp", pane: Any, data: Any) -> None:
         )
         pane.append(
             DetailItem(
-                "Total Context",
+                "Context",
                 f"{total_tokens / 1000.0:.1f}k / {window_val} tokens",
             )
         )
-        pane.append(
-            DetailItem(
-                "• System",
-                f"{(app.project_context.system_prompt_tokens + system_info_tokens) / 1000.0:.1f}k",
-            )
-        )
+        system_tokens = app.project_context.system_prompt_tokens + system_info_tokens
         session_root = app.project_context.session_root
         session_tokens = sum(
             i.token_count
@@ -122,18 +123,71 @@ def populate_context_detail(app: "ReviewerApp", pane: Any, data: Any) -> None:
             if is_session_history_path(i.path, session_root)
         )
 
+        if data == CONTEXT_ROOT:
+            prompt_tokens, cached_tokens = _session_usage(app)
+            model_label = _model_label(app.project_context.model_name)
+            pane.append(DetailItem("Model", model_label))
+            pane.append(
+                DetailItem(
+                    "Session Cost",
+                    format_cost_usd(app.project_context.session_cost)
+                    + format_cached_share(
+                        app.project_context.session_cost,
+                        prompt_tokens,
+                        cached_tokens,
+                    ),
+                )
+            )
+            return
+
+        if data not in (SYSTEM_LABEL, SESSION_LABEL, TURN_LABEL, HISTORY_LABEL):
+            return
+
+        pane.append(DetailItem("• System", f"{system_tokens / 1000.0:.1f}k"))
         pane.append(DetailItem("• Session", f"{session_tokens / 1000.0:.1f}k"))
         pane.append(DetailItem("• Turn", f"{turn_tokens / 1000.0:.1f}k"))
         pane.append(DetailItem("• History", f"{history_tokens / 1000.0:.1f}k"))
 
-        model_name, provider = split_model_identity(app.project_context.model_name)
-        pane.append(DetailItem("Model", model_name))
-        pane.append(DetailItem("Provider", provider))
-        pane.append(
-            DetailItem(
-                "Session Cost", format_cost_usd(app.project_context.session_cost)
-            )
-        )
+
+def _model_label(model_name: Optional[str]) -> str:
+    """Render the model row as one identity: ``provider/name`` when one is known.
+
+    A LiteLLM provider prefix is optional, so a provider-less model states its
+    bare name and an unresolved one states ``Unknown`` rather than inventing a
+    provider that answered nothing.
+    """
+    from teddy_executor.core.utils.model_identity import split_model_identity
+
+    name, provider = split_model_identity(model_name)
+    if provider == "unknown":
+        return name
+    return f"{provider}/{name}"
+
+
+def _session_usage(app: "ReviewerApp") -> tuple[int, int]:
+    """Read the session's cumulative prompt/cached pair from turn metadata.
+
+    The reviewed turn's ``meta.yaml`` carries the same cumulative pair the
+    terminal telemetry renders, and the reviewer already holds the session
+    manager that reads it. Both handles are read through ``getattr`` because the
+    reviewer is built at call sites holding neither, and a metadata answer that
+    is not a mapping is treated as absent rather than coerced: a spec-bound
+    double would otherwise be read as a real token count.
+    """
+    import pathlib
+    from collections.abc import Mapping
+
+    manager = getattr(app, "_session_manager", None)
+    plan_path = getattr(getattr(app, "plan", None), "plan_path", None)
+    if manager is None or not plan_path:
+        return 0, 0
+    meta = manager.load_turn_meta(str(pathlib.Path(plan_path).parent))
+    if not isinstance(meta, Mapping):
+        return 0, 0
+    return (
+        int(meta.get("cumulative_prompt_tokens") or 0),
+        int(meta.get("cumulative_cached_tokens") or 0),
+    )
 
 
 # Editor helpers moved to textual_plan_reviewer_editor.py

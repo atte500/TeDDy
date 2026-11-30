@@ -12,6 +12,7 @@ import pytest
 from textual.widgets import Label, ListItem, ListView
 
 from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
+    CONTEXT_ROOT,
     SYSTEM_LABEL,
 )
 from teddy_executor.adapters.inbound.textual_plan_reviewer_widgets import (
@@ -271,11 +272,11 @@ async def test_switch_re_resolves_the_model_row_from_the_persona_overlay(env, tm
         await pilot.press("enter")
         await pilot.pause()
         await pilot.pause()
+        await driver.park_cursor(pilot, lambda data: data == CONTEXT_ROOT)
         details = _detail_map(pilot.app)
 
     assert driver.app.project_context.model_name == "anthropic/claude-sonnet-4-5"
-    assert details["Model"] == "claude-sonnet-4-5"
-    assert details["Provider"] == "anthropic"
+    assert details["Model"] == "anthropic/claude-sonnet-4-5"
 
 
 @pytest.mark.anyio
@@ -293,11 +294,11 @@ async def test_switch_falls_back_to_the_global_model_when_the_persona_omits_one(
         await pilot.press("enter")
         await pilot.pause()
         await pilot.pause()
+        await driver.park_cursor(pilot, lambda data: data == CONTEXT_ROOT)
         details = _detail_map(pilot.app)
 
     assert driver.app.project_context.model_name == "google/gemini-2.0-flash"
-    assert details["Model"] == "gemini-2.0-flash"
-    assert details["Provider"] == "google"
+    assert details["Model"] == "google/gemini-2.0-flash"
 
 
 @pytest.mark.anyio
@@ -311,11 +312,11 @@ async def test_switch_without_a_config_service_reports_an_unknown_model(env, tmp
         await pilot.press("enter")
         await pilot.pause()
         await pilot.pause()
+        await driver.park_cursor(pilot, lambda data: data == CONTEXT_ROOT)
         details = _detail_map(pilot.app)
 
     assert driver.app.project_context.model_name == "Unknown"
     assert details["Model"] == "Unknown"
-    assert details["Provider"] == "unknown"
 
 
 @pytest.mark.anyio

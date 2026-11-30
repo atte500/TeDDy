@@ -7,8 +7,9 @@ from teddy_executor.core.domain.models.project_context import (
 from teddy_executor.adapters.inbound.textual_plan_reviewer_app import ReviewerApp
 from teddy_executor.core.ports.outbound.system_environment import ISystemEnvironment
 from teddy_executor.adapters.inbound.textual_plan_reviewer_widgets import (
-    ParameterDetail,
     ActionTree,
+    DetailItem,
+    ParameterDetail,
 )
 from teddy_executor.core.domain.models.plan import ActionData, ActionType
 
@@ -63,21 +64,44 @@ async def test_reviewer_app_shows_context_aggregate_detail(env):
     )
 
     async with app.run_test() as pilot:
+        from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
+            CONTEXT_ROOT,
+        )
+
         # 1. Select Context Root (Initial focus)
-        # Expected: Aggregate view with totals
+        # Expected: the total alone - the breakdown belongs to a scope row.
         await pilot.pause()
+        await pilot.pause()
+        tree = app.query_one(ActionTree)
+        context_root = next(
+            child for child in tree.root.children if child.data == CONTEXT_ROOT
+        )
+        tree.jump_to_node(context_root)
+        tree.focus()
         await pilot.pause()
         pane = app.query_one(ParameterDetail)
         content = "\n".join(str(getattr(child, "data", "")) for child in pane.children)
 
-        assert "Total Context" in content
+        assert [item.data["key"] for item in app.query(DetailItem)] == [
+            "Context",
+            "Model",
+            "Session Cost",
+        ]
         assert "3.5k / 128k tokens" in content
-        assert "• System" in content
-        assert "2.0k" in content
-        assert "• Session" in content
-        assert "1.0k" in content
-        assert "• Turn" in content
-        assert "0.5k" in content
+
+        # 2. The System scope row states the total plus the breakdown.
+        await pilot.press("down")
+        await pilot.pause()
+        await pilot.pause()
+        detail_map = {
+            item.data["key"]: item.data["val"] for item in app.query(DetailItem)
+        }
+
+        assert detail_map["Context"] == "3.5k / 128k tokens"
+        assert detail_map["• System"] == "2.0k"
+        assert detail_map["• Session"] == "1.0k"
+        assert detail_map["• Turn"] == "0.5k"
+        assert detail_map["• History"] == "0.0k"
 
 
 @pytest.mark.anyio
@@ -309,18 +333,39 @@ async def test_reviewer_app_shows_history_row_in_context_aggregate_detail(env):
     )
 
     async with app.run_test() as pilot:
+        from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
+            CONTEXT_ROOT,
+        )
+
         await pilot.pause()
+        await pilot.pause()
+        tree = app.query_one(ActionTree)
+        context_root = next(
+            child for child in tree.root.children if child.data == CONTEXT_ROOT
+        )
+        tree.jump_to_node(context_root)
+        tree.focus()
         await pilot.pause()
         pane = app.query_one(ParameterDetail)
         content = "\n".join(str(getattr(child, "data", "")) for child in pane.children)
 
-        assert "Total Context" in content
+        assert [item.data["key"] for item in app.query(DetailItem)] == [
+            "Context",
+            "Model",
+            "Session Cost",
+        ]
         assert "9.2k / 32k tokens" in content
-        assert "• System" in content
-        assert "1.0k" in content
-        assert "• Session" in content
-        assert "0.0k" in content  # history file excluded from Session total
-        assert "• Turn" in content
-        assert "2.5k" in content  # history file excluded from Turn total
-        assert "• History" in content
-        assert "5.7k" in content  # 1200 + 4500 = 5700 -> 5.7k
+
+        # The System scope row states the total plus the breakdown, with
+        # this session's own turn files counted away from their scopes.
+        await pilot.press("down")
+        await pilot.pause()
+        await pilot.pause()
+        detail_map = {
+            item.data["key"]: item.data["val"] for item in app.query(DetailItem)
+        }
+
+        assert detail_map["• System"] == "1.0k"
+        assert detail_map["• Session"] == "0.0k"
+        assert detail_map["• Turn"] == "2.5k"
+        assert detail_map["• History"] == "5.7k"

@@ -17,8 +17,21 @@ from teddy_executor.adapters.inbound.textual_plan_reviewer_helpers import (
     needs_external_editor,
     populate_context_detail,
 )
+from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
+    CONTEXT_ROOT,
+    SYSTEM_LABEL,
+)
 from teddy_executor.adapters.inbound.textual_plan_reviewer_widgets import DetailItem
 from tests.harness.setup.context_scenarios import COSTED_SESSION
+
+
+def _detail_map(pane: list) -> dict[str, object]:
+    """Read a populated pane as a keyed map of its rows."""
+    return {
+        item.data["key"]: item.data["val"]
+        for item in pane
+        if isinstance(item, DetailItem)
+    }
 
 
 def test_format_action_log_success():
@@ -73,8 +86,6 @@ def test_populate_context_detail_shows_merged_system_line():
     """
     # Arrange
     app = SimpleNamespace()
-    pane = []
-    data = {"type": "CONTEXT_ROOT"}
 
     # Create a ProjectContext with content_tokens and selected items
     app.project_context = ProjectContext(
@@ -109,30 +120,29 @@ def test_populate_context_detail_shows_merged_system_line():
         total_window=128000,
     )
 
-    # Act
-    populate_context_detail(app, pane, data)
+    # Act - the Context root states the total alone; a scope row adds the
+    # breakdown.
+    root_pane = []
+    populate_context_detail(app, root_pane, CONTEXT_ROOT)
+    root_map = _detail_map(root_pane)
 
-    # Assert
-    # Extract DetailItem values from the pane
-    detail_map = {
-        item.data["key"]: item.data["val"]
-        for item in pane
-        if isinstance(item, DetailItem)
-    }
+    scope_pane = []
+    populate_context_detail(app, scope_pane, SYSTEM_LABEL)
+    detail_map = _detail_map(scope_pane)
 
-    # Total Context should be content_tokens + system_prompt_tokens
-    # 1000 + 500 = 1500 -> 1.5k / 128k tokens
-    assert "Total Context" in detail_map
-    assert "1.5k / 128k tokens" in detail_map["Total Context"]
+    # Assert - the total is content_tokens + system_prompt_tokens
+    # 1000 + 500 = 1500 -> 1.5k / 128k tokens, stated on both payloads
+    assert root_map["Context"] == "1.5k / 128k tokens"
+    assert "• System" not in root_map
+    assert detail_map["Context"] == "1.5k / 128k tokens"
 
     # System should be (system_prompt_tokens + system_info_tokens)
     # system_info_tokens = content_tokens - sum(selected_item_tokens)
     # = 1000 - (100 + 50 + 25) = 825
     # System = 500 + 825 = 1325 -> 1.3k
-    assert "• System" in detail_map
-    assert "1.3k" in detail_map["• System"]
+    assert detail_map["• System"] == "1.3k"
 
-    # Session, Turn, History should remain unchanged
+    # Session, Turn, History remain in the breakdown
     assert "• Session" in detail_map
     assert "• Turn" in detail_map
     assert "• History" in detail_map
@@ -146,8 +156,6 @@ def test_populate_context_detail_system_info_tokens_equals_content_tokens_when_n
     """
     # Arrange
     app = SimpleNamespace()
-    pane = []
-    data = {"type": "CONTEXT_ROOT"}
 
     # Create a ProjectContext with content_tokens but NO selected items
     app.project_context = ProjectContext(
@@ -169,24 +177,17 @@ def test_populate_context_detail_system_info_tokens_equals_content_tokens_when_n
     )
 
     # Act
-    populate_context_detail(app, pane, data)
+    scope_pane = []
+    populate_context_detail(app, scope_pane, SYSTEM_LABEL)
+    detail_map = _detail_map(scope_pane)
 
-    # Assert
-    detail_map = {
-        item.data["key"]: item.data["val"]
-        for item in pane
-        if isinstance(item, DetailItem)
-    }
-
-    # Total Context should be content_tokens + system_prompt_tokens
-    assert "Total Context" in detail_map
-    assert "1.5k / 128k tokens" in detail_map["Total Context"]
+    # Assert - a scope row states the total plus the breakdown
+    assert detail_map["Context"] == "1.5k / 128k tokens"
 
     # System should be (system_prompt_tokens + system_info_tokens)
     # system_info_tokens = content_tokens - 0 = 1000
     # System = 500 + 1000 = 1500 -> 1.5k
-    assert "• System" in detail_map
-    assert "1.5k" in detail_map["• System"]
+    assert detail_map["• System"] == "1.5k"
 
 
 def test_inline_param_budget_is_one_hundred_characters():
@@ -214,8 +215,38 @@ def test_needs_external_editor(value: str, expected: bool):
     assert needs_external_editor(value) is expected
 
 
-def test_the_context_root_states_the_model_provider_and_session_cost():
-    """A reviewer sees who answers and what the session has spent before approving."""
+@pytest.mark.parametrize(
+    ("model_name", "expected"),
+    [
+        pytest.param(
+            "openrouter/~deepseek/deepseek-flash-latest",
+            "openrouter/~deepseek/deepseek-flash-latest",
+            id="known-provider",
+        ),
+        pytest.param("gpt-4o", "gpt-4o", id="provider-less"),
+        pytest.param("Unknown", "Unknown", id="unresolved"),
+    ],
+)
+def test_the_context_root_states_one_combined_model_row(model_name, expected):
+    """The provider rides on the model row, and only when one was derived.
+
+    A LiteLLM provider prefix is optional, so a provider-less model states
+    its bare name and an unresolved one states ``Unknown`` rather than
+    inventing a provider.
+    """
+    app = SimpleNamespace()
+    pane = []
+    app.project_context = ProjectContext(header="H", content="C", model_name=model_name)
+
+    populate_context_detail(app, pane, CONTEXT_ROOT)
+
+    detail_map = _detail_map(pane)
+    assert detail_map["Model"] == expected
+    assert "Provider" not in detail_map
+
+
+def test_the_context_root_states_the_session_cost():
+    """A reviewer sees what the session has spent before approving."""
     app = SimpleNamespace()
     pane = []
     app.project_context = ProjectContext(
@@ -225,34 +256,70 @@ def test_the_context_root_states_the_model_provider_and_session_cost():
         session_cost=COSTED_SESSION.session_cost,
     )
 
-    populate_context_detail(app, pane, {"type": "CONTEXT_ROOT"})
+    populate_context_detail(app, pane, CONTEXT_ROOT)
 
-    detail_map = {
-        item.data["key"]: item.data["val"]
-        for item in pane
-        if isinstance(item, DetailItem)
-    }
-    assert detail_map["Model"] == "~deepseek/deepseek-flash-latest"
-    assert detail_map["Provider"] == "openrouter"
-    assert detail_map["Session Cost"] == "$0.4200"
+    assert _detail_map(pane)["Session Cost"] == "$0.4200"
 
 
-def test_the_context_root_states_placeholders_for_an_unresolved_identity_and_an_unrecorded_cost():
-    """An unresolved model and an unmeasured turn render placeholders, never blanks."""
+def test_an_unrecorded_cost_renders_an_honest_placeholder():
+    """An unmeasured turn states ``$???`` rather than a fabricated zero."""
     app = SimpleNamespace()
     pane = []
     app.project_context = ProjectContext(header="H", content="C")
 
-    populate_context_detail(app, pane, {"type": "CONTEXT_ROOT"})
+    populate_context_detail(app, pane, CONTEXT_ROOT)
 
-    detail_map = {
-        item.data["key"]: item.data["val"]
-        for item in pane
-        if isinstance(item, DetailItem)
-    }
-    assert detail_map["Model"] == "Unknown"
-    assert detail_map["Provider"] == "unknown"
-    assert detail_map["Session Cost"] == "$???"
+    assert _detail_map(pane)["Session Cost"] == "$???"
+
+
+class _StubSessionManager:
+    """A session manager answering one turn's persisted usage pair."""
+
+    def __init__(self, meta: dict[str, int]) -> None:
+        self._meta = dict(meta)
+
+    def load_turn_meta(self, turn_dir: str) -> dict[str, int]:
+        return dict(self._meta)
+
+
+def test_the_context_root_states_the_cached_share_from_the_turn_metadata():
+    """The panel states the cache share the console already renders.
+
+    Both surfaces derive it from the reviewed turn's cumulative token
+    pair, which the reviewer reads through the session manager it
+    already holds.
+    """
+    app = SimpleNamespace()
+    pane = []
+    app.project_context = ProjectContext(
+        header="H", content="C", model_name="openai/gpt-4o", session_cost=0.1234
+    )
+    app.plan = SimpleNamespace(plan_path=".teddy/sessions/s/01/plan.md")
+    app._session_manager = _StubSessionManager(
+        {"cumulative_prompt_tokens": 1000, "cumulative_cached_tokens": 250}
+    )
+
+    populate_context_detail(app, pane, CONTEXT_ROOT)
+
+    assert _detail_map(pane)["Session Cost"] == "$0.1234 (25% cached)"
+
+
+def test_a_payload_matching_no_branch_states_only_the_total():
+    """The total precedes the dispatch, so no unknown payload widens."""
+    app = SimpleNamespace()
+    pane = []
+    app.project_context = ProjectContext(
+        header="H",
+        content="C",
+        system_prompt_tokens=500,
+        content_tokens=1000,
+        total_window=128000,
+    )
+
+    populate_context_detail(app, pane, None)
+
+    assert [item.data["key"] for item in pane] == ["Context"]
+    assert pane[0].data["val"] == "1.5k / 128k tokens"
 
 
 def _labelled_item(selected: bool) -> ContextItem:

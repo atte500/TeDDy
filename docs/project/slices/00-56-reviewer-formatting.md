@@ -94,7 +94,7 @@ Every module below pins a shape this slice retires, so it moves inside the deliv
 - [x] **Migration** - Route `PlanningService._display_telemetry`, `PromptManager._find_prompt_file`, and `prompts._search_prompt_in_dir` through the two new helpers, keeping every existing assertion green.
 - [x] **Adapter** - Drop the literal label gutters in `format_system_prompt_label`, `format_context_item_label`, and the empty-scope `(None)` placeholder, migrating the `"  src/core.py"` expectation in `test_reviewer_app_core.py`.
 - [x] **Adapter** - Switch all three `format_node_label` branches to the en dash separator, migrating the colon expectations in `test_reviewer_app_core.py` and `test_tui_label_formatting.py`.
-- [ ] **Adapter** - Branch `populate_context_detail` so the Context root renders the total, the combined `Model`, and the cached share, category roots render the total plus the breakdown, and any other payload renders the total alone, migrating the `Total Context` and `Provider` assertions across the four modules that pin them.
+- [x] **Adapter** - Branch `populate_context_detail` so the Context root renders the total, the combined `Model`, and the cached share, category roots render the total plus the breakdown, and any other payload renders the total alone, migrating the `Total Context` and `Provider` assertions across the four modules that pin them.
 - [ ] **Adapter** - Add `is_system_row`, widen the `edit_details` gate to `HISTORY_LABEL`, and route the persona leaf to its session prompt file and the History root to the reviewed turn's `input.md`, extending the openable-node gate test.
 - [ ] **Adapter** - Declare the `#rationale-content` padding reset and invert the stylesheet assertion that currently requires the declaration to be absent.
 - [ ] **Refactor** - Consolidate the migrated test modules onto the shared reviewer harness seams and delete assertions that pin the retired shapes.
@@ -163,6 +163,19 @@ That migration forced one assertion to be reshaped. The old negative check named
 Two pre-existing facts bounded the Red step. `get_action_summary` reads `action.description` before falling back to `params`, which is why the fixture needs no `params` entry. And no third module pinned the colon: `test_reviewer_move_delete_rendering.py` asserts only label ordering by index, and `test_tui_content_harvest.py`'s `CREATE:`/`EXECUTE:` occurrences are docstrings.
 
 The en dash is introduced by this fix, not matched from the console. `cli_formatter` still renders `[SKIPPED] {type}: {reason}` with a colon, so the reviewer's action rows now deliberately differ from the skip narration.
+
+### Context panel payload dispatch
+`populate_context_detail`'s aggregate branch was one unconditional block that appended the total, all four breakdown rows, `Model`, `Provider`, and `Session Cost` for every payload the panel received, which is why the Context root, each scope root, and the History root rendered alike. It now dispatches three ways.
+
+The total is appended **before** any dispatch, so a payload matching neither branch renders `Context` alone rather than the whole block; the no-branch test pins exactly that with a `None` payload and an exact one-key list. `CONTEXT_ROOT` returns early with one combined `Model` row and a `Session Cost` carrying `format_cached_share`. The four category labels are then the only payloads that reach the breakdown rows, so a scope root states the total plus the four `•` rows and nothing about the model or the cost.
+
+`_session_usage` reads the manager and the plan path through a `getattr` chain with defaults, because `test_context_display_helpers.py` builds the app with `create_autospec(ReviewerApp, instance=True)`, whose spec omits `__init__`-assigned attributes: a direct attribute read would raise there rather than degrade. It also rejects a non-`Mapping` metadata answer, because a `spec_mock(ISessionManager)` returns a sentinel path mock whose `int()` coercion is a fabricated token count. Absent metadata must yield `(0, 0)` and an empty suffix, never a percentage.
+
+`_model_label` collapses the two former rows into one identity. It needs only the `provider == "unknown"` branch: `split_model_identity` already maps a `None` or empty model to `("Unknown", "unknown")`, so a separate falsy guard would be dead code.
+
+Two Red-step facts cost a turn each and are worth recording. The migration's substring assertions had to become exact key-list comparisons, because `"Context" in content` is vacuously true for `"Total Context"` and the old check would have passed against the retired label. And the first Green attempt failed without touching the file: one script performed five multi-line anchored replacements and then certified itself with bare `assert text.count(...) == 1`, and an anonymous `AssertionError` cannot be attributed after the fact. The recovery was a read-only count diagnostic followed by five `EDIT` actions, which validate their FIND block against the file before executing. Multi-region production edits belong in `EDIT`.
+
+The net test delta is +5, not the +6 the Red plan predicted: the single model/provider/cost test became a three-parameter combined-`Model` test plus a separate cost test (+3), the cached-share and no-branch tests added two (+2), and the placeholder test was renamed rather than added. Three tests passed at Red as expected: the cost and unrecorded-cost tests pin invariants the aggregate already satisfied, and the unresolved-identity case already rendered `Unknown`.
 
 ## Verification
 1. **Context root panel:**
