@@ -342,7 +342,8 @@ class ExecutionOrchestrator(IRunPlanUseCase):
             )
         )
         return replace(
-            report, run_summary=replace(report.run_summary, status=RunStatus.ABORTED)
+            report,
+            run_summary=replace(report.run_summary, status=RunStatus.INTERRUPTED),
         )
 
     def _write_execution_started_marker(

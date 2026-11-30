@@ -147,7 +147,7 @@ def test_aborted_review_writes_no_marker() -> None:
 
     report = orchestrator.execute(plan=_session_plan(), require_approval=True)
 
-    assert report.run_summary.status == RunStatus.ABORTED
+    assert report.run_summary.status == RunStatus.INTERRUPTED
     assert not [event for event in events if event[0] == "write"], events
 
 

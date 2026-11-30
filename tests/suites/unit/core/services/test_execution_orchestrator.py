@@ -233,8 +233,10 @@ def test_aborted_plan_preserves_manually_executed_logs(env, mock_plan_reviewer):
     assert report.action_logs[1].status == ActionStatus.SKIPPED
     assert report.action_logs[1].details == INTERRUPT_REASON
 
-    # The run is now explicitly marked as ABORTED even if some actions were successful
-    assert report.run_summary.status == RunStatus.ABORTED
+    # The run reports an interrupt even when some actions succeeded: nothing was
+    # in flight on a reviewer quit, so the run status is an explicit producer
+    # decision rather than a value derived from an action log.
+    assert report.run_summary.status == RunStatus.INTERRUPTED
     assert report.plan_title == "Test Plan"
 
 
