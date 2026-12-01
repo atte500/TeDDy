@@ -286,3 +286,94 @@ async def test_reply_reaches_the_plan_annotation_through_the_assembled_report(  
     assert result is not None
     assert result.user_request == "Retry the tests"
     assert plan.metadata["user_request"] == "Retry the tests"
+
+
+@pytest.mark.anyio
+async def test_annotation_then_decline_writes_nothing(  # noqa: PLR0913
+    orchestrator,
+    mock_user_interactor,
+    mock_fs,
+    mock_run_plan,
+    mock_plan_parser,
+    mock_plan_validator,
+):
+    """An unconfirmed annotation is a draft, so a declined quit discards it.
+
+    The reviewer harvests the message key's text into the caller's own plan
+    metadata in memory only, so it is never a file until something writes it.
+    Declining the continuation writes nothing at all: the turn keeps its
+    reviewed plan, gains no report, and the annotation reaches no surface.
+    """
+    mock_fs.path_exists.return_value = True
+    mock_fs.read_file.return_value = "### Plan\nRationale"
+
+    plan = Plan(
+        title="Annotated Plan",
+        rationale="Rationale",
+        actions=[ActionData(type="EXECUTE", params={"command": "echo 1"})],
+        metadata={"user_request": "Draft annotation"},
+    )
+    mock_plan_parser.parse.return_value = plan
+    mock_plan_validator.validate.return_value = []
+
+    mock_run_plan.execute.return_value = create_interrupt_report()
+    mock_user_interactor.ask_question.return_value = ""
+
+    result = orchestrator.execute(plan_path="session/turn1/plan.md")
+
+    assert result is None
+    orchestrator._lifecycle_manager.persist_report.assert_not_called()
+    orchestrator._lifecycle_manager.finalize_turn.assert_not_called()
+    mock_fs.write_file.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_annotation_then_reply_supersedes_the_annotation(  # noqa: PLR0913
+    orchestrator,
+    mock_user_interactor,
+    mock_fs,
+    mock_run_plan,
+    mock_plan_parser,
+    mock_plan_validator,
+):
+    """A newer explicit decision supersedes a draft annotation, once.
+
+    The assembler binds the report's metadata to the plan's own dict, so the
+    reply overwrites the draft in one place and the single ``## User Request``
+    section renders that one value. The report is assembled for real here
+    because the mocked ``run_plan`` hands back a separate dict and would pass
+    this for the wrong reason.
+    """
+    mock_fs.path_exists.return_value = True
+    mock_fs.read_file.return_value = "### Plan\nRationale"
+
+    plan = Plan(
+        title="Annotated Plan",
+        rationale="Rationale",
+        actions=[ActionData(type="EXECUTE", params={"command": "echo 1"})],
+        metadata={"user_request": "Draft annotation"},
+    )
+    mock_plan_parser.parse.return_value = plan
+    mock_plan_validator.validate.return_value = []
+
+    assembled = ExecutionReportAssembler().assemble(
+        ReportAssemblyData(
+            plan=plan,
+            action_logs=[
+                ActionLog(status=ActionStatus.SKIPPED, action_type="EXECUTE", params={})
+            ],
+            start_time=datetime.now(),
+        )
+    )
+    mock_run_plan.execute.return_value = replace(
+        assembled,
+        run_summary=replace(assembled.run_summary, status=RunStatus.INTERRUPTED),
+    )
+    mock_user_interactor.ask_question.return_value = "Actual reply"
+
+    result = orchestrator.execute(plan_path="session/turn1/plan.md")
+
+    assert result is not None
+    assert result.user_request == "Actual reply"
+    assert result.metadata is plan.metadata
+    assert plan.metadata["user_request"] == "Actual reply"
