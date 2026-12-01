@@ -258,16 +258,11 @@ class MarkdownPlanParser(IPlanParser):
     def _raise_if_rationale_fence_is_unclosed(
         self, doc: "Document", clean_content: str
     ) -> None:
-        """Name an unclosed `## Rationale` fence instead of the heading it swallowed.
+        """Name a `## Rationale` fence the plan cannot survive.
 
-        A fence closes at a matching delimiter or at the end of the document, and
-        mistletoe records no closing state, so an unclosed rationale block is
-        type-identical to a correctly closed one. Only the source text separates
-        them: a closed fence leaves a line for its own closing delimiter, while an
-        unclosed one runs through the last line of the plan. A fence that closes
-        mid-document can still be wrong — on a delimiter meant for the block below
-        it, or simply too early — which strands the plan's section heading outside
-        the reach of the top-level schema.
+        Either it never closes, or it closes before the section heading. Closure
+        is measured against the source text because mistletoe records no closing
+        state; see `rationale_fence_closure` in the component design.
         """
         from mistletoe.block_token import CodeFence, Heading
 
@@ -307,21 +302,12 @@ class MarkdownPlanParser(IPlanParser):
     def _raise_if_rationale_fence_ended_early(
         self, doc: "Document", opening_line: int, closer_line: int
     ) -> None:
-        """Name a rationale fence that closed before the plan's section heading.
+        """Name a rationale fence that closed on a foreign delimiter or too early.
 
-        A rationale ends correctly when the next top-level node is the
-        `## Action Plan` or `## Message` heading. Two other arrangements still let
-        the fence find a closer and look closed to the source arithmetic:
-
-        - it closes on the delimiter meant to open the block below it, keeping
-          that block's section heading inside the rationale as body text;
-        - it closes before the rationale ends, leaving the rationale's own
-          subsections at top level and stranding the section heading the same way.
-
-        Only an already-broken plan reaches this check, because one carrying a real
-        section heading returns at once, so a rationale that quotes an example plan
-        stays valid. A closed-but-truncated plan returns earlier still, on the child
-        count, so it keeps its own missing-heading diagnostic.
+        Either the fence closes on the delimiter meant to open the block below it,
+        or it closes before the rationale ends; both strand the section heading.
+        Only an already-broken plan reaches this check, and a closed-but-truncated
+        plan returns earlier on the child count, keeping its own diagnostic.
         """
         from mistletoe.block_token import CodeFence, Heading
 
