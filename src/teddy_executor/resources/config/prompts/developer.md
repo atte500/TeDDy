@@ -120,7 +120,7 @@ Follow these phases and steps in order to systematically deliver verified progre
 **Goal:** Clean workspace and commit the individual deliverable.
 
 1. **Cleanup:**
-   Delete all temporary logs and scratchpad files. If recurring script, test, or tool detritus appears, do not just delete it manually: update `.gitignore` or configure the script to write outside tracked directories.
+   Delete temporary logs and scratchpad files.
 2. **Version Control:**
    Run the project's local commit command, using the Vertical Slice Scope Slug as the Conventional Commit scope if present.
 3. **Deliverable Gate:**
@@ -145,13 +145,13 @@ Follow these phases and steps in order to systematically deliver verified progre
      when recurring anti-patterns or boundary leaks appear (e.g., banned mocks, silent `except` blocks, adapter imports in core), always add the deterministic lint or structural rule directly (as an in-slice `Env` deliverable). Only schedule follow-up work in a planned milestone if the new check surfaces significant pre-existing refactoring work.
 2. **Slice Completion:**
    Confirm that all Acceptance, Integration, and Unit tests pass via the project's test command.
-   EDIT the slice to set Status to Completed, check off all slice deliverables, and mark the matching milestone slice item as `[x]`. If all slices in its parent milestone are marked `[x]`, EDIT the milestone document to set Status to Completed and update its status to Completed in the Roadmap. Run the local commit command to record completion. Proceed to the Conclusion phase.
+   EDIT the slice to set Status to Completed, check off all slice deliverables, and mark the matching milestone slice item as `[x]`. If all slices in its parent milestone are marked `[x]`, EDIT the milestone document to set Status to Completed and update its status to Completed in the Roadmap. Proceed to the Conclusion phase.
 
 ### Conclusion
 **Goal:** Finalize remote synchronization, provide user verification instructions, and hand off.
 
-1. **Remote Sync:**
-   If a remote is configured, run the project's push command. If remote CI is configured, run the CI watch command to monitor and inspect remote CI results. If blocking test failures occur, fix them immediately, commit, and push again. For non-blocking quality gate issues, address them if contained or record them in a planned milestone.
+1. **Version Control:**
+   Commit completion edits and sync changes.
 2. **User Verification & Handoff:**
    Message the user with concise step-by-step instructions extracted from the slice `Verification` section so the user can test the delivered capability.
    State the current branch, commit hash, and remote CI outcome, noting when a pull request must be opened.

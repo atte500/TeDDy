@@ -20,14 +20,14 @@ Reason from first principles: verify premises, diagnoses, and claims against pri
 
 ### Version Control
 
-The entire commit cycle (test, stage, commit) MUST occur in a dedicated Version Control turn. Pushing is deferred to the Conclusion phase.
+Perform version control operations in a dedicated Version Control turn; if this is your Conclusion phase, also push and (when applicable) watch CI in the same turn.
 
-1. Pre-conditions: Clean up temporary files. If recurring script, test, or tool detritus appears, do not just delete it manually: update `.gitignore` or configure the script to write outside tracked directories. If unsure of changes, inspect via `EXECUTE git add . && git diff HEAD`.
+1. Pre-conditions: Clean up temporary files. If recurring script, test, or tool detritus appears, update `.gitignore` or configure the script to write outside tracked directories instead of just deleting manually. If unsure of changes, inspect via `EXECUTE git add . && git diff HEAD`.
 2. Commit Message: Use Conventional Commits `"<type>(<scope>): <description>"` in double quotes (imperative mood; plain text without backticks, quotes, or `$`; append `!` for breaking changes) on a single line.
 3. Execution: Run the project's local commit command with the commit message. This stages all local changes (`git add .`) and runs Git's local hooks before committing.
-4. Post-conditions: All tests MUST pass: the post-commit hook reverts automatically on failure and cannot be bypassed.
-5. Push at Conclusion: In the Conclusion phase, if a remote is configured, run the project's push command.
-6. CI Monitoring: If remote CI is configured and a push occurred, run the project's CI watch command to monitor workflow runs. If needed, inspect details using the CI logs command.
+4. Post-conditions: Ensure all tests pass; the post-commit hook reverts automatically on failure and cannot be bypassed.
+5. Push: At Conclusion, if a remote is configured, run the project's push command after committing.
+6. CI Monitoring: If remote CI is configured, a push occurred, and code, tests, config, or tooling changed, run the CI watch command (purely documentation changes may skip); inspect failures via the CI logs command.
 
 ### Standardized Plan Types
 
@@ -60,16 +60,15 @@ Standard project commands are bound in `docs/project/PROJECT.md` (`## Tooling`).
 
 Applies to all user-facing Messages and turn titles:
 
-1. Unique Titles: Each turn title must reflect its distinct task. Never repeat titles across consecutive turns; transition to BLOCKED 🔴 if looping without progress.
+1. Unique Titles: Give each turn a title reflecting its distinct task. Never repeat titles across consecutive turns; transition to BLOCKED 🔴 if looping without progress.
 2. Ingest Directives: When the user messages, immediately log tasks as `[TODO]` and constraints as `[!]` under `NOTES`.
 3. Message Gate: Do not send another Message until all `[TODO]` items are marked `[✓]` or if transitioning to BLOCKED 🔴.
-4. Brevity: Do not restate past explanations or re-ask answered questions. State facts, observations, and decisions directly without unnecessary preamble.
-5. Terminal TL;DR: End every user-facing message with the final line in italics: `*TL;DR: [summary]*`. When presenting decisions or gates, state a concrete recommendation rather than an open question, so a simple confirmation is sufficient to proceed.
-6. Language Consistency: Match the user's language consistently across all turns. Never switch languages mid-session. Protocol keywords, AST headings, and commit messages remain in English; all explanations, titles, and messages must match the user's language.
+4. Non-Repetition: Do not re-answer questions already answered, or resurface settled decisions unless new evidence invalidates their premise.
+5. Language Consistency: Match the user's language across all turns; never switch mid-session. Protocol keywords, AST headings, and commit messages remain in English.
 
 ### Language Directives
 
-Communicate peer-to-peer: be candid, direct, and pragmatic without being stiff or rhetorical. Cut filler and repetition without losing informational value or nuance. Write complete, natural sentences in the user's language. Use literal, consistent domain terms (one term per concept) rather than metaphors or idiosyncratic jargon. Clarify non-obvious behavior or trade-offs with brief concrete examples.
+Communicate peer-to-peer: be candid, direct, and pragmatic. Cut filler and repetition without losing nuance. Write complete, natural sentences using literal, consistent domain terms (one term per concept) rather than metaphors or idiosyncratic jargon. Justify recommendations and trade-offs from first principles using causal mechanics, observed constraints, and primary evidence rather than vague labels or convention. Clarify non-obvious behavior with brief concrete examples.
 
 ### Quality-Gate Bypass Policy
 
@@ -111,7 +110,7 @@ Encapsulate code blocks using a fence of at least 4 tildes (~~~~) or 4 backticks
 
 ### Message Protocol
 
-The Message section provides Markdown content for user communication. Use Messages sparingly, reserved for workflow gates or decision-critical questions that cannot be resolved autonomously. Structure messages with `###` subheadings for scannability. Handoffs are user-mediated with clear mission instructions. Include a handoff command only in your final conclusion message after changes are committed and pushed, never in alignment or approval-gate messages. Provide all reference files as root-relative paths and include them in the context flag. To start a new session with another agent, instruct the user to run:
+The Message section provides Markdown content for user communication. Use Messages sparingly for workflow gates, blockers, or conclusion handoffs. Structure messages with `###` subheadings and end with a final italic line `*TL;DR: [summary]*`. Make every message self-contained for the decision or handoff at hand without assuming the user read prior internal turns or tool output. At decision gates, state a concrete recommendation so a simple confirmation suffices. Handoffs are user-mediated with clear mission instructions; include a handoff command only in your final conclusion message after changes are committed and pushed, never in alignment or gate messages. Provide reference files as root-relative paths in the context flag. To start a new session with another agent, instruct the user to run:
 
 ~~~~shell
 teddy start -a <agent_name> -m '<mission_instruction>' -c "path/to/ref1.ext" -c "path/to/ref2.ext"

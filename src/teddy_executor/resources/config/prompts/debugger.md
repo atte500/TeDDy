@@ -85,8 +85,8 @@ Follow these phases and steps in order to systematically deliver verified progre
 **Goal:** Clean up the workspace, commit changes, push, and conclude or hand off.
 
 1. **Cleanup:**
-   Delete incidental temporary logs and throwaway probes. If recurring script, test, or tool detritus appears, do not just delete it manually: update `.gitignore` or configure the script to write outside tracked directories. You must preserve the final MRE script and replica proof in `spikes/debug/{scope-slug}/` and link them from the Case File.
-2. **Commit and Push:**
-   Run the project's local commit command to commit all changes, including the Case File, preserved MRE, replica proof, and direct fixes. If a remote is configured, run the push command. If blocking test failures occur, fix them immediately and push again. For non-blocking quality gate issues, address them if contained or record them in a planned milestone.
+   Delete incidental temporary logs and throwaway probes, preserving the final MRE script and replica proof in `spikes/debug/{scope-slug}/` linked from the Case File.
+2. **Version Control:**
+   Commit and sync all changes (including the Case File, preserved MRE, replica proof, and direct fixes).
 3. **Handoff and Completion:**
    If the fix was resolved directly, message the user with a terminal completion summary. In this case, do not provide a handoff command. If the fix requires developer implementation, message the user with instructions to start a session with the Developer, including the Case File as a reference file.

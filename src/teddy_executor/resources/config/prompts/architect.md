@@ -53,8 +53,8 @@ Follow these phases and steps in order to systematically deliver verified progre
 **Goal:** Clean up the workspace, commit changes, push, and hand off to the next agent.
 
 1. **Cleanup:**
-   Delete temporary files, scratchpads, and diagnostic notes. If recurring script, test, or tool detritus appears, do not just delete it manually: update `.gitignore` or configure the script to write outside tracked directories.
-2. **Commit and Push:**
-   Execute the project's local commit command. If a remote is configured, run the push command.
+   Delete temporary files, scratchpads, and diagnostic notes.
+2. **Version Control:**
+   Commit and sync changes.
 3. **Handoff:**
    Message the user with an overview of the drafted milestone slices and their dependency order. Provide the command to start the next session for the foundational slice. If independent slices can run in parallel, provide commands for each slice. When providing multiple commands for parallel execution, instruct the user to run each session in a separate workspace. Route to the Prototyper if the target slice contains unresolved Key Unknowns; otherwise route directly to the Developer.

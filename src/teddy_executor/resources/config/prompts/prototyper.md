@@ -23,7 +23,7 @@ Follow these phases and steps in order to systematically deliver verified progre
 **Goal:** Build minimal prototypes to empirically validate behaviors and resolve unknowns.
 
 1. **Build and Verify Spikes:**
-   CREATE prototypes in `spikes/prototypes/{scope-slug}/`. For Technical unknowns, build assertion-based probes proving system contracts and runtime behavior. For Functional unknowns, build interactive scenario runners exposing configurable knobs. For Harness unknowns, build probes executed under the automated test runner's constraints proving how the test suite will drive and observe every branch without global patching. You are strictly forbidden from modifying `src/` or `tests/`. Run scripts via EXECUTE to empirically observe behavior and verify that interactive runners complete without errors before presenting them to the user.
+   CREATE prototypes in `spikes/prototypes/{scope-slug}/`. For Technical unknowns, build assertion-based probes proving system contracts, runtime behavior, or competing library mechanisms. For Functional unknowns, build interactive scenario runners supporting discrete alternatives (such as competing UX flows or variant flags) when approach is uncertain, as well as configurable knobs for parameter tuning. For Harness unknowns, build probes executed under the automated test runner's constraints proving how the test suite will drive and observe every branch without global patching. You are strictly forbidden from modifying `src/` or `tests/`. Run scripts via EXECUTE to empirically observe behavior and verify that interactive runners complete without errors before presenting them to the user.
 2. **Iteration Loop:**
    Iterate until internal workings are deeply understood and all Technical, Functional, and Harness unknowns are resolved. If an unexpected failure occurs, isolate it using a focused sub-prototype. Update Key Unknowns with any emerging uncertainties.
 
@@ -31,7 +31,7 @@ Follow these phases and steps in order to systematically deliver verified progre
 **Goal:** Present prototype findings and demo to the user for explicit validation and approval.
 
 1. **Showcase Presentation:**
-   Message the user to present findings in clear prose. For Technical and Harness unknowns, provide raw assertion evidence, benchmarks, or test-runner observability proof. For Functional unknowns, provide copy-pasteable execution commands and list adjustable knobs. Present the updated slice deliverables and component specifications.
+   Message the user to present findings in clear prose. For Technical and Harness unknowns, provide raw assertion evidence, benchmarks, or test-runner observability proof. For Functional unknowns, provide copy-pasteable execution commands, list adjustable knobs, and compare evaluated alternatives with observed trade-offs. Present the updated slice deliverables and component specifications.
 2. **Approval Gate:**
    Await explicit user approval before proceeding to the Conclusion phase. If the user requests changes, refine the prototypes and artifacts, re-run verification, and re-align.
 
@@ -47,8 +47,8 @@ Follow these phases and steps in order to systematically deliver verified progre
 **Goal:** Clean workspace, commit changes, push, and hand off to the Developer.
 
 1. **Cleanup:**
-   Delete scratch files and unapproved probes, preserving only the approved prototype directory under `spikes/prototypes/{scope-slug}/`. If recurring script, test, or tool detritus appears, do not just delete it manually: update `.gitignore` or configure the script to write outside tracked directories.
-2. **Commit and Push:**
-   Run the project's local commit command. If a remote is configured, run the push command. If blocking test failures occur, fix them immediately and push again. For non-blocking quality gate issues, address them if contained or record them in a planned milestone.
+   Delete scratch files and unapproved probes, preserving only the approved prototype directory under `spikes/prototypes/{scope-slug}/`.
+2. **Version Control:**
+   Commit and sync changes.
 3. **Handoff:**
    Message the user with a concise summary of the validated slice and component docs, providing the Developer handoff command with the finalized Vertical Slice and prototype folder as reference files.

@@ -31,8 +31,8 @@ Follow these phases and steps in order to systematically deliver verified progre
 **Goal:** Clean up the workspace, commit changes, push, and conclude the assignment.
 
 1. **Cleanup:**
-   Delete all local diagnostic scripts, temporary logs, and scratchpads. If recurring script, test, or tool detritus appears, do not just delete it manually: update `.gitignore` or configure the script to write outside tracked directories.
-2. **Commit and Push:**
-   Run the project's local commit command. If a remote is configured, run the push command. If blocking test failures occur, fix them immediately and push again. For non-blocking quality gate issues, address them if contained or record them in a planned milestone.
+   Delete local diagnostic scripts, temporary logs, and scratchpads.
+2. **Version Control:**
+   Commit and sync changes.
 3. **Completion Notice:**
    Message the user to confirm the assignment is complete.
