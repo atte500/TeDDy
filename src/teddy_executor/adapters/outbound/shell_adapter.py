@@ -34,17 +34,19 @@ class ShellAdapter(IShellExecutor):
         max_execute_lines: int = 100,
         interrupt_guard: Any = None,
         platform: Optional[str] = None,
-        run_command: Optional[Callable[..., Any]] = None,
+        popen: Optional[Callable[..., Any]] = None,
     ):
         self._command_builder = command_builder or ShellCommandBuilder()
         self.max_execute_lines = max_execute_lines
-        self._popen = subprocess.Popen
-        # The host platform and the command runner are injected so both the
-        # POSIX and the Windows termination branch are drivable on any runner,
-        # as an ambient-environment gate must be. The composition root supplies
-        # the real host explicitly.
+        # One spawn seam covers every process this adapter launches: the command
+        # itself and the Windows tree kill. Resolving a spawn primitive from a
+        # module global mid-logic would let a globally patched `subprocess.Popen`
+        # intercept behaviour the adapter owns.
+        self._popen = popen or subprocess.Popen
+        # The host platform is injected so both the POSIX and the Windows
+        # termination branch are drivable on any runner, as an
+        # ambient-environment gate must be.
         self._platform = platform or sys.platform
-        self._run_command = run_command or subprocess.run
         # Optional two-phase interrupt guard (Bug 58 Option B): when injected, an
         # in-flight command is terminated promptly on a user interrupt; when
         # absent (None) the legacy single blocking communicate() is used, so
@@ -267,18 +269,26 @@ class ShellAdapter(IShellExecutor):
 
         The tree must die before the timeout handler drains the pipes, because a
         surviving grandchild keeps the stdout write end open and the output the
-        command already flushed unreadable. ``taskkill`` can be missing or
-        refused, in which case the direct child is killed instead: less than the
-        whole tree, but the command still ends.
+        command already flushed unreadable. ``taskkill`` can be missing, refuse
+        the kill, or hang, in which case the direct child is killed instead:
+        less than the whole tree, but the command still ends.
         """
         try:
-            self._run_command(
+            killer = self._popen(
                 ["taskkill", "/F", "/T", "/PID", str(process.pid)],
-                capture_output=True,
-                check=False,
-                timeout=_TASKKILL_TIMEOUT_SECONDS,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
             )
-        except (OSError, subprocess.TimeoutExpired):
+        except OSError:
+            process.kill()
+            return
+        try:
+            return_code = killer.wait(timeout=_TASKKILL_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            killer.kill()
+            process.kill()
+            return
+        if return_code != 0:
             process.kill()
 
     def _await_process(

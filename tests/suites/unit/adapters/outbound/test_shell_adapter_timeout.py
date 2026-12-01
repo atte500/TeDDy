@@ -12,62 +12,55 @@ async def test_execute_timeout_does_not_reset_terminal():
     Ensures that ShellAdapter does NOT call _restore_terminal_state on timeout,
     as this corrupts the active TUI session.
     """
-    adapter = ShellAdapter()
+    process = MagicMock()
+    process.pid = 999999  # Prevent os.killpg(MagicMock(), ...) which resolves to PID 1 and kills the CI worker
+    process.communicate.side_effect = subprocess.TimeoutExpired(cmd="test", timeout=0.1)
 
-    with patch("subprocess.Popen") as mock_popen:
-        process = MagicMock()
-        process.pid = 999999  # Prevent os.killpg(MagicMock(), ...) which resolves to PID 1 and kills the CI worker
+    # The spawn seam is injected, so the timeout path never launches a real
+    # process and no module global is patched.
+    adapter = ShellAdapter(popen=lambda *args, **kwargs: process)
 
-        process.communicate.side_effect = subprocess.TimeoutExpired(
-            cmd="test", timeout=0.1
-        )
-        mock_popen.return_value = process
+    with patch.object(adapter, "_restore_terminal_state") as mock_reset:
+        # We don't care about the result, just that the reset wasn't called
+        adapter.execute("sleep 5", timeout=0.1)
 
-        with patch.object(adapter, "_restore_terminal_state") as mock_reset:
-            # We don't care about the result, just that the reset wasn't called
-            adapter.execute("sleep 5", timeout=0.1)
-
-            assert not mock_reset.called, (
-                "_restore_terminal_state was called on timeout!"
-            )
+        assert not mock_reset.called, "_restore_terminal_state was called on timeout!"
 
 
 def test_execute_respects_timeout():
     """
     Asserts that the timeout parameter is passed correctly to process.communicate.
     """
-    with patch("subprocess.Popen") as mock_popen:
-        mock_process = MagicMock()
-        mock_process.pid = 999999
-        mock_process.communicate.return_value = ("stdout data", "stderr data")
-        mock_process.returncode = 0
-        mock_popen.return_value = mock_process
+    mock_process = MagicMock()
+    mock_process.pid = 999999
+    mock_process.communicate.return_value = ("stdout data", "stderr data")
+    mock_process.returncode = 0
 
-        adapter = ShellAdapter()
+    # The spawn seam is injected, so no module global is patched and the
+    # captured primitive cannot be intercepted after construction.
+    adapter = ShellAdapter(popen=lambda *args, **kwargs: mock_process)
 
-        # Act
-        timeout_threshold = 10
-        adapter.execute("echo test", timeout=timeout_threshold)
+    # Act
+    timeout_threshold = 10
+    adapter.execute("echo test", timeout=timeout_threshold)
 
-        # Assert
-        mock_process.communicate.assert_called_once_with(timeout=timeout_threshold)
+    # Assert
+    mock_process.communicate.assert_called_once_with(timeout=timeout_threshold)
 
 
 def test_execute_works_without_timeout():
     """
     Asserts that the adapter still works without a timeout (defaults to None).
     """
-    with patch("subprocess.Popen") as mock_popen:
-        mock_process = MagicMock()
-        mock_process.pid = 999999
-        mock_process.communicate.return_value = ("stdout data", "stderr data")
-        mock_process.returncode = 0
-        mock_popen.return_value = mock_process
+    mock_process = MagicMock()
+    mock_process.pid = 999999
+    mock_process.communicate.return_value = ("stdout data", "stderr data")
+    mock_process.returncode = 0
 
-        adapter = ShellAdapter()
-        adapter.execute("echo test")
+    adapter = ShellAdapter(popen=lambda *args, **kwargs: mock_process)
+    adapter.execute("echo test")
 
-        mock_process.communicate.assert_called_once_with(timeout=None)
+    mock_process.communicate.assert_called_once_with(timeout=None)
 
 
 def test_execute_handles_timeout_with_partial_output():

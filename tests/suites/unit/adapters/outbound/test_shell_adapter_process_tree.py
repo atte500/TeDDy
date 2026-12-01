@@ -7,7 +7,7 @@ leaves the write end open, the drain after the kill never reaches EOF, and the
 output already flushed is discarded — the run then reports a bare timeout
 warning while the command keeps running detached. The adapter reaches the whole
 tree with ``taskkill /T`` instead, which this suite drives through the injected
-host platform and command runner rather than the operating system the suite
+host platform and process-spawn seam rather than the operating system the suite
 happens to run on.
 """
 
@@ -19,6 +19,35 @@ from typing import Any, List, Optional, Tuple
 from teddy_executor.adapters.outbound.shell_adapter import ShellAdapter
 
 PARTIAL_OUTPUT = "Partial progress\n"
+
+
+class _KillerProcess:
+    """The ``taskkill`` process stand-in: waiting on it frees the tree."""
+
+    def __init__(self, owner: "_ShellHostedProcess") -> None:
+        self._owner = owner
+        self.killed = False
+
+    def wait(self, timeout: Optional[float] = None) -> int:
+        self._owner.tree_killed = True
+        return 0
+
+    def kill(self) -> None:
+        self.killed = True
+
+
+class _HangingKillerProcess(_KillerProcess):
+    """A ``taskkill`` that never returns, so the bound must expire."""
+
+    def wait(self, timeout: Optional[float] = None) -> int:
+        raise subprocess.TimeoutExpired("taskkill", timeout or 0)
+
+
+class _RefusingKillerProcess(_KillerProcess):
+    """A ``taskkill`` that runs but reports it could not kill the tree."""
+
+    def wait(self, timeout: Optional[float] = None) -> int:
+        return 128
 
 
 class _ShellHostedProcess:
@@ -35,12 +64,30 @@ class _ShellHostedProcess:
         self.tree_killed = False
         self.direct_child_killed = False
         self.kill_commands: List[List[str]] = []
+        self.killer: Optional[_KillerProcess] = None
         self.drain_calls = 0
 
-    def run_tree_kill(self, command: List[str], **_kwargs: Any) -> None:
-        """Stands in for ``subprocess.run``: records the argv, frees the pipe."""
+    def spawn_killer(self, command: List[str], **_kwargs: Any) -> _KillerProcess:
+        """Stands in for the injected process-spawn seam: records the argv."""
         self.kill_commands.append(list(command))
-        self.tree_killed = True
+        self.killer = _KillerProcess(self)
+        return self.killer
+
+    def spawn_hanging_killer(
+        self, command: List[str], **_kwargs: Any
+    ) -> _KillerProcess:
+        """Spawns a ``taskkill`` that never returns."""
+        self.kill_commands.append(list(command))
+        self.killer = _HangingKillerProcess(self)
+        return self.killer
+
+    def spawn_refusing_killer(
+        self, command: List[str], **_kwargs: Any
+    ) -> _KillerProcess:
+        """Spawns a ``taskkill`` that reports it could not kill the tree."""
+        self.kill_commands.append(list(command))
+        self.killer = _RefusingKillerProcess(self)
+        return self.killer
 
     def communicate(self, timeout: Optional[float] = None) -> Tuple[str, str]:
         self.drain_calls += 1
@@ -61,7 +108,7 @@ def test_a_windows_timeout_kills_the_tree_so_the_partial_output_survives() -> No
     """
     # Arrange
     process = _ShellHostedProcess(pid=4242)
-    adapter = ShellAdapter(platform="win32", run_command=process.run_tree_kill)
+    adapter = ShellAdapter(platform="win32", popen=process.spawn_killer)
 
     # Act
     result = adapter._handle_timeout(process, 2.0)
@@ -85,15 +132,58 @@ def test_an_unavailable_taskkill_still_terminates_the_direct_child() -> None:
     # Arrange
     process = _ShellHostedProcess(pid=4243)
 
-    def _missing_taskkill(command: List[str], **_kwargs: Any) -> None:
+    def _missing_taskkill(command: List[str], **_kwargs: Any) -> Any:
         raise FileNotFoundError("taskkill")
 
-    adapter = ShellAdapter(platform="win32", run_command=_missing_taskkill)
+    adapter = ShellAdapter(platform="win32", popen=_missing_taskkill)
 
     # Act
     result = adapter._handle_timeout(process, 2.0)
 
     # Assert
+    assert process.direct_child_killed is True
+    assert result["stdout"] == "[ERROR: Command timed out after 2.0 seconds]"
+    assert result["return_code"] == ShellAdapter.TIMEOUT_EXIT_CODE
+
+
+def test_a_hanging_taskkill_is_killed_and_the_direct_child_falls_back() -> None:
+    """
+    Given a ``taskkill`` that never returns
+    When a Windows command times out
+    Then the tree kill is abandoned rather than waited on forever
+    And the direct child is killed instead
+    """
+    # Arrange
+    process = _ShellHostedProcess(pid=4245)
+    adapter = ShellAdapter(platform="win32", popen=process.spawn_hanging_killer)
+
+    # Act
+    result = adapter._handle_timeout(process, 2.0)
+
+    # Assert
+    assert process.killer is not None
+    assert process.killer.killed is True, "a hung taskkill was left running"
+    assert process.direct_child_killed is True
+    assert result["stdout"] == "[ERROR: Command timed out after 2.0 seconds]"
+    assert result["return_code"] == ShellAdapter.TIMEOUT_EXIT_CODE
+
+
+def test_a_refused_taskkill_falls_back_to_the_direct_child() -> None:
+    """
+    Given a ``taskkill`` that runs but reports it could not kill the tree
+    When a Windows command times out
+    Then the direct child is killed rather than left running
+    And the timeout is still reported
+    """
+    # Arrange
+    process = _ShellHostedProcess(pid=4246)
+    adapter = ShellAdapter(platform="win32", popen=process.spawn_refusing_killer)
+
+    # Act
+    result = adapter._handle_timeout(process, 2.0)
+
+    # Assert
+    assert process.kill_commands == [["taskkill", "/F", "/T", "/PID", "4246"]]
     assert process.direct_child_killed is True
     assert result["stdout"] == "[ERROR: Command timed out after 2.0 seconds]"
     assert result["return_code"] == ShellAdapter.TIMEOUT_EXIT_CODE
@@ -108,7 +198,7 @@ def test_a_posix_timeout_never_shells_out_to_taskkill() -> None:
     """
     # Arrange
     process = _ShellHostedProcess(pid=1)
-    adapter = ShellAdapter(platform="darwin", run_command=process.run_tree_kill)
+    adapter = ShellAdapter(platform="darwin", popen=process.spawn_killer)
 
     # Act
     result = adapter._handle_timeout(process, 2.0)
