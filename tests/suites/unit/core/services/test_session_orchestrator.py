@@ -364,7 +364,7 @@ def test_session_orchestrator_harvests_context_in_interactive_mode(  # noqa: PLR
     orchestrator.execute(plan_path="path/to/01/plan.md", require_approval=True)
 
     # Assert
-    assert mock_plan.metadata.get("pruned_context") == "pruned.txt"
+    assert mock_plan.metadata.get("pruned_context") == '["pruned.txt"]'
 
 
 class TestTeeGuard:

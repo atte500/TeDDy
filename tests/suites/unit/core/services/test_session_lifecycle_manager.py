@@ -57,7 +57,7 @@ def test_trigger_replan_accepts_plan_parameter(manager, container):
 def test_trigger_replan_propagates_plan_to_finalize_turn(manager, container):
     # Arrange
     mock_plan = register_mock(container, Plan)
-    mock_plan.metadata = {"pruned_context": "file_a.txt"}
+    mock_plan.metadata = {"pruned_context": '["file_a.txt"]'}
 
     # Act
     manager.trigger_replan(
@@ -73,6 +73,26 @@ def test_trigger_replan_propagates_plan_to_finalize_turn(manager, container):
     args, kwargs = manager._session_service.transition_to_next_turn.call_args
     assert kwargs.get("pruned_paths") == ["file_a.txt"], (
         "Pruned paths from plan were not propagated"
+    )
+
+
+def test_a_pruned_path_holding_a_comma_reaches_the_service_intact(manager, container):
+    # Arrange
+    mock_plan = register_mock(container, Plan)
+    mock_plan.metadata = {"pruned_context": '["docs/a,b.md"]'}
+
+    # Act
+    manager.trigger_replan(
+        plan_path="session/turn_1/plan.md",
+        errors=["err"],
+        original_plan_content="...",
+        plan=mock_plan,
+    )
+
+    # Assert
+    kwargs = manager._session_service.transition_to_next_turn.call_args.kwargs
+    assert kwargs.get("pruned_paths") == ["docs/a,b.md"], (
+        "A pruned path holding a comma must survive the transport intact"
     )
 
 

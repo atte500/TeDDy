@@ -19,6 +19,7 @@ from teddy_executor.core.ports.outbound.session_manager import (
     EXECUTION_STARTED_MARKER,
     SessionState,
 )
+from teddy_executor.core.utils.context_paths import decode_pruned_context
 from teddy_executor.core.utils.io import Tee as _Tee
 from teddy_executor.core.utils.markdown import embed_in_fence
 
@@ -834,11 +835,11 @@ class SessionLifecycleManager:
             turn_cost = meta.get("turn_cost", 0.0)
 
         # Extract manual pruning paths from plan metadata
-        pruned_paths = []
+        pruned_paths: list[str] = []
         if plan:
-            raw_pruned = plan.metadata.get("pruned_context", "")
-            if raw_pruned:
-                pruned_paths = [p.strip() for p in raw_pruned.split(",") if p.strip()]
+            pruned_paths = decode_pruned_context(
+                plan.metadata.get("pruned_context", "")
+            )
 
         return self._session_service.transition_to_next_turn(
             plan_path=plan_path,

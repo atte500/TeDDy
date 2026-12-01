@@ -8,6 +8,7 @@ and entry position carries no meaning across the three scopes that merge into
 one roster.
 """
 
+import json
 from dataclasses import dataclass
 from typing import Collection, Iterable, Sequence
 
@@ -211,3 +212,36 @@ def prune_context_entries(
         return ContextPruning(tuple(entries), False)
 
     return ContextPruning(tuple(_ordered_entries(surviving + additions)), True)
+
+
+def encode_pruned_context(paths: Sequence[str]) -> str:
+    """Render a deselection as the JSON array the next turn decodes.
+
+    A comma is a legal character in a path, so a comma-joined value corrupts any
+    path holding one. The reviewed plan's metadata is never written back to
+    ``plan.md``, so it never round-trips through the metadata list parser, which
+    is what makes a JSON payload legal in a single-line metadata value.
+    """
+    return json.dumps(list(paths))
+
+
+def decode_pruned_context(raw: str) -> list[str]:
+    """Read the paths a reviewed plan deselected, or nothing when it pruned none.
+
+    The value is asserted to be a JSON array of paths rather than split, because
+    splitting on a comma is the corruption this transport exists to remove. A
+    value that fails to parse is reported as the same contract failure, since
+    both mean the producer did not write the array this decoder reads.
+    """
+    if not raw:
+        return []
+
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        parsed = None
+
+    assert isinstance(parsed, list) and all(isinstance(path, str) for path in parsed), (
+        "pruned_context must be a JSON array of paths"
+    )
+    return parsed

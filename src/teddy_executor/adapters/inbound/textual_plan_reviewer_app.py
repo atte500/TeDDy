@@ -35,6 +35,7 @@ from teddy_executor.adapters.inbound.textual_plan_reviewer_widgets import (
     TUI_CSS,
 )
 from teddy_executor.core.services.edit_simulator import EditSimulator
+from teddy_executor.core.utils.context_paths import encode_pruned_context
 
 logger = logging.getLogger(__name__)
 
@@ -212,7 +213,9 @@ class ReviewerApp(App):
                 item.path for item in self.project_context.items if not item.selected
             ]
             if pruned_paths:
-                self.plan.metadata["pruned_context"] = ",".join(pruned_paths)
+                self.plan.metadata["pruned_context"] = encode_pruned_context(
+                    pruned_paths
+                )
             else:
                 self.plan.metadata.pop("pruned_context", None)
 

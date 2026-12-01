@@ -18,6 +18,7 @@ from teddy_executor.core.domain.models.plan import Plan
 from teddy_executor.core.ports.inbound.run_plan_use_case import IRunPlanUseCase
 from teddy_executor.core.ports.outbound.file_system_manager import IFileSystemManager
 from teddy_executor.core.services.session_replanner import SessionReplanner
+from teddy_executor.core.utils.context_paths import encode_pruned_context
 from teddy_executor.core.utils.io import Tee as _Tee
 from teddy_executor.core.utils.money import resolve_session_cost
 from teddy_executor.core.utils.paths import session_root_from_plan_path
@@ -538,7 +539,9 @@ class SessionOrchestrator(IRunPlanUseCase):
                     item.path for item in project_context.items if not item.selected
                 ]
                 if pruned_paths:
-                    plan.metadata["pruned_context"] = ",".join(pruned_paths)
+                    plan.metadata["pruned_context"] = encode_pruned_context(
+                        pruned_paths
+                    )
                 else:
                     plan.metadata.pop("pruned_context", None)
 

@@ -1,12 +1,13 @@
 import pytest
-from unittest.mock import MagicMock
 from teddy_executor.core.domain.models.plan import Plan, ActionData
 from teddy_executor.core.domain.models.project_context import (
     ProjectContext,
     ContextItem,
 )
 from teddy_executor.adapters.inbound.textual_plan_reviewer_app import ReviewerApp
+from teddy_executor.adapters.outbound.console_tooling import ConsoleToolingHelper
 from teddy_executor.core.ports.outbound.system_environment import ISystemEnvironment
+from teddy_executor.core.services.action_dispatcher import ActionDispatcher
 
 
 @pytest.mark.anyio
@@ -57,8 +58,8 @@ async def test_reviewer_app_returns_pruned_context_metadata(env):
     app = ReviewerApp(
         plan=plan,
         system_env=env.get_service(ISystemEnvironment),
-        console_tooling=MagicMock(),
-        action_dispatcher=MagicMock(),
+        console_tooling=env.mock_port(ConsoleToolingHelper),
+        action_dispatcher=env.mock_port(ActionDispatcher),
         project_context=context,
     )
 
@@ -72,7 +73,7 @@ async def test_reviewer_app_returns_pruned_context_metadata(env):
     # ReviewerApp.exit(self.plan) makes the plan the return value of app.run()
     # In run_test, we check the app instance's plan directly if it's the same object
     assert "pruned_context" in plan.metadata
-    assert plan.metadata["pruned_context"] == "pruned_1.py,pruned_2.py"
+    assert plan.metadata["pruned_context"] == '["pruned_1.py", "pruned_2.py"]'
 
 
 @pytest.mark.anyio
@@ -99,8 +100,8 @@ async def test_reviewer_app_no_pruned_context_if_all_selected(env):
     app = ReviewerApp(
         plan=plan,
         system_env=env.get_service(ISystemEnvironment),
-        console_tooling=MagicMock(),
-        action_dispatcher=MagicMock(),
+        console_tooling=env.mock_port(ConsoleToolingHelper),
+        action_dispatcher=env.mock_port(ActionDispatcher),
         project_context=context,
     )
 

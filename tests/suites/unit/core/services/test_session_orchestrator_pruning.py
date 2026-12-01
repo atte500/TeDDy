@@ -220,7 +220,7 @@ def test_execute_respects_manually_pruned_files_during_transition(
 
     plan = MagicMock(spec=Plan)
     plan.is_communication_turn.return_value = False
-    plan.metadata = {"pruned_context": "docs/stale.md,tests/temp.py"}
+    plan.metadata = {"pruned_context": '["docs/stale.md", "tests/temp.py"]'}
 
     orchestrator._plan_parser.parse.return_value = plan
     orchestrator._plan_validator.validate.return_value = []
@@ -298,7 +298,7 @@ def test_execute_programmatic_harvest_when_non_interactive(
     orchestrator.execute(plan_path=plan_path, require_approval=False)
 
     # Assert
-    assert plan.metadata.get("pruned_context") == "unselected.py"
+    assert plan.metadata.get("pruned_context") == '["unselected.py"]'
 
 
 def test_execute_programmatic_harvest_clean_pop_when_none_pruned(
@@ -315,7 +315,7 @@ def test_execute_programmatic_harvest_clean_pop_when_none_pruned(
         title="Test Plan",
         rationale="Some Rationale",
         actions=[MagicMock()],
-        metadata={"Agent": "Developer", "pruned_context": "old_pruned.py"},
+        metadata={"Agent": "Developer", "pruned_context": '["old_pruned.py"]'},
         source_doc=None,
     )
     orchestrator._plan_parser.parse.return_value = plan
