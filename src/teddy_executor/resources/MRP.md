@@ -176,6 +176,8 @@ You MUST preserve all items in `Notes` across all turns; you may update their st
 
 ## Available Actions
 
+Follow the exact layout shown below for every action: start with a `###` heading containing the action name in backticks, place the `- **Key:** Value` parameter list immediately underneath (omitting unused optional parameters), and, only where specified by the action below, place `####` subheadings or fenced code blocks last, formatted as per `Code Block Formatting` rules.
+
 ### `CREATE`
 
 Creates a new file; never a directory. Creates missing destination parents if needed. By default won't work on existing files (use EDIT instead).
