@@ -21,7 +21,7 @@ from teddy_executor.core.ports.outbound.session_repository import ISessionReposi
 from teddy_executor.core.ports.outbound.prompt_manager import IPromptManager
 from teddy_executor.core.ports.outbound.time_service import ITimeService
 from teddy_executor.core.utils.context_paths import (
-    EXCLUSION_PREFIX,
+    prune_context_entries,
     render_context_entries,
 )
 from teddy_executor.core.utils.paths import normalize_resource_path, prefer_markdown
@@ -368,7 +368,7 @@ class SessionService(ISessionManager):
             paths.add(report_md_path)
 
         self._file_system_manager.write_file(
-            f"{next_dir}/turn.context", "\n".join(sorted(list(paths)))
+            f"{next_dir}/turn.context", render_context_entries(paths)
         )
         return next_dir
 
@@ -387,28 +387,26 @@ class SessionService(ISessionManager):
         untouched cover, which keeps the entry's meaning and keeps files added
         beneath it later appearing.
         """
-        for p in pruned_paths:
-            paths.discard(p)
+        turn_pruning = prune_context_entries(
+            sorted(paths), pruned_paths, self._file_system_manager
+        )
+        if turn_pruning.changed:
+            paths.clear()
+            paths.update(turn_pruning.entries)
 
         session_context_path = (next_session_dir / "session.context").as_posix()
         if not self._file_system_manager.path_exists(session_context_path):
             return
 
-        session_paths = self._repository.read_context_file(session_context_path)
-        modified = False
-        for p in pruned_paths:
-            if p in session_paths:
-                session_paths.discard(p)
-                modified = True
-                continue
-            exclusion = f"{EXCLUSION_PREFIX}{normalize_resource_path(p)}"
-            if exclusion not in session_paths:
-                session_paths.add(exclusion)
-                modified = True
-
-        if modified:
+        session_pruning = prune_context_entries(
+            sorted(self._repository.read_context_file(session_context_path)),
+            pruned_paths,
+            self._file_system_manager,
+        )
+        if session_pruning.changed:
             self._file_system_manager.write_file(
-                session_context_path, render_context_entries(session_paths)
+                session_context_path,
+                render_context_entries(session_pruning.entries),
             )
 
     def _is_preserved_turn(self, cur_dir: Path) -> bool:
@@ -440,7 +438,7 @@ class SessionService(ISessionManager):
         for p in paths:
             existing.add(p)
         self._file_system_manager.write_file(
-            session_context_path, "\n".join(sorted(list(existing)))
+            session_context_path, render_context_entries(existing)
         )
 
     def _sync_manifests_after_path_changes(
@@ -468,7 +466,7 @@ class SessionService(ISessionManager):
         session_paths = self._repository.read_context_file(session_context_path)
         if self._apply_manifest_rewrites(session_paths, rewrites):
             self._file_system_manager.write_file(
-                session_context_path, "\n".join(sorted(list(session_paths)))
+                session_context_path, render_context_entries(session_paths)
             )
 
     def _manifest_rewrites(

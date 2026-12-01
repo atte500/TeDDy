@@ -186,3 +186,127 @@ def test_prompt_manager_ignores_turn_local_override(container):
 
     # Assert
     assert content == "", "PromptManager should ignore turn-local overrides"
+
+
+# --- Coverage rule ---------------------------------------------------------
+# A directory or nested-manifest entry expands into files it never names, so a
+# pruned path beneath it cannot be removed by dropping one entry. The decision
+# is recorded as an exclusion beside the untouched entry, and an explicit entry
+# stating the opposite is removed before any exclusion is added.
+
+from teddy_executor.core.utils.context_paths import prune_context_entries  # noqa: E402
+
+DOCS_FILES = ["docs/a.md", "docs/b.md"]
+
+
+def _seed_docs_directory(mock_fs, files=DOCS_FILES):
+    """Make ``docs/`` the one directory this double reports, holding ``files``."""
+    mock_fs.is_dir.side_effect = lambda path: path.rstrip("/") == "docs"
+    mock_fs.list_directory_recursive.return_value = list(files)
+
+
+def test_a_covered_file_gains_one_exclusion_beside_the_untouched_directory(mock_fs):
+    _seed_docs_directory(mock_fs)
+
+    pruning = prune_context_entries(["docs/"], ["docs/a.md"], mock_fs)
+
+    assert pruning.entries == ("docs/", "!docs/a.md")
+    assert pruning.changed is True
+
+
+def test_an_explicit_entry_disappears_when_nothing_covers_it(mock_fs):
+    mock_fs.is_dir.return_value = False
+
+    pruning = prune_context_entries(["docs/a.md"], ["docs/a.md"], mock_fs)
+
+    assert pruning.entries == ()
+    assert pruning.changed is True
+
+
+def test_an_explicit_entry_is_dropped_beside_the_directory_that_covers_it(mock_fs):
+    _seed_docs_directory(mock_fs)
+
+    pruning = prune_context_entries(["docs/", "docs/a.md"], ["docs/a.md"], mock_fs)
+
+    assert pruning.entries == ("docs/", "!docs/a.md")
+
+
+def test_re_pruning_a_path_leaves_its_exclusion_untouched(mock_fs):
+    _seed_docs_directory(mock_fs)
+
+    pruning = prune_context_entries(["docs/", "!docs/a.md"], ["docs/a.md"], mock_fs)
+
+    assert pruning.entries == ("docs/", "!docs/a.md")
+    assert pruning.changed is False
+
+
+def test_an_existing_exclusion_survives_a_sibling_being_pruned(mock_fs):
+    _seed_docs_directory(mock_fs)
+
+    pruning = prune_context_entries(["docs/", "!docs/a.md"], ["docs/b.md"], mock_fs)
+
+    assert pruning.entries == ("docs/", "!docs/a.md", "!docs/b.md")
+
+
+def test_a_nested_manifest_contribution_is_excluded_in_the_outer_manifest(mock_fs):
+    mock_fs.is_dir.return_value = False
+    mock_fs.resolve_paths_from_files.side_effect = lambda paths: ["docs/a.md"]
+
+    pruning = prune_context_entries(["nested.context"], ["docs/a.md"], mock_fs)
+
+    assert pruning.entries == ("nested.context", "!docs/a.md")
+
+
+def test_deselecting_every_file_writes_one_exclusion_per_file(mock_fs):
+    _seed_docs_directory(mock_fs)
+
+    pruning = prune_context_entries(["docs/"], DOCS_FILES, mock_fs)
+
+    assert pruning.entries == ("docs/", "!docs/a.md", "!docs/b.md")
+
+
+def test_an_uncovered_pruned_path_leaves_the_manifest_untouched(mock_fs):
+    _seed_docs_directory(mock_fs)
+
+    pruning = prune_context_entries(["docs/"], ["elsewhere/x.md"], mock_fs)
+
+    assert pruning.entries == ("docs/",)
+    assert pruning.changed is False
+
+
+def test_an_empty_pruned_list_pays_for_no_expansion(mock_fs):
+    pruning = prune_context_entries(["docs/"], [], mock_fs)
+
+    assert pruning.entries == ("docs/",)
+    assert pruning.changed is False
+    mock_fs.is_dir.assert_not_called()
+
+
+def test_transition_records_the_exclusion_in_both_manifests(service, mock_deps):
+    cur_plan_path = ".teddy/sessions/s/01/plan.md"
+    session_context = ".teddy/sessions/s/session.context"
+    mock_deps["repo"].load_meta.return_value = {"turn_id": "01", "agent_name": "pf"}
+    mock_deps["repo"].read_context_file.side_effect = lambda path: (
+        {"docs/"} if path.endswith(("turn.context", "session.context")) else set()
+    )
+    mock_deps["repo"].to_root_relative.side_effect = lambda turn_dir, filename: (
+        f".teddy/sessions/s/01/{filename}"
+    )
+    mock_deps["fsm"].path_exists.side_effect = lambda path: path.endswith(
+        "session.context"
+    )
+    _seed_docs_directory(mock_deps["fsm"])
+
+    service.transition_to_next_turn(cur_plan_path, pruned_paths=["docs/a.md"])
+
+    written = {
+        call.args[0]: call.args[1]
+        for call in mock_deps["fsm"].write_file.call_args_list
+    }
+    assert written[session_context] == "docs/\n!docs/a.md"
+    assert written[".teddy/sessions/s/02/turn.context"] == (
+        ".teddy/sessions/s/01/plan.md\n"
+        ".teddy/sessions/s/01/report.md\n"
+        "docs/\n"
+        "!docs/a.md"
+    )

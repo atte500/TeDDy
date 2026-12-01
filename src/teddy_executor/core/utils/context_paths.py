@@ -55,10 +55,15 @@ def render_context_entries(entries: Iterable[str]) -> str:
     positive entry because they subtract rather than name, and reading them last
     states the manifest as the expression it is.
     """
+    return "\n".join(_ordered_entries(entries))
+
+
+def _ordered_entries(entries: Iterable[str]) -> list[str]:
+    """The one entry order every manifest rewrite emits."""
     ordered = list(dict.fromkeys(entries))
     positive = sorted(entry for entry in ordered if not is_exclusion(entry))
     excluded = sorted(entry for entry in ordered if is_exclusion(entry))
-    return "\n".join(positive + excluded)
+    return positive + excluded
 
 
 @dataclass(frozen=True)
@@ -150,3 +155,59 @@ def _expand(
             included.add(entry)
 
     return included, excluded
+
+
+@dataclass(frozen=True)
+class ContextPruning:
+    """What a pruning decision leaves behind, and whether anything moved."""
+
+    entries: tuple[str, ...]
+    changed: bool
+
+
+def prune_context_entries(
+    entries: Sequence[str],
+    pruned_paths: Sequence[str],
+    file_system_manager: IFileSystemManager,
+) -> ContextPruning:
+    """Apply the coverage rule for deselected paths to one manifest's entries.
+
+    An explicit entry naming a deselected path is removed first, and an
+    exclusion is then added if and only if a surviving entry would otherwise
+    re-include that path. Coverage is measured over positive entries only, so an
+    exclusion already present is never read as a reason a file stays out, and
+    the three shapes of entry — file, directory, and manifest — follow one rule.
+    """
+    if not pruned_paths:
+        return ContextPruning(tuple(entries), False)
+
+    targets = {normalize_resource_path(path) for path in pruned_paths}
+    surviving = [
+        entry
+        for entry in entries
+        if is_exclusion(entry) or normalize_resource_path(entry) not in targets
+    ]
+    dropped = len(surviving) != len(entries)
+
+    expansion = expand_context_entries(
+        [entry for entry in surviving if not is_exclusion(entry)],
+        file_system_manager,
+    )
+    recovered = {
+        normalize_resource_path(included)
+        for included in _roster(expansion.included, expansion.excluded)
+    }
+    already_excluded = {
+        exclusion_target(entry) for entry in surviving if is_exclusion(entry)
+    }
+
+    additions = [
+        f"{EXCLUSION_PREFIX}{target}"
+        for target in sorted(targets)
+        if target in recovered and target not in already_excluded
+    ]
+
+    if not dropped and not additions:
+        return ContextPruning(tuple(entries), False)
+
+    return ContextPruning(tuple(_ordered_entries(surviving + additions)), True)
