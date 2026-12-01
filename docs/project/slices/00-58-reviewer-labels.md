@@ -95,7 +95,7 @@ All four functional questions were settled by a looks-like prototype rendering t
 - [x] **Adapter** - Return the whole summary from `get_action_summary` and prune `MAX_LABEL_LENGTH`, whose only reader it was.
 - [x] **Adapter** - Append the description as the last resolved row when it is non-empty, so it follows an executed action's own status rows, and state the row in the component doc.
 - [x] **Migration** - Route the description edit to `action.description` instead of the parameter map, snapshot the mounted text beside `_original_params`, and restore it on revert.
-- [ ] **Cleanup** - Remove the seven `description` entries from `resolve_action_parameters`' type key lists together with the filter that cancels them and its now-false comment, so one place decides which parameter keys the pane renders.
+- [x] **Cleanup** - Remove the seven `description` entries from `resolve_action_parameters`' type key lists together with the filter that cancels them and its now-false comment, so one place decides which parameter keys the pane renders.
 
 The order keeps every commit green and never widens a row past its pane: the harness seam makes the observation possible, the constants precede the truncation that reads them, the truncation lands while rows are still capped so it can only shorten them, and only then does the cap removal let a summary grow. The description row follows, and its edit route last, because a row that wrote into a parameter map would change nothing visible.
 
@@ -273,6 +273,42 @@ The rule ratchet stays untouched, deliberately rather than by omission. A key
 list whose entries a later filter cancels is a one-off leftover from a superseded
 design, not a recurring anti-pattern, and a lint catching it would have to model
 the resolver's whole body to see the cancellation.
+
+### Cleanup — one source for the pane's keys
+
+`resolve_action_parameters` no longer lists `description` among a type's keys,
+and the filter that cancelled it is gone with it. The pair was coherent before
+deliverable 5 — the entry existed only to be removed — but that deliverable made
+it contradictory: the same function appends the description as the pane's last
+row under `DESCRIPTION_DETAIL_KEY`, so the comment claiming the row was hidden
+"to reduce clutter" stated the opposite of shipped behaviour while two places
+appeared to decide which keys a pane shows. One place decides now, and the
+comment beside the map states the reason the description is not a parameter
+entry: it is appended under a key the actions do not carry, from the field the
+row label reads.
+
+The removal is behaviour-identical in every branch, traced rather than assumed.
+A pending described action: the entry never survived the filter, and the field
+is appended after the loop — same map. A pending undescribed action: no entry
+and no append — same map. A `params`-borne `description` with no field: dropped
+by the filter before, absent from the key list now — same map. An executed
+described action: the executed branch's `status` and `failed_command` rows land
+before the append either way, so the ordering the resolver suite pins is
+untouched. The executed-state pruning block keeps its own still-true comment.
+
+The existing coverage is asymmetric, and that asymmetry is what makes it a proof
+rather than a formality. Removing the filter while leaving the entries would
+surface an uncancelled `description` key in `list(resolved)` and fail
+`["source", "destination"]` and `["path", "recursive"]` loudly. Removing both
+leaves those assertions passing, because the filter had already degenerated into
+an inert no-op. So the suite guards exactly the direction a reviewer could see
+change, and no new test is owed: a Cleanup writes none, and an assertion that the
+key is absent would prove only that a name is gone.
+
+Verified against a measured baseline rather than a remembered one: the resolver
+suite reported 8 passed before the edit and 8 after, and the full suite reported
+3113 passed / 5 skipped on both sides, so no case was added, removed, or
+silently skipped.
 
 ## Verification
 1. **Long row stays inside the pane:**

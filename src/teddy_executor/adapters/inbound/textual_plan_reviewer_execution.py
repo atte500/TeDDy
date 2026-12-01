@@ -101,27 +101,20 @@ def resolve_action_parameters(action: ActionData) -> dict[str, Any]:
         "similarity_threshold": DEFAULT_SIMILARITY_THRESHOLD,
     }
 
-    # Type-specific relevant parameters
+    # Type-specific relevant parameters. The description is not listed here: the
+    # pane renders it as its own last row from the action's field, so a parameter
+    # entry would only have existed to be cancelled.
     param_map = {
-        "CREATE": ["path", "overwrite", "description"],
-        "EDIT": ["path", "match_all", "similarity_threshold", "description"],
-        "EXECUTE": [
-            "command",
-            "allow_failure",
-            "background",
-            "timeout",
-            "tail",
-            "description",
-        ],
-        "READ": ["resource", "lines", "description"],
-        "RESEARCH": ["queries", "description"],
-        "MOVE": ["source", "destination", "description"],
-        "DELETE": ["path", "recursive", "description"],
+        "CREATE": ["path", "overwrite"],
+        "EDIT": ["path", "match_all", "similarity_threshold"],
+        "EXECUTE": ["command", "allow_failure", "background", "timeout", "tail"],
+        "READ": ["resource", "lines"],
+        "RESEARCH": ["queries"],
+        "MOVE": ["source", "destination"],
+        "DELETE": ["path", "recursive"],
     }
 
     keys = param_map.get(action.type, [])
-    # Hide description from the detail view to reduce clutter
-    keys = [k for k in keys if k != "description"]
     resolved: dict[str, Any] = {}
     for key in keys:
         # Use provided value if exists, else fallback to default (if one exists for that key)
