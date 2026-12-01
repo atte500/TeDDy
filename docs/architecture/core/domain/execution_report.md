@@ -12,7 +12,7 @@ Defines the strongly-typed, immutable data structures that report the outcome of
 - [`IMarkdownReportFormatter`](../ports/outbound/markdown_report_formatter.md): Renders the report into Markdown.
 - [`ISessionManager`](../ports/outbound/session_manager.md): Persists the report to the turn directory.
 - [`IRunPlanUseCase`](../ports/inbound/run_plan_use_case.md): Returns the report to the CLI boundary.
-- [`SessionOrchestrator`](../services/session_orchestrator.md): Feeds report outcomes into the turn transition algorithm.
+- [`SessionOrchestrator`](../services/session_orchestrator.md): Feeds report outcomes into the turn transition algorithm, and gates whether an interrupted turn records a report on `has_executed_action`.
 - [CLI Adapter](../../adapters/inbound/cli.md): Formats and prints the report.
 
 ## Dependencies
@@ -37,4 +37,8 @@ None — this is a passive data structure.
 - **`ExecutionReport`** (frozen dataclass): `run_summary: RunSummary`, `plan_title: str | None`, `rationale: str | None`, `user_request: str | None`, `is_session: bool`, `metadata: dict[str, str]`, `original_actions: Sequence[ActionData]`, `action_logs: Sequence[ActionLog]`, `validation_result: Sequence[str] | None`, `validation_ast: str | None`, `failed_resources: dict[str, str] | None`.
 
 ## Operations
-None — this component holds data only.
+
+### `has_executed_action` -> `bool`
+- **Preconditions:** None. The property is total over any report, including one assembled before dispatch.
+- **Postconditions:** `True` exactly when at least one `ActionLog.status` is `SUCCESS`, `FAILURE`, or `INTERRUPTED`, because each means the workspace may already have changed. An absent, all-skipped, all-pending, or mixed-unexecuted log list answers `False`, since a skip and a pending entry record the absence of execution rather than a record of it.
+- **Exceptions:** None. The property reads the existing `action_logs` field and raises nothing.

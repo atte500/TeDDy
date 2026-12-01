@@ -26,7 +26,8 @@ Injected as one `SessionPorts` bundle (`core/domain/models/planning_ports.py`), 
 
 ## Class Invariants
 - `persistence_precedes_transition`: `finalize_turn` calls `persist_report` before `transition_to_next_turn`, so a turn is never transitioned into the next one without its report on disk.
-- `marker_cleared_after_report`: `persist_report` removes `EXECUTION_STARTED_MARKER` only once `report.md` exists, and skips the removal when no marker was written — a plan rejected by pre-flight validation finalizes its turn without ever having been marked.
+- `marker_cleared_after_report`: `persist_report` writes `report.md` and only then delegates to `clear_execution_marker`, so the marker never outlives the report that supersedes it. A turn finalized without ever being marked skips the removal, because the primitive is absent-tolerant.
+- `marker_clear_is_idempotent`: `clear_execution_marker` removes `EXECUTION_STARTED_MARKER` when present and writes nothing when absent, so it is safe on a plan rejected by pre-flight validation, on a reviewer quit before dispatch, and on a second call. It is public rather than internal because the orchestrator's declined-quit arm calls it on a turn that records no report: a surviving marker outranks the pending plan and would send resume into hard-kill recovery, finalizing exactly the turn the quit gate left open.
 - `tee_single_install`: `tee_active` records whether the history-log tee is installed, so planning output is captured exactly once per session.
 - `presence_gates_prompts`: Every resume prompt is gated on `isatty()` plus the `pipeline` flag, never on plan approval.
 
@@ -54,8 +55,12 @@ None — concrete service with no inbound port. [`SessionOrchestrator`](./sessio
 - **Postconditions:** Announces the replan, builds the validation-failure report, finalizes the turn as a validation failure, triggers the replan turn, and returns the report.
 
 ### `persist_report(plan_path, report) -> None`
-- **Preconditions:** `plan_path` names the turn directory receiving the report.
-- **Postconditions:** Formats the report, writes `<turn>/report.md` at a root-relative path, then removes `EXECUTION_STARTED_MARKER` if present. The persistence half of `finalize_turn`, exposed on its own because an interrupt that ends a session must record what ran without creating a successor turn.
+- **Preconditions:** `plan_path` names the turn directory receiving the report. Whether a turn records a report at all is the caller's decision: `finalize_turn` always persists, while the interrupt path persists only when `ExecutionReport.has_executed_action` holds, so a declined quit that ran nothing keeps its plan and gains no report.
+- **Postconditions:** Formats the report, writes `<turn>/report.md` at a root-relative path, then delegates the marker removal to `clear_execution_marker`. The persistence half of `finalize_turn`, exposed on its own because an interrupt that ends a session must record what ran without creating a successor turn.
+
+### `clear_execution_marker(plan_path) -> None`
+- **Preconditions:** `plan_path` names the turn whose in-flight marker should be dropped; the marker itself may be absent.
+- **Postconditions:** Removes `<turn>/execution.started` when it exists and returns without writing anything when it does not, so a caller never tests for the marker first. Idempotent, because a second call finds nothing to remove.
 
 ### `finalize_turn(plan_path, report, is_validation_failure=False, plan=None) -> str`
 - **Preconditions:** `plan_path` names the turn being finalized.
