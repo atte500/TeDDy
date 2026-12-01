@@ -1,5 +1,5 @@
 # Slice: Session Name Validation Before the Opening Prompt
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None (ad-hoc slice)
 - **Depends On:** None
 - **Specs:** None
@@ -88,6 +88,11 @@ None. The ordering defect is reproduced, the fix is proven in a sandbox replica,
 - The unit module's private import and its two direct assertions were deleted rather than migrated: both fragments (`build-the-complete-authentication-and-authorization-layer`, `Auth 2.0 Änderung`) are already in the contract suite's `PORTABLE_FRAGMENTS`, so keeping them would have been two tests calling one function with one input. The 15-case `create_session` rejection matrix and the verbatim-claim test keep the service path covered, making the coverage loss exactly the duplication.
 - Verification: the three targeted suites reported `64 passed`, ruff check and format-check were clean, and the unfiltered suite reported `3204 passed, 5 skipped` — two fewer than the Adapter commit, matching the two superseded assertions.
 - As-Built documentation records the rule in four places: `docs/architecture/core/utils/paths.md` as an operation with its rejection vocabulary and its `InvalidSessionNameError` dependency, `session_service.md` as the shared rule behind `validate_before_claim`, `session_cli_handlers.md` as the pre-prompt invariant `name_validated_before_prompt`, and `ARCHITECTURE.md` under Session Name and the Shared Path Utilities map line.
+- Quality audit after the final commit: the three touched source files carry no `TODO`/`FIXME`/`XXX`/`NotImplemented` marker, and the only `placeholder` matches in `session_cli_handlers.py` are the pre-existing `_LOCAL_PLACEHOLDER_KEY` credential shim, which is production behaviour rather than a skeleton response.
+- Caller inventory: `validate_session_segment` has exactly two production callers — the pre-prompt check at `session_cli_handlers.py:900` and `create_session` at `session_service.py:76` — and `create_session` has exactly one, `session_cli_handlers.py:921`. `resume` declares no NAME argument and never reaches `create_session`, so no execution mode bypasses the new check, and no pruned private symbol survives anywhere under `src/` or `tests/`.
+- The relocation orphaned nothing: every helper left in `paths.py` is reachable from production or the suite — `strip_format_characters` from the parser infrastructure, `normalize_resource_path` from six modules, `prefer_markdown` from the session service, `match_prompt_stem` from the prompt manager and `prompts.py`, both session-root helpers from the planning service and the session orchestrator, and `validate_session_segment` from the adapter and the service.
+- Test-hygiene audit found no redundant coverage left behind: the unit module's two deleted assertions duplicated the contract suite's `PORTABLE_FRAGMENTS`, which is why the suite count fell by exactly two, and the parametrized rejection matrix plus the verbatim-claim test remain the only direct coverage of `create_session`'s naming gate.
+- Gate debt disposition: the regression assertion in `tests/suites/acceptance/test_verbatim_session_name.py::test_start_rejects_a_path_hostile_name` is the deterministic gate, because no structural hook in `.githooks/` can express statement ordering — all ten scan literals, imports, or CSS. A statement-ordering checker family would be new tooling, so it is scheduled in [Milestone 05](../../milestones/05-quality-gate-debt-reconciliation.md) with this case as its first customer rather than invented here. The `spikes/debug/late-session-name-validation/` evidence stays as preserved proof under the Experimental Code standard, which excludes `spikes/` from every gate.
 
 ## Verification
 1. **A hostile typed name is rejected before the prompt:**
