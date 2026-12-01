@@ -2,8 +2,10 @@
 
 A name typed on the command line becomes the folder fragment exactly as given —
 capitals, spaces and a dotted version included — and stays resolvable, while a
-fragment that cannot be one portable path segment is rejected before anything
-appears under ``.teddy/sessions/``.
+fragment that cannot be one portable path segment is rejected before the
+operator is prompted and before anything appears under ``.teddy/sessions/``. An
+empty positional name counts as absent, so it derives its folder from the
+message instead of being validated.
 """
 
 from datetime import datetime
@@ -18,6 +20,7 @@ from teddy_executor.core.ports.outbound.time_service import ITimeService
 VERBATIM_NAME = "Auth 2.0 Rewrite"
 VERBATIM_SESSION_DIR = f"20260417_120000-{VERBATIM_NAME}"
 SLUGIFIED_SESSION_DIR = "20260417_120000-auth-rewrite"
+EMPTY_NAME_SESSION_DIR = "20260417_120000-fix-parser"
 
 
 def make_mock_response(content, model="gpt-4o"):
@@ -95,8 +98,31 @@ def test_start_rejects_a_path_hostile_name(tmp_path, monkeypatch):
 
     output = f"{result.stdout}{result.stderr}"
     assert result.exit_code != 0
+    assert "What are we working on?" not in output, output
     assert "Invalid session name" in output, output
     assert "'../escape'" in output, output
     assert not (tmp_path / "escape").exists()
     sessions_root = tmp_path / ".teddy" / "sessions"
     assert not sessions_root.exists() or not any(sessions_root.iterdir())
+
+
+def test_start_derives_the_folder_from_the_message_when_the_name_is_empty(
+    tmp_path, monkeypatch
+):
+    """Scenario: an empty positional name is absent, never an invalid name.
+
+    The pre-prompt check mirrors ``_determine_session_name``'s truthiness test,
+    so ``start "" -m "fix the parser"`` must fall through to the message-derived
+    slug instead of rejecting a name the derivation never used.
+    """
+    adapter = prepare_adapter(tmp_path, monkeypatch)
+
+    result = adapter.run_start(["", "-m", "fix the parser"], input="prompt\ny\n")
+
+    output = f"{result.stdout}{result.stderr}"
+    assert result.exit_code == 0, output
+    assert "Invalid session name" not in output, output
+    sessions_root = tmp_path / ".teddy" / "sessions"
+    assert (sessions_root / EMPTY_NAME_SESSION_DIR).is_dir(), sorted(
+        entry.name for entry in sessions_root.iterdir()
+    )

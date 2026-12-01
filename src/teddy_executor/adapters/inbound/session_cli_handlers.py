@@ -24,6 +24,7 @@ from teddy_executor.core.ports.outbound.config_service import IConfigService
 from teddy_executor.core.ports.outbound.file_system_manager import IFileSystemManager
 from teddy_executor.core.ports.outbound.session_repository import ISessionRepository
 from teddy_executor.core.utils.interrupt_guard import InterruptGuard
+from teddy_executor.core.utils.paths import validate_session_segment
 from teddy_executor.core.utils.string import canonical_agent_name, slugify
 from teddy_executor.adapters.inbound.cli_formatter import format_project_context
 from teddy_executor.adapters.inbound.cli_helpers import (
@@ -890,6 +891,13 @@ def handle_new_session(  # noqa: PLR0913
 
         session_manager: ISessionManager = container.resolve(ISessionManager)
         user_interactor: IUserInteractor = container.resolve(IUserInteractor)
+
+        # Reject a typed name before asking anything, because a name that cannot
+        # become one portable path segment makes the answer unusable. The
+        # truthiness test mirrors _determine_session_name, where an empty name
+        # counts as absent and derives from the message instead.
+        if name:
+            validate_session_segment(name)
 
         # 2. Resolve message first if missing. Without a terminal nobody can
         # answer the opening prompt, so the run falls through to the existing

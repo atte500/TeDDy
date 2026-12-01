@@ -70,7 +70,7 @@ None. The ordering defect is reproduced, the fix is proven in a sandbox replica,
 
 ## Deliverables
 - [x] **Interface** - Add `validate_session_segment(fragment) -> str` to `core/utils/paths.py` with its four table constants and its five rejection reasons byte-identical, and drive its contract with unit tests: every rejection branch raising `InvalidSessionNameError` with its stated reason, and the verbatim-acceptance cases (non-ASCII, long, internal dots) returning their input unchanged. No existing caller changes, so the suite stays green; the temporary second copy of the rule is closed by the Migration deliverable.
-- [ ] **Adapter** - `handle_new_session` validates a typed name after the interactor resolves and before the opening prompt, guarded on `if name:`. The acceptance suite gains its two regression pins: no opening prompt for a path-hostile typed name, and an empty positional name still deriving its folder from the message.
+- [x] **Adapter** - `handle_new_session` validates a typed name after the interactor resolves and before the opening prompt, guarded on `if name:`. The acceptance suite gains its two regression pins: no opening prompt for a path-hostile typed name, and an empty positional name still deriving its folder from the message.
 - [ ] **Migration** - `create_session` delegates to the public helper, and the private helper, its four constants, and the single test import are retired, so exactly one copy of the rule remains.
 
 ## Implementation Notes
@@ -80,6 +80,10 @@ None. The ordering defect is reproduced, the fix is proven in a sandbox replica,
 - Contract tests extended the existing `tests/suites/unit/core/utils/test_paths.py` rather than adding a file, following the one-suite-per-module convention the module already keeps: 17 rejection cases covering every reason plus the ordering pair, and 7 verbatim-acceptance cases (`Auth 2.0 Änderung`, a 57-character fragment, internal dots, a leading dot).
 - `core/utils/paths.py` now imports `InvalidSessionNameError` from `core/domain/models/exceptions`. The boundary hook permits a `core`-internal import, and `exceptions.py` imports only `typing`, so no import cycle exists.
 - Verification: the two-suite gate reported `62 passed`; the unfiltered suite reported `3205 passed, 5 skipped`.
+- The pre-prompt check sits between the interactor resolve and the prompt block, guarded on `if name:` so an empty positional name keeps deriving from the message. `create_session` is untouched in this commit and still validates through its private copy, which is why the ordering guarantee became observable without changing any existing caller.
+- Two acceptance pins carry the guarantee: `test_start_rejects_a_path_hostile_name` now asserts the opening prompt text is absent (red before the fix, with the prompt printed above the rejection), and `test_start_derives_the_folder_from_the_message_when_the_name_is_empty` drives `start "" -m "fix the parser"` and asserts the folder `20260417_120000-fix-parser`. The second one is a ratchet rather than a red: it fails only if the guard drifts to a presence test.
+- The first empty-name expectation (`fix-the-parser`) was invented rather than derived. `slugify` strips an exhaustive stop-word table containing `the`, so the derived folder is `fix-parser`; the constant and this slice's verification text were corrected in the same pass. Any expected slug literal must be derived from the rule, never guessed.
+- Verification: the acceptance suite reported `4 passed`; the unfiltered suite reported `3206 passed, 5 skipped`.
 
 ## Verification
 1. **A hostile typed name is rejected before the prompt:**
@@ -90,4 +94,4 @@ None. The ordering defect is reproduced, the fix is proven in a sandbox replica,
    Confirm the folder `.teddy/sessions/<timestamp>-Auth 2.0 Rewrite` exists with capitals and spaces intact.
 3. **An empty positional name still derives from the message:**
    Run `uv run teddy start "" -m "fix the parser"`.
-   Confirm a session folder ending in `fix-the-parser` is created and no name error is printed.
+   Confirm a session folder ending in `fix-parser` is created and no name error is printed.
