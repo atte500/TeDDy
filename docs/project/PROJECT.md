@@ -21,6 +21,7 @@ This section defines the conventions for our project management artifacts.
 
 - **Artifact Lifecycle:** Work flows from `Spec` -> `Milestone` -> `Slice`.
 - **Archiving Policy:** Once a feature slice or milestone is fully implemented and merged, its active planning artifacts can be deleted. The Git history serves as the official, permanent archive.
+- **Artifact Numbering:** Milestone slices (`MM-NN`) are numbered sequentially within their milestone. Ad-hoc slices (`00-NN`) and case files (`NN`) take the smallest `NN` unused locally; existing duplicate numbers are permitted, and artifacts are identified by slug or path rather than bare number.
 - **Spec Organization:** Specification documents live in a single flat directory `docs/project/specs/` and are reserved strictly for **permanent system invariants** — formats, protocols (e.g. the MRP), schemas, and architectural boundaries. Feature goals, requirements, and acceptance criteria belong in Milestone documents (`docs/project/milestones/`), not in specs. There is no ephemeral `specs/features/` lifecycle.
 
 ## Tooling

@@ -15,6 +15,7 @@ Defines the high-level artifact lifecycle and conventions for project management
 
 - **Artifact Lifecycle:** Features flow from a Milestone, which defines the goal and requirements for work needing architectural design, to Vertical Slices, which deliver end-to-end increments. Standalone changes within existing boundaries use an ad-hoc Vertical Slice directly without a Milestone, and Specs are reserved for permanent cross-cutting contracts that outlive a single milestone.
 - **Archiving Policy:** When and how completed artifacts are archived or deleted.
+- **Artifact Numbering:** Milestone slices (`MM-NN`) are numbered sequentially within their milestone. Ad-hoc slices (`00-NN`) and case files (`NN`) take the smallest `NN` unused locally; existing duplicate numbers are permitted, and artifacts are identified by slug or path rather than bare number.
 
 ## Tooling
 Project automation is exposed through a thin command runner (`justfile` recommended; see [docs/templates/tooling.md](docs/templates/tooling.md)), with multi-step logic living in `scripts/` (subject to all quality gates) rather than `spikes/` or `tests/`. Agents bind to these exact commands:

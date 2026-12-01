@@ -1,6 +1,6 @@
 <!--
 Destination: docs/project/debugging/NN-{bug-slug}.md
-Naming: NN = Sequential Bug Number (e.g. 01, 02).
+Naming: NN = Smallest two-digit number unused locally (e.g. 01, 02; existing duplicates are permitted; identify by slug or path).
 -->
 
 # Bug: {{Bug Title}}

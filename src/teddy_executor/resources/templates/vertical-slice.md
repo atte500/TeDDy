@@ -1,6 +1,6 @@
 <!--
 Destination: docs/project/slices/MM-NN-{slice-slug}.md
-Naming: MM = Milestone Number (e.g. 01, or 00 for ad-hoc). NN = Sequential Slice Number.
+Naming: MM = Milestone Number (e.g. 01, or 00 for ad-hoc). NN = Sequential within milestone MM; for 00 (ad-hoc), pick the smallest NN unused locally (existing duplicates are permitted; identify by slug or path).
 -->
 
 # Slice: {{Feature Name}}
