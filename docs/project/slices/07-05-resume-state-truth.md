@@ -20,6 +20,7 @@ Make one recorded state decide what `resume` does, so a communicating turn stopp
 - Dependencies are hard, not incidental. [06-01](./06-01-literal-helper-single-sourcing.md) single-sources the `awaiting_reply` key, so this slice writes a constant rather than a literal. [06-07](./06-07-user-request-render-alignment.md) rewrites the `## User Request` fence and its sanitizer, and both `_append_user_request` and `_record_reply_on_resumed_turn` write exactly that section through `embed_in_fence(message, 'text')`, so the regression test must pin 06-07's fence rather than today's bytes.
 - Durability precondition: the state lives in `meta.yaml`, so [07-01](./07-01-durable-session-metadata.md) is what keeps a hard kill from losing the record and reinstating the inference; that ordering is enforced by 07-01's own prerequisite chain rather than by a third prerequisite here.
 - Boundary: recording is a persistence concern on the session contract, not an orchestrator detail. The orchestrator decides *when* a communicating turn stopped; the lifecycle manager decides *what* a recorded state implies. Keeping those apart is what lets the behaviour be tested without a running session.
+- Ordering against the ad-hoc gate: [00-58](./00-58-quit-without-trace.md) stops an interrupted turn that executed nothing from writing `report.md`, which changes this tree's first input (`get_session_state`). It lands first, and this slice re-runs its own cases against a turn that may now be pending without an in-flight marker.
 
 ## Scenarios
 
