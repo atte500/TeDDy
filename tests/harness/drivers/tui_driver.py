@@ -124,13 +124,19 @@ class TuiDriver:
         assert self.tree(pilot).cursor_node is node, "cursor did not land on the row"
 
     @asynccontextmanager
-    async def interaction(self) -> AsyncIterator["Pilot"]:
+    async def interaction(
+        self, size: Optional[tuple[int, int]] = None
+    ) -> AsyncIterator["Pilot"]:
         """Mount the app and hand back a pilot whose tree holds focus.
 
         Assertions about cursor position, focus, or scroll offset must run
-        inside this block: the app is unmounted once it exits.
+        inside this block: the app is unmounted once it exits. ``size`` states
+        the terminal a width-dependent scenario drives, because the mount would
+        otherwise observe whatever terminal Textual defaults to; omitted, the
+        mount is exactly the one every existing caller makes.
         """
-        async with self.app.run_test() as pilot:
+        mount_options: dict[str, Any] = {} if size is None else {"size": size}
+        async with self.app.run_test(**mount_options) as pilot:
             self.tree(pilot).focus()
             await pilot.pause()
             yield pilot

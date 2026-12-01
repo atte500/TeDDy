@@ -1,5 +1,5 @@
 # Slice: Reviewer Row Width and Editable Description
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** Ad-hoc (00)
 - **Depends On:** None
 - **Specs:** None
@@ -89,7 +89,7 @@ All four functional questions were settled by a looks-like prototype rendering t
 
 ## Deliverables
 
-- [ ] **Harness** - Add an optional `size` to `TuiDriver.interaction()` and forward it to `run_test()` only when supplied, defaulting to `None` so every existing call mounts exactly as before.
+- [x] **Harness** - Add an optional `size` to `TuiDriver.interaction()` and forward it to `run_test()` only when supplied, defaulting to `None` so every existing call mounts exactly as before.
 - [ ] **Adapter** - Declare `MODIFIED_MARKER` and `DESCRIPTION_DETAIL_KEY` in the helpers module and route `format_node_label`'s marker through the constant, with no behaviour change.
 - [ ] **Adapter** - Override `ActionTree.render_label` to truncate each row at its measured budget, with the arithmetic in a `row_label_budget` helper, the modified marker reserved above its floor and re-appended after the cut, and a zero budget returning the label untouched; record the budget contract in the reviewer component doc beside the existing gutters.
 - [ ] **Adapter** - Return the whole summary from `get_action_summary` and prune `MAX_LABEL_LENGTH`, whose only reader it was.
@@ -110,6 +110,12 @@ The description is an ordinary editable row in the detail pane's last position r
 Two framework facts cost real time and belong to the Developer: an `App` or widget subclass may only introduce attribute names Textual does not claim (`_nodes` is the DOM registry, `scroll_offset` is a setter-less `ScrollView` property, `Static` has no `renderable`, and `Strip` spells its width `cell_length`), and an unchanged row repaints only when its label is re-assigned through `set_label` — `Tree.refresh_line`, `Tree.refresh_lines`, and `Tree.refresh` leave it painted as it was.
 
 Implementation notes are recorded here as the deliverables land.
+
+### Harness — `TuiDriver.interaction(size=...)`
+
+`App.run_test`'s measured signature is `(*, headless=True, size: tuple[int, int] | None = (80, 24), ...)`: the default is the tuple, not `None`, so the two values are distinct requests and the seam omits the keyword rather than forwarding `None`. Every existing caller therefore makes byte-for-byte the same mount it made before, and only a scenario that states a width passes one.
+
+Two tests pin the seam in `tests/suites/unit/test_tui_driver.py`, one per branch: `test_interaction_omitting_a_size_mounts_textuals_default_terminal` asserts the mounted `pilot.app.size` is `80 × 24` (so a future Textual change to that default fails here rather than inside a pane-width scenario), and `test_interaction_mounts_the_size_the_scenario_states` drives `size=(120, 40)` — distinct width and height, so a swapped forward fails instead of passing on a coincidence.
 
 ## Verification
 1. **Long row stays inside the pane:**

@@ -93,6 +93,26 @@ async def test_interaction_hands_back_a_focused_tree(mock_env, mock_fs):
 
 
 @pytest.mark.anyio
+async def test_interaction_omitting_a_size_mounts_textuals_default_terminal(
+    mock_env, mock_fs
+):
+    driver = _driver(mock_env, mock_fs, "none")
+
+    async with driver.interaction() as pilot:
+        assert pilot.app.size.width == 80
+        assert pilot.app.size.height == 24
+
+
+@pytest.mark.anyio
+async def test_interaction_mounts_the_size_the_scenario_states(mock_env, mock_fs):
+    driver = _driver(mock_env, mock_fs, "none")
+
+    async with driver.interaction(size=(120, 40)) as pilot:
+        assert pilot.app.size.width == 120
+        assert pilot.app.size.height == 40
+
+
+@pytest.mark.anyio
 async def test_find_node_returns_the_first_matching_node_in_render_order(
     mock_env, mock_fs
 ):
