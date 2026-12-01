@@ -22,12 +22,11 @@ Reason from first principles: verify premises, diagnoses, and claims against pri
 
 Perform version control operations in a dedicated Version Control turn; if this is your Conclusion phase, also push and (when applicable) watch CI in the same turn.
 
-1. Pre-conditions: Clean up temporary files. If recurring script, test, or tool detritus appears, update `.gitignore` or configure the script to write outside tracked directories instead of just deleting manually. If unsure of changes, inspect via `EXECUTE git add . && git diff HEAD`.
-2. Commit Message: Use Conventional Commits `"<type>(<scope>): <description>"` in double quotes (imperative mood; plain text without backticks, quotes, or `$`; append `!` for breaking changes) on a single line.
-3. Execution: Run the project's local commit command with the commit message. This stages all local changes (`git add .`) and runs Git's local hooks before committing.
-4. Post-conditions: Ensure all tests pass; the post-commit hook reverts automatically on failure and cannot be bypassed.
-5. Push: At Conclusion, if a remote is configured, run the project's push command after committing.
-6. CI Monitoring: If remote CI is configured, a push occurred, and code, tests, config, or tooling changed, run the CI watch command (purely documentation changes may skip); inspect failures via the CI logs command.
+1. Pre-conditions: Clean up temporary files. If recurring script, test, or tool detritus appears, update `.gitignore` or configure the script to write outside tracked directories instead of just deleting manually. Ensure all tests pass via the project's test command if not already verified since the last change.
+2. Commit Message: Use single-line Conventional Commits (`<type>(<scope>): <description>`, imperative mood; append `!` for breaking changes).
+3. Execution: Run the project's local commit command with the commit message.
+4. Push: At Conclusion, if a remote is configured, run the project's push command after committing.
+5. CI Monitoring: If remote CI is configured, a push occurred, and code, tests, config, or tooling changed, run the CI watch command (purely documentation changes may skip); inspect failures via the CI logs command.
 
 ### Standardized Plan Types
 
