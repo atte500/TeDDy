@@ -88,15 +88,16 @@ def create_interrupt_report(
     )
 
 
-@pytest.mark.anyio
-async def test_interrupt_always_prompts_persists_and_guards_transition(  # noqa: PLR0913
+def _declined_quit(  # noqa: PLR0913
     orchestrator,
     mock_user_interactor,
     mock_fs,
     mock_run_plan,
     mock_plan_parser,
     mock_plan_validator,
+    report: ExecutionReport,
 ):
+    """Drive a session turn whose interrupt the operator answered with nothing."""
     mock_fs.path_exists.return_value = True
     mock_fs.read_file.return_value = "### Plan\nRationale"
 
@@ -105,20 +106,89 @@ async def test_interrupt_always_prompts_persists_and_guards_transition(  # noqa:
     mock_plan_parser.parse.return_value = mock_plan
     mock_plan_validator.validate.return_value = []
 
-    report = create_interrupt_report(
-        user_request="Original Message (Should be ignored)",
-        action_logs=[
-            ActionLog(status=ActionStatus.SKIPPED, action_type="EXECUTE", params={})
-        ],
-    )
     mock_run_plan.execute.return_value = report
     mock_user_interactor.ask_question.return_value = ""
+    return orchestrator.execute(plan_path="session/turn1/plan.md", message="Start")
 
-    result = orchestrator.execute(plan_path="session/turn1/plan.md", message="Start")
+
+@pytest.mark.parametrize(
+    "action_logs",
+    [
+        [],
+        [ActionLog(status=ActionStatus.SKIPPED, action_type="EXECUTE", params={})],
+        [ActionLog(status=ActionStatus.PENDING, action_type="EXECUTE", params={})],
+    ],
+    ids=["nothing-dispatched", "all-skipped", "pending"],
+)
+@pytest.mark.anyio
+async def test_declined_quit_that_executed_nothing_clears_the_marker(  # noqa: PLR0913
+    orchestrator,
+    mock_user_interactor,
+    mock_fs,
+    mock_run_plan,
+    mock_plan_parser,
+    mock_plan_validator,
+    action_logs,
+):
+    """A turn that ran nothing keeps its plan and gains no report."""
+    report = create_interrupt_report(
+        user_request="Original Message (Should be ignored)",
+        action_logs=action_logs,
+    )
+
+    result = _declined_quit(
+        orchestrator,
+        mock_user_interactor,
+        mock_fs,
+        mock_run_plan,
+        mock_plan_parser,
+        mock_plan_validator,
+        report,
+    )
 
     mock_user_interactor.ask_question.assert_called_once()
     assert result is None
     orchestrator._lifecycle_manager.finalize_turn.assert_not_called()
+    orchestrator._lifecycle_manager.persist_report.assert_not_called()
+    orchestrator._lifecycle_manager.clear_execution_marker.assert_called_once_with(
+        "session/turn1/plan.md"
+    )
+
+
+@pytest.mark.parametrize(
+    "status",
+    [ActionStatus.SUCCESS, ActionStatus.FAILURE],
+    ids=["success", "failure"],
+)
+@pytest.mark.anyio
+async def test_declined_quit_that_executed_an_action_keeps_the_report(  # noqa: PLR0913
+    orchestrator,
+    mock_user_interactor,
+    mock_fs,
+    mock_run_plan,
+    mock_plan_parser,
+    mock_plan_validator,
+    status,
+):
+    """An action that ran, whether it succeeded or failed, is recorded."""
+    report = create_interrupt_report(
+        action_logs=[ActionLog(status=status, action_type="EXECUTE", params={})],
+    )
+
+    result = _declined_quit(
+        orchestrator,
+        mock_user_interactor,
+        mock_fs,
+        mock_run_plan,
+        mock_plan_parser,
+        mock_plan_validator,
+        report,
+    )
+
+    mock_user_interactor.ask_question.assert_called_once()
+    assert result is None
+    orchestrator._lifecycle_manager.finalize_turn.assert_not_called()
+    orchestrator._lifecycle_manager.clear_execution_marker.assert_not_called()
     orchestrator._lifecycle_manager.persist_report.assert_called_once_with(
         "session/turn1/plan.md", report
     )

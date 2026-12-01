@@ -440,6 +440,7 @@ def _register_orchestration(container: punq.Container) -> None:
             llm_client=container.resolve(ILlmClient),
             prompt_manager=container.resolve(IPromptManager),
             pruning_service=container.resolve(SessionPruningService),
+            system_environment=container.resolve(ISystemEnvironment),
         ),
         scope=punq.Scope.transient,
     )

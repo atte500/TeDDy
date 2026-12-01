@@ -207,6 +207,7 @@ class SessionOrchestrator(IRunPlanUseCase):
         llm_client,
         prompt_manager,
         pruning_service=None,
+        system_environment=None,
     ):
         self._execution_orchestrator = execution_orchestrator
         self._session_service = session_service
@@ -221,6 +222,7 @@ class SessionOrchestrator(IRunPlanUseCase):
         self._llm_client = llm_client
         self._prompt_manager = prompt_manager
         self._pruning_service = pruning_service
+        self._system_environment = system_environment
 
     def resume(
         self,
@@ -372,13 +374,22 @@ class SessionOrchestrator(IRunPlanUseCase):
                 # termination, and a session that ends here still has to record
                 # what ran, or a later resume would replay the whole plan.
                 interrupted_report = report
-                report = self._handle_interrupted_session(report, plan)
+                report = self._handle_interrupted_session(
+                    report, plan, pipeline=pipeline
+                )
                 if report is None:
-                    # Persistence only, never `finalize_turn`: transitioning
-                    # would fabricate a next turn for a session that is ending.
-                    self._lifecycle_manager.persist_report(
-                        plan_path, interrupted_report
-                    )
+                    # A turn that ran nothing is not consumed: the reviewed plan
+                    # is the whole record of the attempt, so resume re-presents
+                    # it. The marker is still cleared, because a survivor
+                    # outranks the pending plan and would finalize the turn.
+                    # Never `finalize_turn` on either arm: transitioning would
+                    # fabricate a next turn for a session that is ending.
+                    if interrupted_report.has_executed_action:
+                        self._lifecycle_manager.persist_report(
+                            plan_path, interrupted_report
+                        )
+                    else:
+                        self._lifecycle_manager.clear_execution_marker(plan_path)
                     typer.secho(
                         format_termination_notice("Session terminated."),
                         fg=typer.colors.YELLOW,
@@ -533,10 +544,30 @@ class SessionOrchestrator(IRunPlanUseCase):
                 else:
                     plan.metadata.pop("pruned_context", None)
 
+    def _has_user_presence(self) -> bool:
+        """Reports whether a human can answer a prompt right now.
+
+        An absent environment port means presence is unknown rather than
+        fabricated, so the interactive path is kept: production always wires
+        one, and a hand-built orchestrator in a test decides for itself.
+        """
+        if self._system_environment is None:
+            return True
+        return bool(self._system_environment.isatty())
+
     def _handle_interrupted_session(
-        self, report: ExecutionReport, plan: Optional[Plan]
-    ) -> ExecutionReport:
-        """Handles user interaction and metadata updates when a session is interrupted."""
+        self,
+        report: ExecutionReport,
+        plan: Optional[Plan],
+        pipeline: bool = False,
+    ) -> Optional[ExecutionReport]:
+        """Handles user interaction and metadata updates when a session is interrupted.
+
+        The single prompt gates on User Presence, never on Plan Approval: a
+        pipeline run or a run with no terminal attached has nobody to answer,
+        so it declines silently and the caller records the turn as a declined
+        quit.
+        """
         from teddy_executor.core.domain.models import ActionStatus, RunStatus
         from teddy_executor.core.utils.session_notices import format_interrupt_prompt
 
@@ -549,6 +580,9 @@ class SessionOrchestrator(IRunPlanUseCase):
             # single press.
             return report
 
+        if pipeline or not self._has_user_presence():
+            return None
+
         # A reviewer quit asked nothing of the operator yet, so the operator is
         # asked here, once, with the key they actually pressed.
         new_message = self._user_interactor.ask_question(
@@ -557,7 +591,7 @@ class SessionOrchestrator(IRunPlanUseCase):
 
         # If still empty after potential prompt, return None to signal session termination.
         if not new_message:
-            return None  # type: ignore
+            return None
 
         # Update metadata (dict is mutable even in frozen dataclass)
         report.metadata["user_request"] = new_message

@@ -41,8 +41,10 @@ def _killed_action_log() -> ActionLog:
     return ActionLog(status=ActionStatus.INTERRUPTED, action_type="EXECUTE", params={})
 
 
-def _orchestrator(user_interactor: Any) -> SessionOrchestrator:
-    """The interrupt handler reaches only the interactor and the report."""
+def _orchestrator(
+    user_interactor: Any, system_environment: Any = None
+) -> SessionOrchestrator:
+    """The interrupt handler reaches only the interactor, presence, and the report."""
     return SessionOrchestrator(
         execution_orchestrator=None,
         session_service=None,
@@ -56,6 +58,7 @@ def _orchestrator(user_interactor: Any) -> SessionOrchestrator:
         config_service=None,
         llm_client=None,
         prompt_manager=None,
+        system_environment=system_environment,
     )
 
 
@@ -90,3 +93,57 @@ def test_killed_action_leaves_the_question_to_the_session_loop(
     # Assert
     mock_user_interactor.ask_question.assert_not_called()
     assert result is report
+
+
+def test_no_terminal_attached_declines_without_asking(
+    mock_user_interactor: Any, mock_env: Any
+):
+    """A run nobody can answer must not block on a question."""
+    # Arrange
+    mock_env.isatty.return_value = False
+    orchestrator = _orchestrator(mock_user_interactor, system_environment=mock_env)
+    report = _interrupted_report()
+
+    # Act
+    result = orchestrator._handle_interrupted_session(report, None)
+
+    # Assert
+    mock_user_interactor.ask_question.assert_not_called()
+    assert result is None
+
+
+def test_pipeline_interrupt_declines_even_at_a_terminal(
+    mock_user_interactor: Any, mock_env: Any
+):
+    """A pipeline run never prompts, because presence gates the question."""
+    # Arrange
+    mock_env.isatty.return_value = True
+    orchestrator = _orchestrator(mock_user_interactor, system_environment=mock_env)
+    report = _interrupted_report()
+
+    # Act
+    result = orchestrator._handle_interrupted_session(report, None, pipeline=True)
+
+    # Assert
+    mock_user_interactor.ask_question.assert_not_called()
+    assert result is None
+
+
+def test_terminal_attached_asks_the_framed_prompt_once(
+    mock_user_interactor: Any, mock_env: Any
+):
+    """Presence restores the interactive path without changing the wording."""
+    # Arrange
+    mock_env.isatty.return_value = True
+    mock_user_interactor.ask_question.return_value = "Retry the tests"
+    orchestrator = _orchestrator(mock_user_interactor, system_environment=mock_env)
+    report = _interrupted_report(metadata={"interrupt_source": "q"})
+
+    # Act
+    result = orchestrator._handle_interrupted_session(report, None)
+
+    # Assert
+    mock_user_interactor.ask_question.assert_called_once_with(
+        format_interrupt_prompt("q")
+    )
+    assert result.user_request == "Retry the tests"
