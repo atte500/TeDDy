@@ -141,8 +141,8 @@ def test_get_context_distinguishes_between_manifests_and_targets(
     # session.context should be resolved once
     mock_fs.resolve_paths_from_files.assert_called_once_with(["session.context"])
     # README.md should be treated as target directly. Resulting set: {file_a.py, README.md}
-    # Note: Order depends on input order
-    mock_fs.read_files_in_vault.assert_called_once_with(["file_a.py", "README.md"])
+    # The roster reads alphabetically, so manifest declaration order never reaches it.
+    mock_fs.read_files_in_vault.assert_called_once_with(["README.md", "file_a.py"])
 
 
 def test_get_context_uses_dynamic_fences_for_safe_encapsulation(

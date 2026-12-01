@@ -6,8 +6,7 @@ from teddy_executor.core.domain.models import (
     ContextItem,
     ProjectContext,
 )
-from teddy_executor.core.utils.context_paths import exclusion_target, is_exclusion
-from teddy_executor.core.utils.paths import normalize_resource_path
+from teddy_executor.core.utils.context_paths import is_url, resolve_context_entries
 from teddy_executor.core.utils.markdown import (
     embed_in_fence,
     get_language_from_path,
@@ -212,8 +211,8 @@ class ContextService(IGetContextUseCase):
 
         scoped_paths, all_resolved_paths = self._resolve_scoped_paths(context_files)
 
-        local_paths = [p for p in all_resolved_paths if not self._is_url(p)]
-        urls = [p for p in all_resolved_paths if self._is_url(p)]
+        local_paths = [p for p in all_resolved_paths if not is_url(p)]
+        urls = [p for p in all_resolved_paths if is_url(p)]
 
         pdf_paths = [p for p in local_paths if is_pdf_source(p)]
         text_paths = [p for p in local_paths if not is_pdf_source(p)]
@@ -364,8 +363,7 @@ class ContextService(IGetContextUseCase):
         """Resolves raw context files into scoped and deduplicated absolute paths."""
         if not context_files:
             raw_paths = self._file_system_manager.get_context_paths()
-            # Systemic Fix: Ensure default paths are also expanded recursively
-            all_paths = self._resolve_files_to_paths(raw_paths)
+            all_paths = resolve_context_entries(raw_paths, self._file_system_manager)
             return {"Default": all_paths}, all_paths
 
         # Backward compatibility: handle list of files
@@ -376,84 +374,13 @@ class ContextService(IGetContextUseCase):
         all_resolved_paths: List[str] = []
 
         for scope, files in context_files.items():
-            paths = self._resolve_files_to_paths(files)
+            paths = resolve_context_entries(files, self._file_system_manager)
             scoped_paths[scope] = paths
             for p in paths:
                 if p not in all_resolved_paths:
                     all_resolved_paths.append(p)
 
         return scoped_paths, all_resolved_paths
-
-    def _resolve_files_to_paths(self, files: Sequence[str]) -> List[str]:
-        """Resolve entries into the paths they contribute, minus the excluded ones.
-
-        Manifests, directories, and URLs each expand into what they contain.
-        Every positive entry is expanded first and the excluded paths are
-        removed once from that union, so entry order cannot change the outcome
-        and an exclusion is never defeated by the entry it contradicts.
-        """
-        paths: List[str] = []
-        processed_manifests: set[str] = set()
-        excluded: set[str] = set()
-
-        for f in files:
-            if is_exclusion(f):
-                excluded.add(exclusion_target(f))
-                continue
-            self._resolve_recursive(f, paths, processed_manifests)
-
-        if not excluded:
-            return paths
-        return [p for p in paths if normalize_resource_path(p) not in excluded]
-
-    def _resolve_recursive(
-        self, f: str, paths: List[str], processed_manifests: set[str]
-    ) -> None:
-        """Helper to resolve a single path recursively."""
-        # An exclusion subtracts from the whole roster; it never names a resource.
-        if is_exclusion(f):
-            return
-        if self._is_url(f):
-            if f not in paths:
-                paths.append(f)
-        elif self._is_manifest(f):
-            self._expand_manifest(f, paths, processed_manifests)
-        elif self._file_system_manager.is_dir(f):
-            self._expand_directory(f, paths)
-        elif f not in paths:
-            paths.append(f)
-
-    def _expand_manifest(
-        self, f: str, paths: List[str], processed_manifests: set[str]
-    ) -> None:
-        """Expands a manifest and recursively resolves its contents."""
-        if f in processed_manifests:
-            return
-        processed_manifests.add(f)
-
-        # Expansion of manifests can return multiple paths
-        resolved = self._file_system_manager.resolve_paths_from_files([f])
-        for r in resolved:
-            self._resolve_recursive(r, paths, processed_manifests)
-
-    def _expand_directory(self, f: str, paths: List[str]) -> None:
-        """Expands a directory and adds its contents to the path list."""
-        resolved = self._file_system_manager.list_directory_recursive(f)
-        for r in resolved:
-            if r not in paths:
-                paths.append(r)
-
-    def _is_manifest(self, file_path: str) -> bool:
-        """Determines if a file path refers to a .context manifest."""
-        return (
-            file_path.endswith(".context")
-            or file_path.endswith("/context")
-            or file_path == "context"
-        )
-
-    def _is_url(self, path: str) -> bool:
-        """Determines if a path is a remote URL."""
-        return path.startswith("http://") or path.startswith("https://")
 
     def _collect_items(
         self,
@@ -664,7 +591,7 @@ class ContextService(IGetContextUseCase):
         parts = [f"\n## {heading}"]
         for path in paths:
             parts.append("\n---")
-            if self._is_url(path):
+            if is_url(path):
                 parts.append(f"### [{path}]({path})")
             else:
                 parts.append(f"### [{path}](/{path})")
