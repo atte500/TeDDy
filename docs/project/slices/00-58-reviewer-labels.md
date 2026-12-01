@@ -92,7 +92,7 @@ All four functional questions were settled by a looks-like prototype rendering t
 - [x] **Harness** - Add an optional `size` to `TuiDriver.interaction()` and forward it to `run_test()` only when supplied, defaulting to `None` so every existing call mounts exactly as before.
 - [x] **Adapter** - Declare `MODIFIED_MARKER` and `DESCRIPTION_DETAIL_KEY` in the helpers module and route `format_node_label`'s marker through the constant, with no behaviour change.
 - [x] **Adapter** - Override `ActionTree.render_label` to truncate each row at its measured budget, with the arithmetic in a `row_label_budget` helper, the modified marker reserved above its floor and re-appended after the cut, and a zero budget returning the label untouched; record the budget contract in the reviewer component doc beside the existing gutters.
-- [ ] **Adapter** - Return the whole summary from `get_action_summary` and prune `MAX_LABEL_LENGTH`, whose only reader it was.
+- [x] **Adapter** - Return the whole summary from `get_action_summary` and prune `MAX_LABEL_LENGTH`, whose only reader it was.
 - [ ] **Adapter** - Append the description as the last resolved row when it is non-empty, so it follows an executed action's own status rows, and state the row in the component doc.
 - [ ] **Migration** - Route the description edit to `action.description` instead of the parameter map, snapshot the mounted text beside `_original_params`, and restore it on revert.
 
@@ -157,3 +157,33 @@ Verified as a true Red first — `test_reviewer_row_width.py` failed with `Impor
 7. **Nothing else widened:**
    Park the cursor on a long context path and on a rationale title.
    Confirm each row also ends inside the pane while the detail pane states the full value.
+
+### Adapter — whole summary, one budget
+Before this deliverable the summary could be truncated twice: once by a fixed
+60-cell character budget with a literal `...`, and again by the tree at the
+pane's measured width. The two were unsatisfiable together - the fixed one cut
+too late on any normal terminal and would cut too early in a pane wider than
+itself - so the character budget is gone and the tree owns the only one. That
+inversion, not the deleted constant, is the fact a reader cannot recover from
+the diff.
+
+The cap was entirely unguarded, which is why the removal needed a test rather
+than a green suite. Measured by grep: the constant had exactly one production
+reader (`get_action_summary` itself) and appeared in no test; `get_action_summary`
+had no test caller either, being read from `format_node_label` alone. A deletion
+covered by nothing is green by construction, and nothing would distinguish a
+summary that had been silently cut from one that had not.
+
+`test_action_summary_is_returned_whole` is parameterized over both summary
+sources, because the cut sat after both branches: a long description, and a long
+`path` fallback - the branch every CREATE and EDIT row without a description
+takes, and therefore the one a reviewer most often sees truncated. The assertion
+is equality with the whole summary rather than a search for an appended `...`,
+because equality is strictly stronger and pins no implementation detail.
+
+Verified as a true Red first: both parametrized cases failed, their diffs showing
+values ending `...`, while the two label tests kept passing, so the failure
+isolated the cap rather than the label pipeline. No negative assertion that the
+constant is absent was added, because a test naming deleted code proves only
+that a name is gone. After Green the two touched suites pass 15 tests together
+and the full suite reports 3107 passed, 5 skipped.

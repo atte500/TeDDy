@@ -10,8 +10,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-MAX_LABEL_LENGTH = 60
-
 # The separator between an action's type and its summary. The row cut finds it
 # to know how many cells the identity prefix spends before the summary begins,
 # so one value governs the produced label and the truncation alike.
@@ -438,7 +436,13 @@ def format_node_label(action: "ActionData") -> str:
 
 
 def get_action_summary(action: "ActionData") -> str:
-    """Extract a concise summary for the action."""
+    """Extract the action's summary for its tree row.
+
+    The text is returned whole: the tree cuts the row at the pane's measured
+    width, so a second character budget here would truncate to a fixed count
+    with no relationship to the terminal, cutting too late on a normal one and
+    too early in a pane wider than itself.
+    """
     summary = action.description or ""
     if not summary:
         params = action.params
@@ -452,9 +456,6 @@ def get_action_summary(action: "ActionData") -> str:
                 or params.get("resource")
                 or params.get("command", "")
             )
-
-    if len(summary) > MAX_LABEL_LENGTH:
-        summary = summary[: MAX_LABEL_LENGTH - 3] + "..."
     return summary
 
 
