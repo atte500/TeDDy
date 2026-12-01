@@ -23,7 +23,7 @@ Implements the `ISessionManager` outbound port. It manages the on-disk lifecycle
 ## Class Invariants
 - `single_folder_lifetime`: A session keeps one folder for its lifetime; its name is fixed at creation.
 - `verbatim_folder_fragment`: `options.name` is the final folder fragment and is never slugified here; deriving a slug from a message is the caller's job, so a typed `Auth 2.0 Rewrite` reaches the folder unchanged.
-- `validate_before_claim`: The fragment is validated as exactly one portable path segment before any root is claimed, so a rejected name creates no directory and cannot escape `.teddy/sessions/`.
+- `validate_before_claim`: The fragment is validated as exactly one portable path segment before any root is claimed — the check is `create_session`'s first statement and runs through the shared `validate_session_segment`, so the adapter's pre-prompt check and this one cannot disagree — leaving a rejected name with no directory and no path outside `.teddy/sessions/`.
 - `exclusive_root_claim`: Session roots are claimed atomically, so concurrent creators never merge ledgers.
 - `primitive_serialization`: All metadata is cast to primitive types before serialization.
 - `model_override_is_the_resolution_input`: An explicit `--model` writes `model_override` at session creation and is carried across turns; `model` records the per-turn effective value and is never a resolution input.
@@ -40,7 +40,7 @@ None — the service implements an outbound port and is consumed through `ISessi
 
 ## Data Contracts
 - **`SessionOptions`** (`teddy_executor.core.domain.models.session`): The session creation DTO; `name` is the final single-segment folder fragment, kept verbatim.
-- **`InvalidSessionNameError`** (`teddy_executor.core.domain.models.exceptions`): Raised when `options.name` cannot serve as one portable path segment; carries the rejected `fragment` and the `reason`.
+- **`InvalidSessionNameError`** (`teddy_executor.core.domain.models.exceptions`): Raised by `validate_session_segment` when `options.name` cannot serve as one portable path segment, and propagated unchanged; carries the rejected `fragment` and the `reason`.
 - **`SessionState`** (str Enum): `EMPTY`, `PENDING_PLAN`, `COMPLETE_TURN`.
 - **`ExecutionReport`** (`teddy_executor.core.domain.models`): Carried into `transition_to_next_turn`.
 - **`TURN_USAGE_META_KEYS`** (`teddy_executor.core.ports.outbound.session_manager`): The four usage counters seeded to `0` on turn 1 and accumulated on each transition.
@@ -48,7 +48,7 @@ None — the service implements an outbound port and is consumed through `ISessi
 ## Operations
 
 ### `create_session(options) -> str`
-- **Preconditions:** `options.name` is exactly one portable path segment: non-empty, free of `..` traversal, path separators, the Windows-reserved characters, control characters, and a trailing dot or space. A message-derived name arrives already slugified.
+- **Preconditions:** `options.name` is exactly one portable path segment: non-empty, free of `..` traversal, path separators, the Windows-reserved characters, control characters, and a trailing dot or space. A message-derived name arrives already slugified. The check runs through the shared `validate_session_segment` as the method's first statement, and the CLI adapter runs the same rule before its opening prompt.
 - **Postconditions:** Atomically claims `<YYYYmmdd_HHMMSS>-<options.name>` with the fragment kept verbatim, bootstraps Turn 1, seeds `session.context`, writes the composed system prompt, records an explicit `options.model` as `model_override`, and returns the claimed root path.
 - **Exceptions:**
   - `InvalidSessionNameError`: `options.name` cannot serve as one portable path segment; raised before any directory is claimed.

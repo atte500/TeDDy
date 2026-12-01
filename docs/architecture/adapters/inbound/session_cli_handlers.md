@@ -17,6 +17,7 @@ Implements the bodies of the `start`, `context`, and `resume` commands: it deriv
 - [`IInitUseCase`](../../core/ports/inbound/init.md): Ensures the workspace is initialized before a session is created.
 - [`IRunPlanUseCase`](../../core/ports/inbound/run_plan_use_case.md): Drives each turn of the session loop.
 - [`ISessionManager`](../../core/ports/outbound/session_manager.md): Creates sessions, resolves names, reads the latest turn, and switches agents.
+- [`Shared Path Utilities`](../../core/utils/paths.md): Supplies `validate_session_segment`, the one rule deciding whether a typed name can become a session folder fragment.
 - [`ISessionRepository`](/src/teddy_executor/core/ports/outbound/session_repository.py): Loads and saves the latest turn's `meta.yaml` during resume.
 - [`IGetContextUseCase`](../../core/ports/inbound/get_context_use_case.md): Assembles the `context` command's payload.
 - [`ILlmClient`](../../core/ports/outbound/llm_client.md): Validated locally by the preflight so a misconfigured provider fails fast.
@@ -27,6 +28,7 @@ Implements the bodies of the `start`, `context`, and `resume` commands: it deriv
 
 ## Class Invariants
 - `verbatim_name_then_slug`: `_determine_session_name` returns a supplied name untouched, otherwise `slugify(message) or "session"`, otherwise `"session-auto"`, so `create_session` never receives an empty fragment.
+- `name_validated_before_prompt`: When a positional name was typed, `validate_session_segment(name)` runs after the interactor resolves and before the opening prompt, so a name that can never become one portable path segment is rejected instead of prompting for an answer it has already made unusable. The guard is the truthiness test `if name:`, never a presence test, because an empty positional name is absent to `_determine_session_name` and must keep deriving its fragment from the message.
 - `shared_startup_preamble`: Both entry points call `_run_startup_preamble`, whose order is fixed — workspace maintenance, then a separator blank, then `Checking configurations...`, then the cached update notice, then the preflight. Only `start` enables `workspace_maintenance` and `verbose_workspace`, so a resume never opens with an orphan blank or runs workspace repairs.
 - `prompt_gates_on_presence`: The opening-message prompt fires only when `ISystemEnvironment.isatty()` is true. Without a terminal the run falls through to `EOFError`, which renders as the yellow not-started notice instead of an `Error:` line.
 - `blank_message_means_omitted`: An empty or whitespace-only `-m` value is normalised to `None` before the pipeline guard, so `-m ""` prompts interactively rather than counting as a supplied message.
@@ -53,18 +55,18 @@ None — the module exposes module-level functions rather than a protocol, and i
 - **`ValueError`**: Raised for caller-side misuse — a pipeline run without `-m`, or an agent prompt that does not exist.
 - **`EOFError`**: Raised when no message was supplied and no terminal is available to ask for one.
 - **`ConfigurationError`**: Raised by the preflight when the LLM configuration reports errors.
-- **`InvalidSessionNameError`**: Propagated from `create_session` when the derived fragment cannot be one portable path segment.
+- **`InvalidSessionNameError`**: Raised by the pre-prompt check for a typed name and propagated from `create_session` for a derived one; both paths call `validate_session_segment`, so they report the same reason.
 
 ## Operations
 
 ### `handle_new_session(container, name, agent, require_approval=True, no_copy=False, message=None, pipeline=False, additional_context=None, model=None, setup_editor=None, setup_api_key=None, max_turns=None, max_cost=None) -> None`
-- **Preconditions:** A pipeline run supplies a non-blank `message`. A blank `-m` is normalised to `None`, which then requires an attached terminal.
+- **Preconditions:** A pipeline run supplies a non-blank `message`. A blank `-m` is normalised to `None`, which then requires an attached terminal. A typed positional name is exactly one portable path segment, checked before the opening prompt fires.
 - **Postconditions:** Ensures the workspace is initialized, runs the full startup preamble, echoes the resolved `Agent:`/`Model:` identity, derives the folder fragment, creates the session echoing `Session created at: <path>`, and enters the shared session loop.
 - **Exceptions:**
   - `ValueError`: Pipeline mode without a message, or an agent prompt that does not exist.
   - `EOFError`: No message was supplied and no terminal is attached to ask for one.
   - `ConfigurationError`: The preflight found invalid or missing configuration.
-  - `InvalidSessionNameError`: The derived fragment is not one portable path segment.
+  - `InvalidSessionNameError`: A typed name or the derived fragment is not one portable path segment; a typed name fails before the opening prompt.
   - All of the above are rendered by `_handle_startup_error` and converted into exit code 1.
 
 ### `handle_context_gathering(container, no_copy, additional_context=None, only=False) -> None`

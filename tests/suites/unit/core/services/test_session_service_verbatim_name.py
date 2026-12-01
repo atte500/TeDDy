@@ -15,7 +15,6 @@ from teddy_executor.core.domain.models.session import SessionOptions
 from teddy_executor.core.ports.outbound.prompt_manager import IPromptManager
 from teddy_executor.core.ports.outbound.session_manager import ISessionManager
 from teddy_executor.core.ports.outbound.time_service import ITimeService
-from teddy_executor.core.services.session_service import _validate_session_fragment
 
 UNPORTABLE_FRAGMENTS = [
     "",
@@ -72,15 +71,3 @@ def test_create_session_claims_the_fragment_verbatim(env):
     mock_fs.create_directory_exclusive.assert_called_once_with(
         ".teddy/sessions/20261130_120000-Auth 2.0 Rewrite"
     )
-
-
-def test_validate_keeps_a_long_fragment_in_full():
-    """The 40-character cap is a slug rule, not a folder rule."""
-    fragment = "build-the-complete-authentication-and-authorization-layer"
-
-    assert _validate_session_fragment(fragment) == fragment
-
-
-def test_validate_keeps_non_ascii_fragments_verbatim():
-    """Only the slug path drops non-ASCII; a typed name survives unaltered."""
-    assert _validate_session_fragment("Auth 2.0 Änderung") == "Auth 2.0 Änderung"

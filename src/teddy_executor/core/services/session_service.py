@@ -6,7 +6,6 @@ from teddy_executor.core.domain.models.execution_report import (
     ActionStatus,
     ExecutionReport,
 )
-from teddy_executor.core.domain.models.exceptions import InvalidSessionNameError
 from teddy_executor.core.domain.models.session import SessionOptions
 from teddy_executor.core.domain.models.plan import ActionType
 from teddy_executor.core.ports.inbound.init import IInitUseCase
@@ -24,7 +23,11 @@ from teddy_executor.core.utils.context_paths import (
     prune_context_entries,
     render_context_entries,
 )
-from teddy_executor.core.utils.paths import normalize_resource_path, prefer_markdown
+from teddy_executor.core.utils.paths import (
+    normalize_resource_path,
+    prefer_markdown,
+    validate_session_segment,
+)
 from teddy_executor.core.utils.string import canonical_agent_name
 
 
@@ -39,45 +42,6 @@ def _as_usage_count(value: Any) -> int:
         return int(value)
     except (TypeError, ValueError):
         return 0
-
-
-# ASCII control characters: everything below the space character, plus DEL.
-_FIRST_PRINTABLE_ASCII = 0x20
-_DELETE_CONTROL = 0x7F
-
-
-def _is_control_char(char: str) -> bool:
-    """True for the ASCII controls and DEL, which cannot appear in a name."""
-    return ord(char) < _FIRST_PRINTABLE_ASCII or ord(char) == _DELETE_CONTROL
-
-
-# Characters Windows forbids inside a single path segment; a fragment carrying
-# any of them cannot become a portable session folder name.
-_PATH_HOSTILE_CHARS = frozenset('/\\<>:"|?*')
-
-
-def _validate_session_fragment(fragment: str) -> str:
-    """Return ``fragment`` unchanged when it is one portable path segment.
-
-    Raises ``InvalidSessionNameError`` when the fragment is empty, carries a
-    traversal segment, contains a character Windows forbids in a name or a
-    control character, or ends with a dot or a space — which Windows silently
-    strips, so two sessions could collide on the stripped name.
-    """
-    if not fragment.strip():
-        raise InvalidSessionNameError(fragment, "must not be empty or whitespace-only")
-    if ".." in fragment:
-        raise InvalidSessionNameError(
-            fragment, "must not contain a path traversal segment"
-        )
-    hostile = sorted({char for char in fragment if char in _PATH_HOSTILE_CHARS})
-    if hostile:
-        raise InvalidSessionNameError(fragment, f"must not contain {hostile[0]!r}")
-    if any(_is_control_char(char) for char in fragment):
-        raise InvalidSessionNameError(fragment, "must not contain control characters")
-    if fragment.endswith((".", " ")):
-        raise InvalidSessionNameError(fragment, "must not end with a dot or a space")
-    return fragment
 
 
 class SessionService(ISessionManager):
@@ -109,7 +73,7 @@ class SessionService(ISessionManager):
         Initializes a session directory named ``YYYYmmdd_HHMMSS-<name>`` and
         bootstraps it for Turn 1.
         """
-        fragment = _validate_session_fragment(options.name)
+        fragment = validate_session_segment(options.name)
         timestamp = self._time_service.now().strftime("%Y%m%d_%H%M%S")
         session_root = self._claim_session_root(f"{timestamp}-{fragment}")
         turn_dir = f"{session_root}/01"
