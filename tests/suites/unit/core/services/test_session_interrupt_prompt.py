@@ -70,7 +70,7 @@ def test_reviewer_quit_asks_the_framed_interrupt_prompt(mock_user_interactor: An
     report = _interrupted_report(metadata={"interrupt_source": "q"})
 
     # Act
-    result = orchestrator._handle_interrupted_session(report, None)
+    result = orchestrator._handle_interrupted_session(report)
 
     # Assert
     mock_user_interactor.ask_question.assert_called_once_with(
@@ -88,7 +88,7 @@ def test_killed_action_leaves_the_question_to_the_session_loop(
     report = _interrupted_report(action_logs=[_killed_action_log()])
 
     # Act
-    result = orchestrator._handle_interrupted_session(report, None)
+    result = orchestrator._handle_interrupted_session(report)
 
     # Assert
     mock_user_interactor.ask_question.assert_not_called()
@@ -105,7 +105,7 @@ def test_no_terminal_attached_declines_without_asking(
     report = _interrupted_report()
 
     # Act
-    result = orchestrator._handle_interrupted_session(report, None)
+    result = orchestrator._handle_interrupted_session(report)
 
     # Assert
     mock_user_interactor.ask_question.assert_not_called()
@@ -122,7 +122,7 @@ def test_pipeline_interrupt_declines_even_at_a_terminal(
     report = _interrupted_report()
 
     # Act
-    result = orchestrator._handle_interrupted_session(report, None, pipeline=True)
+    result = orchestrator._handle_interrupted_session(report, pipeline=True)
 
     # Assert
     mock_user_interactor.ask_question.assert_not_called()
@@ -140,7 +140,7 @@ def test_terminal_attached_asks_the_framed_prompt_once(
     report = _interrupted_report(metadata={"interrupt_source": "q"})
 
     # Act
-    result = orchestrator._handle_interrupted_session(report, None)
+    result = orchestrator._handle_interrupted_session(report)
 
     # Assert
     mock_user_interactor.ask_question.assert_called_once_with(

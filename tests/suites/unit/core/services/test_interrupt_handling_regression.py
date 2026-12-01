@@ -1,5 +1,7 @@
-import pytest
+from dataclasses import replace
 from datetime import datetime
+
+import pytest
 
 from teddy_executor.core.domain.models import (
     ActionLog,
@@ -8,11 +10,15 @@ from teddy_executor.core.domain.models import (
     RunStatus,
     RunSummary,
 )
-from teddy_executor.core.domain.models.plan import Plan
+from teddy_executor.core.domain.models.plan import ActionData, Plan
 from teddy_executor.core.ports.inbound.get_context_use_case import IGetContextUseCase
 from teddy_executor.core.ports.outbound.config_service import IConfigService
 from teddy_executor.core.ports.outbound.llm_client import ILlmClient
 from teddy_executor.core.ports.outbound.prompt_manager import IPromptManager
+from teddy_executor.core.domain.models.report_assembly_data import ReportAssemblyData
+from teddy_executor.core.services.execution_report_assembler import (
+    ExecutionReportAssembler,
+)
 from teddy_executor.core.services.session_lifecycle_manager import (
     SessionLifecycleManager,
 )
@@ -30,7 +36,11 @@ def orchestrator(  # noqa: PLR0913
     mock_plan_parser,
     mock_user_interactor,
     mock_planning_service,
+    mock_env,
 ):
+    # A terminal is attached, so the interrupt prompt is genuinely reachable:
+    # presence is injected rather than left to a truthy default.
+    mock_env.isatty.return_value = True
     replanner = SessionReplanner(
         file_system_manager=mock_fs,
         planning_service=mock_planning_service,
@@ -59,6 +69,7 @@ def orchestrator(  # noqa: PLR0913
         config_service=mock_config,
         prompt_manager=spec_mock(IPromptManager),
         llm_client=spec_mock(ILlmClient),
+        system_environment=mock_env,
     )
     return orchestrator_instance
 
@@ -220,5 +231,58 @@ async def test_interrupt_with_new_message_continues_session(  # noqa: PLR0913
 
     assert result is not None
     assert result.user_request == "Try something else"
-    assert mock_plan.metadata["user_request"] == "Try something else"
+    # The handler writes the reply into the report's metadata, which the
+    # assembler binds to the plan's own dict in production. The mocked
+    # run_plan hands back a separate dict, so the report is the surface this
+    # assertion can honestly observe.
+    assert result.metadata["user_request"] == "Try something else"
     orchestrator._lifecycle_manager.finalize_turn.assert_called_once()
+
+
+@pytest.mark.anyio
+async def test_reply_reaches_the_plan_annotation_through_the_assembled_report(  # noqa: PLR0913
+    orchestrator,
+    mock_user_interactor,
+    mock_fs,
+    mock_run_plan,
+    mock_plan_parser,
+    mock_plan_validator,
+):
+    """One write serves both the rendered section and the console echo.
+
+    The assembler binds the report's metadata to the plan's own dict and the
+    interrupt path rebuilds only the run summary, so recording the reply on the
+    report is what puts it on the plan's annotation. A second write to the plan
+    would be redundant rather than load-bearing.
+    """
+    mock_fs.path_exists.return_value = True
+    mock_fs.read_file.return_value = "### Plan\nRationale"
+
+    plan = Plan(
+        title="Interrupted Plan",
+        rationale="Rationale",
+        actions=[ActionData(type="EXECUTE", params={"command": "echo 1"})],
+    )
+    mock_plan_parser.parse.return_value = plan
+    mock_plan_validator.validate.return_value = []
+
+    assembled = ExecutionReportAssembler().assemble(
+        ReportAssemblyData(
+            plan=plan,
+            action_logs=[
+                ActionLog(status=ActionStatus.SKIPPED, action_type="EXECUTE", params={})
+            ],
+            start_time=datetime.now(),
+        )
+    )
+    mock_run_plan.execute.return_value = replace(
+        assembled,
+        run_summary=replace(assembled.run_summary, status=RunStatus.INTERRUPTED),
+    )
+    mock_user_interactor.ask_question.return_value = "Retry the tests"
+
+    result = orchestrator.execute(plan_path="session/turn1/plan.md")
+
+    assert result is not None
+    assert result.user_request == "Retry the tests"
+    assert plan.metadata["user_request"] == "Retry the tests"

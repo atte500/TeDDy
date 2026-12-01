@@ -374,9 +374,7 @@ class SessionOrchestrator(IRunPlanUseCase):
                 # termination, and a session that ends here still has to record
                 # what ran, or a later resume would replay the whole plan.
                 interrupted_report = report
-                report = self._handle_interrupted_session(
-                    report, plan, pipeline=pipeline
-                )
+                report = self._handle_interrupted_session(report, pipeline=pipeline)
                 if report is None:
                     # A turn that ran nothing is not consumed: the reviewed plan
                     # is the whole record of the attempt, so resume re-presents
@@ -558,7 +556,6 @@ class SessionOrchestrator(IRunPlanUseCase):
     def _handle_interrupted_session(
         self,
         report: ExecutionReport,
-        plan: Optional[Plan],
         pipeline: bool = False,
     ) -> Optional[ExecutionReport]:
         """Handles user interaction and metadata updates when a session is interrupted.
@@ -566,7 +563,8 @@ class SessionOrchestrator(IRunPlanUseCase):
         The single prompt gates on User Presence, never on Plan Approval: a
         pipeline run or a run with no terminal attached has nobody to answer,
         so it declines silently and the caller records the turn as a declined
-        quit.
+        quit. A reply is recorded once, in the report's metadata, which the
+        assembler binds to the plan's own dict.
         """
         from teddy_executor.core.domain.models import ActionStatus, RunStatus
         from teddy_executor.core.utils.session_notices import format_interrupt_prompt
@@ -593,15 +591,12 @@ class SessionOrchestrator(IRunPlanUseCase):
         if not new_message:
             return None
 
-        # Update metadata (dict is mutable even in frozen dataclass)
+        # The mapping is mutable even in a frozen dataclass, and the assembler
+        # binds it to the plan's own dict, so this one write also feeds the
+        # console echo that reads the plan's annotation.
         report.metadata["user_request"] = new_message
-        # Replace report to include user_request so it shows in report.md header
-        updated_report = replace(report, user_request=new_message)
-        # Update plan metadata as well
-        if plan:
-            plan.metadata["user_request"] = new_message
-
-        return updated_report
+        # Rebuild the field so the reply shows in the report.md header.
+        return replace(report, user_request=new_message)
 
     def _prepare_plan_parsing(
         self,

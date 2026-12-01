@@ -6,6 +6,7 @@ a user message, and _print_user_message is called with that captured message
 (proving the ordering is correct: interrupt handling before printing).
 """
 
+from dataclasses import replace
 from datetime import datetime, timezone
 from unittest.mock import MagicMock as _MagicMock, patch as _patch  # noqa: TID251
 import os
@@ -58,10 +59,17 @@ def make_interrupt_report() -> ExecutionReport:
     )
 
 
-def build_mocks():
-    """Build standard mocks for SessionOrchestrator dependencies."""
+def build_mocks(plan: Plan):
+    """Build the standard doubles for one interrupted session turn.
+
+    The report's metadata is bound to the plan's own mapping, which is what
+    ``ExecutionReportAssembler.assemble`` does in production: one write then
+    serves both the rendered report and the console echo.
+    """
     exec_orch = _MagicMock()
-    exec_orch.execute.return_value = make_interrupt_report()
+    exec_orch.execute.return_value = replace(
+        make_interrupt_report(), metadata=plan.metadata
+    )
     session_svc = _MagicMock()
     fs_manager = _MagicMock()
     fs_manager.path_exists.return_value = True  # meta.yaml exists → is_session
@@ -111,7 +119,8 @@ class TestQCancelMessageTerminalOutput:
         should be called with that message (proving the ordering is correct:
         interrupt handling before printing).
         """
-        mocks = build_mocks()
+        plan = make_valid_plan()
+        mocks = build_mocks(plan)
 
         # Track calls to _print_user_message
         call_history = []
@@ -121,7 +130,7 @@ class TestQCancelMessageTerminalOutput:
 
         orchestrator = SessionOrchestrator(**mocks)
 
-        # Patch _print_user_message and _handle_interrupted_session
+        # Patch _print_user_message so the call order is observable.
         fake_plan_path = os.path.join(
             tempfile.gettempdir(), "fake_session", "turns", "001", "plan.md"
         )
@@ -129,7 +138,6 @@ class TestQCancelMessageTerminalOutput:
             "teddy_executor.core.services.session_orchestrator._print_user_message",
             side_effect=_track_print_user_message,
         ):
-            plan = make_valid_plan()
             orchestrator.execute(
                 plan=plan,
                 plan_path=fake_plan_path,
@@ -161,7 +169,8 @@ class TestQCancelMessageTerminalOutput:
         The interrupt message should also be stored in the report metadata
         so it appears in report.md.
         """
-        mocks = build_mocks()
+        plan = make_valid_plan()
+        mocks = build_mocks(plan)
 
         orchestrator = SessionOrchestrator(**mocks)
 
@@ -171,7 +180,6 @@ class TestQCancelMessageTerminalOutput:
         with _patch(
             "teddy_executor.core.services.session_orchestrator._print_user_message",
         ):
-            plan = make_valid_plan()
             report = orchestrator.execute(
                 plan=plan,
                 plan_path=fake_plan_path,

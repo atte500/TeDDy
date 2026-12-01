@@ -776,8 +776,9 @@ class SessionLifecycleManager:
 
         The persistence half of ``finalize_turn``, exposed on its own because an
         interrupt that ends the session must record what ran without creating a
-        successor turn: the report is then the turn's whole legacy, and nothing
-        may replay its plan on resume.
+        successor turn. It is called only for a turn that executed something: a
+        turn that ran nothing keeps its reviewed plan and gains no report, so
+        resume re-presents that plan instead of consuming the turn.
         """
         turn_dir = Path(plan_path).parent
 
