@@ -93,7 +93,7 @@ All four functional questions were settled by a looks-like prototype rendering t
 - [x] **Adapter** - Declare `MODIFIED_MARKER` and `DESCRIPTION_DETAIL_KEY` in the helpers module and route `format_node_label`'s marker through the constant, with no behaviour change.
 - [x] **Adapter** - Override `ActionTree.render_label` to truncate each row at its measured budget, with the arithmetic in a `row_label_budget` helper, the modified marker reserved above its floor and re-appended after the cut, and a zero budget returning the label untouched; record the budget contract in the reviewer component doc beside the existing gutters.
 - [x] **Adapter** - Return the whole summary from `get_action_summary` and prune `MAX_LABEL_LENGTH`, whose only reader it was.
-- [ ] **Adapter** - Append the description as the last resolved row when it is non-empty, so it follows an executed action's own status rows, and state the row in the component doc.
+- [x] **Adapter** - Append the description as the last resolved row when it is non-empty, so it follows an executed action's own status rows, and state the row in the component doc.
 - [ ] **Migration** - Route the description edit to `action.description` instead of the parameter map, snapshot the mounted text beside `_original_params`, and restore it on revert.
 
 The order keeps every commit green and never widens a row past its pane: the harness seam makes the observation possible, the constants precede the truncation that reads them, the truncation lands while rows are still capped so it can only shorten them, and only then does the cap removal let a summary grow. The description row follows, and its edit route last, because a row that wrote into a parameter map would change nothing visible.
@@ -135,29 +135,6 @@ One extraction rode along, because the floor cannot be stated without it. The id
 
 Verified as a true Red first — `test_reviewer_row_width.py` failed with `ImportError: cannot import name 'row_label_budget'`. Its first Green run then failed two tests, both in the new file's own `_leaf` helper, whose loop built `depth - 1` parent links while its docstring promised `depth` hops: `edges_to_root` saw one hop instead of two, so the guide cells collapsed to zero and the budget came out 72 against the expected 68. The mounted branch — `test_row_budget_matches_the_measured_pane`, 120/80/60 → 68/42/29 — passed throughout, which is what proved production's arithmetic matches the slice's measured table and the helper was the defect. Classified Local Flaw, repaired by counting the links the docstring promises; no production change was owed. The file passes 11 tests and the full suite reports 3105 passed, 5 skipped.
 
-## Verification
-1. **Long row stays inside the pane:**
-   Run `teddy start` on a plan carrying an action with a long description, open the plan reviewer, and shrink the terminal to 80 columns.
-   Confirm the action row ends with an ellipsis inside the left pane and no horizontal scrollbar appears.
-2. **Full description in the last row:**
-   Park the cursor on that action.
-   Confirm the detail pane's last row is the action's complete description, after every parameter.
-3. **Description is editable:**
-   Focus that row in the detail pane and press enter.
-   Confirm the external editor opens with the description, and that submitting a changed text updates both the action's row and its last detail row.
-4. **Revert restores it:**
-   With the action modified, press `r`.
-   Confirm the description returns to its original text and the modified marker disappears with it.
-5. **Modified marker survives the cut above the floor:**
-   Edit any parameter of an action whose description overflows the pane, then read its row at 140 and at 80 columns.
-   Confirm the row ends with the modified marker after the ellipsis. At 60 columns the marker is dropped by design and the summary keeps the cells.
-6. **Resize re-truncates:**
-   Widen the terminal to 140 columns and narrow it back to 60.
-   Confirm more of the summary appears when wide, less when narrow, and no horizontal scrollbar appears at either size.
-7. **Nothing else widened:**
-   Park the cursor on a long context path and on a rationale title.
-   Confirm each row also ends inside the pane while the detail pane states the full value.
-
 ### Adapter — whole summary, one budget
 Before this deliverable the summary could be truncated twice: once by a fixed
 60-cell character budget with a literal `...`, and again by the tree at the
@@ -187,3 +164,60 @@ isolated the cap rather than the label pipeline. No negative assertion that the
 constant is absent was added, because a test naming deleted code proves only
 that a name is gone. After Green the two touched suites pass 15 tests together
 and the full suite reports 3107 passed, 5 skipped.
+
+### Adapter — description as the last resolved row
+The row is appended once `resolve_action_parameters` has produced everything
+else, never inside its key loop. In-loop would put a described executed action's
+description above its own `status` row, because the executed branch writes
+`status` and a conditional `failed_command` before returning; after that branch
+the pane reads `[…, 'status', 'description']` in one state and
+`[…, 'description']` in the other.
+
+The existing coverage was measured rather than recalled, and the slice's
+`Context` was partly wrong about it: of the four resolver tests, two assert an
+exact key sequence (`MOVE` → `["source", "destination"]`, `DELETE` →
+`["path", "recursive"]`) and two assert single keys, and none sets a
+description. Appending a described row is therefore invisible to all four, which
+is what let this deliverable land without rewriting an existing expectation.
+
+The executed ordering case constructs a real `ActionLog` because that branch
+writes `status` only when `action.action_log` is set. Setting `executed = True`
+alone would leave the map without the row the assertion exists to pin, so the
+test would pass while checking nothing.
+
+The undescribed case is green before Green by design: it is the guard that keeps
+a blank row off the pane, so it cannot fail against a resolver that appends
+nothing, and it is what stops a future "always append" refactor from adding an
+empty row.
+
+Red was observed as 3 failed, 5 passed, the failures reading `'status' ==
+'description'` where the pane expected the description last. After Green the
+resolver suite passes 8 and the full suite reports 3111 passed, 5 skipped.
+
+One hygiene fix rode along: the file reached `resolve_action_parameters` through
+`textual_plan_reviewer_logic`, which imports it for its own use, so the test now
+names the module that defines it. A test reaching a function through another
+module's import graph breaks for reasons unrelated to behaviour.
+
+## Verification
+1. **Long row stays inside the pane:**
+   Run `teddy start` on a plan carrying an action with a long description, open the plan reviewer, and shrink the terminal to 80 columns.
+   Confirm the action row ends with an ellipsis inside the left pane and no horizontal scrollbar appears.
+2. **Full description in the last row:**
+   Park the cursor on that action.
+   Confirm the detail pane's last row is the action's complete description, after every parameter.
+3. **Description is editable:**
+   Focus that row in the detail pane and press enter.
+   Confirm the external editor opens with the description, and that submitting a changed text updates both the action's row and its last detail row.
+4. **Revert restores it:**
+   With the action modified, press `r`.
+   Confirm the description returns to its original text and the modified marker disappears with it.
+5. **Modified marker survives the cut above the floor:**
+   Edit any parameter of an action whose description overflows the pane, then read its row at 140 and at 80 columns.
+   Confirm the row ends with the modified marker after the ellipsis. At 60 columns the marker is dropped by design and the summary keeps the cells.
+6. **Resize re-truncates:**
+   Widen the terminal to 140 columns and narrow it back to 60.
+   Confirm more of the summary appears when wide, less when narrow, and no horizontal scrollbar appears at either size.
+7. **Nothing else widened:**
+   Park the cursor on a long context path and on a rationale title.
+   Confirm each row also ends inside the pane while the detail pane states the full value.

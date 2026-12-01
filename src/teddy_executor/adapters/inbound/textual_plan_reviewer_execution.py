@@ -82,6 +82,9 @@ def format_action_log(
 
 def resolve_action_parameters(action: ActionData) -> dict[str, Any]:
     """Resolves the full set of parameters for an action, including defaults."""
+    from teddy_executor.adapters.inbound.textual_plan_reviewer_helpers import (
+        DESCRIPTION_DETAIL_KEY,
+    )
     from teddy_executor.core.domain.models.plan import (
         DEFAULT_SIMILARITY_THRESHOLD,
     )
@@ -144,6 +147,12 @@ def resolve_action_parameters(action: ActionData) -> dict[str, Any]:
             if log.failed_command:
                 resolved["failed_command"] = log.failed_command
             # Details are intentionally omitted here; they are viewed via 'd' binding
+
+    # Appended after the executed-state rows above, so the description is the
+    # pane's last row in both states: an action's identity is not clutter, and
+    # the text a truncated tree row loses stays readable and correctable here.
+    if action.description:
+        resolved[DESCRIPTION_DETAIL_KEY] = action.description
 
     return resolved
 
