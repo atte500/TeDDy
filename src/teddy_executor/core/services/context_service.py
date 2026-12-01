@@ -53,6 +53,119 @@ CONTENT_SECTION_ORDER = (
 )
 
 
+# Git C-quotes a path carrying a byte it cannot print plainly, spelling each
+# offending byte as an escape. These are the single-byte escapes it emits; an
+# octal escape spells a byte directly, which is why one non-ASCII character
+# arrives as several of them.
+_PORCELAIN_ESCAPE_BYTES = {
+    "a": b"\a",
+    "b": b"\b",
+    "f": b"\f",
+    "n": b"\n",
+    "r": b"\r",
+    "t": b"\t",
+    "v": b"\v",
+    "\\": b"\\",
+    '"': b'"',
+}
+
+# The separator git writes between the two paths of a rename.
+_PORCELAIN_RENAME_ARROW = " -> "
+
+# The trailing slash marking an entry as a whole directory rather than one file,
+# which is how a collapsed untracked tree is reported.
+_PORCELAIN_DIRECTORY_SUFFIX = "/"
+
+_OCTAL_DIGITS = frozenset("01234567")
+_OCTAL_ESCAPE_LENGTH = 3
+
+# The shortest quoted field: an opening and a closing quote around nothing.
+_MIN_QUOTED_FIELD_LENGTH = 2
+
+
+def _decode_porcelain_path(field: str) -> str:
+    """Decode one porcelain path field into the path the workspace carries.
+
+    Git quotes a path that carries a space, a quote, or a byte outside ASCII,
+    spelling each offending byte as an escape. Those escapes describe bytes
+    rather than characters — ``"t\\303\\244dy.md"`` is the UTF-8 spelling of
+    ``tädy.md`` — so they are collected as bytes and only then read as text.
+    An unquoted field is already the plain path and passes through unchanged.
+    """
+    if len(field) < _MIN_QUOTED_FIELD_LENGTH or field[0] != '"' or field[-1] != '"':
+        return field
+
+    body = field[1:-1]
+    decoded = bytearray()
+    index = 0
+    while index < len(body):
+        char = body[index]
+        if char != "\\":
+            decoded.extend(char.encode("utf-8"))
+            index += 1
+            continue
+
+        index += 1
+        octal = body[index : index + _OCTAL_ESCAPE_LENGTH]
+        if len(octal) == _OCTAL_ESCAPE_LENGTH and _OCTAL_DIGITS.issuperset(octal):
+            decoded.append(int(octal, 8))
+            index += _OCTAL_ESCAPE_LENGTH
+            continue
+
+        if index >= len(body):
+            decoded.extend(b"\\")
+            break
+
+        escape = body[index]
+        decoded.extend(_PORCELAIN_ESCAPE_BYTES.get(escape, escape.encode("utf-8")))
+        index += 1
+
+    return decoded.decode("utf-8", errors="replace")
+
+
+def _porcelain_destination(field: str) -> str:
+    """Return the renamed-to path of a porcelain field, arrow outside quotes.
+
+    Git quotes each side of a rename independently, so a name carrying its own
+    `` -> `` keeps it inside its quotes while only the separator sits between
+    them. A field without a separator is its own destination.
+    """
+    in_quotes = False
+    escaped = False
+    for index, char in enumerate(field):
+        if escaped:
+            escaped = False
+        elif in_quotes and char == "\\":
+            escaped = True
+        elif char == '"':
+            in_quotes = not in_quotes
+        elif not in_quotes and field.startswith(_PORCELAIN_RENAME_ARROW, index):
+            return field[index + len(_PORCELAIN_RENAME_ARROW) :]
+    return field
+
+
+def _resolve_status(parsed_status: Dict[str, str], path: str) -> str:
+    """Resolve a row's badge code, borrowing a collapsed ancestor directory.
+
+    Git reports a brand-new directory as one entry — ``?? freshdir/`` — instead
+    of one row per file beneath it, so a file inside such a tree owns no key and
+    inherits the nearest reported ancestor directory. Only a directory-shaped
+    key is inherited: every file-level entry, tracked or untracked, states its
+    own exact path.
+    """
+    exact = parsed_status.get(path)
+    if exact is not None:
+        return exact
+
+    parts = path.split("/")
+    for depth in range(len(parts) - 1, 0, -1):
+        ancestor = "/".join(parts[:depth]) + _PORCELAIN_DIRECTORY_SUFFIX
+        inherited = parsed_status.get(ancestor)
+        if inherited is not None:
+            return inherited
+    return ""
+
+
 class ContextService(IGetContextUseCase):
     """
     Application service for orchestrating the gathering of project context.
@@ -361,7 +474,7 @@ class ContextService(IGetContextUseCase):
                     items_map[path] = ContextItem(
                         path=path,
                         token_count=path_to_tokens.get(path, 0),
-                        git_status=parsed_status.get(path, ""),
+                        git_status=_resolve_status(parsed_status, path),
                         scope=scope,
                     )
 
@@ -429,11 +542,12 @@ class ContextService(IGetContextUseCase):
                 continue
             if len(line) >= min_line_length:
                 code = line[:2].strip()
-                path = line[3:].strip()
+                field = line[3:].strip()
 
                 # A rename line reads "old -> new"; key the badge by the new path.
-                if " -> " in path:
-                    path = path.split(" -> ", 1)[1]
+                # The destination is selected before decoding, because an escape
+                # can never spell the separator while a quoted name can carry it.
+                path = _decode_porcelain_path(_porcelain_destination(field))
 
                 # Guideline: Map ?? to U (Untracked)
                 if code == "??":

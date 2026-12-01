@@ -39,6 +39,44 @@ def _status_badges(result) -> dict[str, str]:
             ["new.py"],
             {"new.py": "R"},
         ),
+        (
+            '## main\n M "with space.md"',
+            ["with space.md"],
+            {"with space.md": "M"},
+        ),
+        # The escapes spell bytes, so the decoded key is the UTF-8 name.
+        (
+            '## main\n M "t\\303\\244dy.md"',
+            ["tädy.md"],
+            {"tädy.md": "M"},
+        ),
+        (
+            "## main\n?? freshdir/",
+            ["freshdir/deep.md"],
+            {"freshdir/deep.md": "U"},
+        ),
+        (
+            "## main\n?? a/",
+            ["a/b/c/nested.md"],
+            {"a/b/c/nested.md": "U"},
+        ),
+        (
+            '## main\nR  "old name.md" -> "new name.md"',
+            ["new name.md"],
+            {"new name.md": "R"},
+        ),
+        # A collapsed directory is not inherited by a name-prefix sibling.
+        (
+            "## main\n?? freshdir/",
+            ["freshdir2/x.md"],
+            {"freshdir2/x.md": ""},
+        ),
+        # An exact file entry outranks a collapsed ancestor entry.
+        (
+            "## main\n?? freshdir/\n M freshdir/exact.md",
+            ["freshdir/exact.md"],
+            {"freshdir/exact.md": "M"},
+        ),
     ],
 )
 def test_get_context_maps_porcelain_status_to_item_badges(  # noqa: PLR0913
