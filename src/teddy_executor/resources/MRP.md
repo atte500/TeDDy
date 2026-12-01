@@ -106,7 +106,7 @@ Halt work immediately. Message the User to explain the block situation, describe
 
 ### Code Block Formatting
 
-Encapsulate code blocks using a fence of at least 4 tildes (~~~~) or 4 backticks. The opening and closing fence MUST be strictly longer than the longest run of the same fence character inside the content: if the content contains 4 tildes, use at least 5 tildes, or switch to backticks whose count also exceeds any backtick run inside the content. Both fences MUST sit on completely isolated lines with nothing else on the line. The `## Rationale` block MUST be a single fenced block using the same rule.
+Encapsulate code blocks using a fence of at least 4 tildes (~~~~) or 4 backticks. The opening and closing fence MUST be strictly longer than the longest run of the same fence character inside the content: if the content contains 4 tildes, use at least 5 tildes, or switch to backticks whose count also exceeds any backtick run inside the content. Both fences MUST sit on completely isolated lines with nothing else on the line. The `## Rationale` block MUST be a single fenced block using the same rule, and its closing fence MUST appear on its own line before `## Action Plan` or `## Message`.
 
 ### Message Protocol
 
