@@ -14,7 +14,7 @@ happens to run on.
 from __future__ import annotations
 
 import subprocess
-from typing import Any, List, Optional, Tuple
+from typing import Any, List, Optional, Tuple, cast
 
 from teddy_executor.adapters.outbound.shell_adapter import ShellAdapter
 
@@ -99,6 +99,16 @@ class _ShellHostedProcess:
         self.direct_child_killed = True
 
 
+def _as_spawned_process(process: _ShellHostedProcess) -> subprocess.Popen:
+    """Pass the stand-in where the adapter expects the spawned process.
+
+    The double reproduces only the members the timeout path touches — its pid,
+    its stdout drain and its own kill — so the stand-in relationship is stated
+    once here instead of at every call site.
+    """
+    return cast(subprocess.Popen, process)
+
+
 def test_a_windows_timeout_kills_the_tree_so_the_partial_output_survives() -> None:
     """
     Given a shell-hosted command whose tree keeps its stdout pipe open
@@ -111,7 +121,7 @@ def test_a_windows_timeout_kills_the_tree_so_the_partial_output_survives() -> No
     adapter = ShellAdapter(platform="win32", popen=process.spawn_killer)
 
     # Act
-    result = adapter._handle_timeout(process, 2.0)
+    result = adapter._handle_timeout(_as_spawned_process(process), 2.0)
 
     # Assert
     assert process.kill_commands == [["taskkill", "/F", "/T", "/PID", "4242"]]
@@ -138,7 +148,7 @@ def test_an_unavailable_taskkill_still_terminates_the_direct_child() -> None:
     adapter = ShellAdapter(platform="win32", popen=_missing_taskkill)
 
     # Act
-    result = adapter._handle_timeout(process, 2.0)
+    result = adapter._handle_timeout(_as_spawned_process(process), 2.0)
 
     # Assert
     assert process.direct_child_killed is True
@@ -158,7 +168,7 @@ def test_a_hanging_taskkill_is_killed_and_the_direct_child_falls_back() -> None:
     adapter = ShellAdapter(platform="win32", popen=process.spawn_hanging_killer)
 
     # Act
-    result = adapter._handle_timeout(process, 2.0)
+    result = adapter._handle_timeout(_as_spawned_process(process), 2.0)
 
     # Assert
     assert process.killer is not None
@@ -180,7 +190,7 @@ def test_a_refused_taskkill_falls_back_to_the_direct_child() -> None:
     adapter = ShellAdapter(platform="win32", popen=process.spawn_refusing_killer)
 
     # Act
-    result = adapter._handle_timeout(process, 2.0)
+    result = adapter._handle_timeout(_as_spawned_process(process), 2.0)
 
     # Assert
     assert process.kill_commands == [["taskkill", "/F", "/T", "/PID", "4246"]]
@@ -201,7 +211,7 @@ def test_a_posix_timeout_never_shells_out_to_taskkill() -> None:
     adapter = ShellAdapter(platform="darwin", popen=process.spawn_killer)
 
     # Act
-    result = adapter._handle_timeout(process, 2.0)
+    result = adapter._handle_timeout(_as_spawned_process(process), 2.0)
 
     # Assert
     assert process.kill_commands == []
