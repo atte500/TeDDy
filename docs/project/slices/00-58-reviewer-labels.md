@@ -95,6 +95,7 @@ All four functional questions were settled by a looks-like prototype rendering t
 - [x] **Adapter** - Return the whole summary from `get_action_summary` and prune `MAX_LABEL_LENGTH`, whose only reader it was.
 - [x] **Adapter** - Append the description as the last resolved row when it is non-empty, so it follows an executed action's own status rows, and state the row in the component doc.
 - [x] **Migration** - Route the description edit to `action.description` instead of the parameter map, snapshot the mounted text beside `_original_params`, and restore it on revert.
+- [ ] **Cleanup** - Remove the seven `description` entries from `resolve_action_parameters`' type key lists together with the filter that cancels them and its now-false comment, so one place decides which parameter keys the pane renders.
 
 The order keeps every commit green and never widens a row past its pane: the harness seam makes the observation possible, the constants precede the truncation that reads them, the truncation lands while rows are still capped so it can only shorten them, and only then does the cap removal let a summary grow. The description row follows, and its edit route last, because a row that wrote into a parameter map would change nothing visible.
 
@@ -234,6 +235,44 @@ This is a Migration, so the coverage extends
 `test_textual_plan_reviewer_helpers.py`, the suite that already imports from the
 module owning the funnel, rather than creating a second behavioural file for a
 seam it already tests.
+
+### Verification — quality audit
+
+Three audits ran over the six committed deliverables, and one slice-scoped
+finding came back to be discharged before the slice can close.
+
+Production doubles: none. Every value a row, a pane, or a report displays comes
+from the plan, the action, or the resolver itself, so no skeleton response or
+hardcoded stand-in survives in `src/`.
+
+Upstream and downstream: every symbol the slice introduced has a live production
+caller — `row_label_budget`, `identity_cells`, `SCROLLBAR_RESERVE`, and
+`MINIMUM_SUMMARY_CELLS` inside `ActionTree.render_label`; `ACTION_LABEL_SEPARATOR`,
+`MODIFIED_MARKER`, and `DESCRIPTION_DETAIL_KEY` across the label formatter, the
+resolver, and the edit funnel; `_original_description` at both the mount snapshot
+and the revert restore. Nothing is orphaned, and `git grep` finds
+`MAX_LABEL_LENGTH` nowhere in `src/` or `tests/`.
+
+Test-suite hygiene: the contracts sit one per file rather than one per assertion
+— the resolver suite owns the row and its ordering, the helpers suite owns the
+edit route and the revert, the row-width suite owns the cut and the marker
+floor, and the label suite owns the whole-summary contract. No two files exercise
+the same execution path, and no banned double appears in any of the four.
+
+The one finding is shadow logic this slice created by superseding rather than
+rewriting. `resolve_action_parameters` still lists `"description"` in all seven
+type key lists and removes it again one line later, under a comment stating that
+the description is hidden "to reduce clutter". Before this slice that pair was
+already redundant — the entry existed only to be cancelled — but a reader could
+follow the comment. Now the description is rendered as the pane's last row, so
+the comment states the opposite of shipped behaviour and the pair reads as two
+places deciding which keys a pane shows. The entries and the filter are removed
+together, which leaves the resolver with one.
+
+The rule ratchet stays untouched, deliberately rather than by omission. A key
+list whose entries a later filter cancels is a one-off leftover from a superseded
+design, not a recurring anti-pattern, and a lint catching it would have to model
+the resolver's whole body to see the cancellation.
 
 ## Verification
 1. **Long row stays inside the pane:**
