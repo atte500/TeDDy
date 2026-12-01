@@ -6,6 +6,11 @@ matters while the turn has no report, so finalization removes the marker AFTER
 writing ``report.md``: a kill between the two leaves a stale marker that no
 resume path ever reads, because ``get_session_state`` resolves
 ``COMPLETE_TURN`` from the report first.
+
+``clear_execution_marker`` exposes that same removal on its own, because a turn
+that ran nothing and was abandoned records no report yet must still drop the
+marker: a survivor outranks the pending plan and would send resume into
+hard-kill recovery, finalizing exactly the turn the quit gate left open.
 """
 
 from datetime import datetime, timezone
@@ -44,6 +49,7 @@ from tests.harness.setup.mocking import (
     path_exists_marker_absent,
     path_exists_marker_present,
     register_mock,
+    to_posix_path,
 )
 
 TURN03 = ".teddy/sessions/20261002_152331-follow-up/03"
@@ -131,3 +137,41 @@ def test_finalization_of_an_unmarked_turn_removes_nothing(container) -> None:
 
     file_system.remove_path.assert_not_called()
     file_system.find_call_by_path("write_file", REPORT_PATH)
+
+
+def test_clear_execution_marker_removes_the_present_marker(container) -> None:
+    manager = _build_manager(container)
+    file_system = manager._file_system_manager
+    file_system.path_exists.side_effect = path_exists_marker_present(default=False)
+
+    manager.clear_execution_marker(PLAN_PATH)
+
+    file_system.remove_path.assert_called_once_with(MARKER_PATH)
+    file_system.write_file.assert_not_called()
+
+
+def test_clear_execution_marker_tolerates_an_absent_marker(container) -> None:
+    manager = _build_manager(container)
+    file_system = manager._file_system_manager
+    file_system.path_exists.side_effect = path_exists_marker_absent(default=False)
+
+    manager.clear_execution_marker(PLAN_PATH)
+
+    file_system.remove_path.assert_not_called()
+
+
+def test_clear_execution_marker_removes_nothing_once_the_marker_is_gone(
+    container,
+) -> None:
+    manager = _build_manager(container)
+    file_system = manager._file_system_manager
+    present = {MARKER_PATH}
+    file_system.path_exists.side_effect = lambda path: to_posix_path(path) in present
+    file_system.remove_path.side_effect = lambda path: present.discard(
+        to_posix_path(path)
+    )
+
+    manager.clear_execution_marker(PLAN_PATH)
+    manager.clear_execution_marker(PLAN_PATH)
+
+    file_system.remove_path.assert_called_once_with(MARKER_PATH)

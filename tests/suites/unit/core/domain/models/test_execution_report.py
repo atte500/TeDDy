@@ -1,5 +1,7 @@
 from datetime import datetime
 
+import pytest
+
 from teddy_executor.core.domain.models import (
     ActionLog,
     ExecutionReport,
@@ -64,3 +66,62 @@ def test_execution_report_defaults_to_non_session():
     )
     report = ExecutionReport(run_summary=summary)
     assert report.is_session is False
+
+
+def _report_with_statuses(*statuses: ActionStatus) -> ExecutionReport:
+    """Build a report carrying one action log per given status."""
+    now = datetime.now()
+    return ExecutionReport(
+        run_summary=RunSummary(
+            status=RunStatus.INTERRUPTED, start_time=now, end_time=now
+        ),
+        action_logs=[
+            ActionLog(status=status, action_type="EXECUTE", params={})
+            for status in statuses
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (ActionStatus.SUCCESS, True),
+        (ActionStatus.FAILURE, True),
+        (ActionStatus.INTERRUPTED, True),
+        (ActionStatus.SKIPPED, False),
+        (ActionStatus.PENDING, False),
+    ],
+)
+def test_has_executed_action_counts_only_execution_outcomes(
+    status: ActionStatus, expected: bool
+):
+    """A success, failure, or killed child is execution; a skip or pending is not."""
+    assert _report_with_statuses(status).has_executed_action is expected
+
+
+def test_report_without_action_logs_has_executed_nothing():
+    """A reviewer quit produces a report before dispatch, so its log list is empty."""
+    assert _report_with_statuses().has_executed_action is False
+
+
+@pytest.mark.parametrize(
+    "statuses",
+    [
+        (ActionStatus.SKIPPED,),
+        (ActionStatus.PENDING,),
+        (ActionStatus.SKIPPED, ActionStatus.PENDING),
+    ],
+)
+def test_report_with_only_unexecuted_logs_has_executed_nothing(statuses):
+    """Any mix of skips and pendings records the absence of execution."""
+    assert _report_with_statuses(*statuses).has_executed_action is False
+
+
+@pytest.mark.parametrize(
+    "executed",
+    [ActionStatus.SUCCESS, ActionStatus.FAILURE, ActionStatus.INTERRUPTED],
+)
+def test_one_executed_log_among_unexecuted_ones_counts_as_execution(executed):
+    """A single hand-run action keeps the report even when the rest were skipped."""
+    report = _report_with_statuses(ActionStatus.SKIPPED, executed, ActionStatus.PENDING)
+    assert report.has_executed_action is True

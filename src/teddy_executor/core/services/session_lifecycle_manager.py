@@ -791,9 +791,23 @@ class SessionLifecycleManager:
         # report now answers that for good. A kill between the two writes
         # leaves a stale marker that no resume path reads, because
         # get_session_state resolves COMPLETE_TURN from report.md first.
-        # Guarded because a plan rejected by pre-flight validation finalizes
-        # its turn without ever having been marked.
-        marker_path = (turn_dir / EXECUTION_STARTED_MARKER).as_posix()
+        self.clear_execution_marker(plan_path)
+
+    def _execution_marker_path(self, plan_path: str) -> str:
+        """The turn-scoped ``execution.started`` marker path for a plan."""
+        return (Path(plan_path).parent / EXECUTION_STARTED_MARKER).as_posix()
+
+    def clear_execution_marker(self, plan_path: str) -> None:
+        """Removes the turn's in-flight marker, tolerating its absence.
+
+        Exposed on its own because a turn that ran nothing and was abandoned
+        records no report yet must still drop the marker: a survivor outranks
+        the pending plan and would send resume into hard-kill recovery,
+        finalizing exactly the turn the quit gate left open. Idempotent and
+        absent-tolerant, because a plan rejected by pre-flight validation, or
+        a quit before dispatch, never marked its turn at all.
+        """
+        marker_path = self._execution_marker_path(plan_path)
         if self._file_system_manager.path_exists(marker_path):
             self._file_system_manager.remove_path(marker_path)
 

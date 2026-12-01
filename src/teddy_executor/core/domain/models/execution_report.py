@@ -26,6 +26,14 @@ class ActionStatus(str, Enum):
     INTERRUPTED = "INTERRUPTED"
 
 
+# The outcomes that record execution: the workspace may already have changed, so
+# a turn carrying one keeps its report. A skip and a pending entry are the
+# absence of execution rather than a record of it.
+_EXECUTED_ACTION_STATUSES = frozenset(
+    {ActionStatus.SUCCESS, ActionStatus.FAILURE, ActionStatus.INTERRUPTED}
+)
+
+
 @dataclass(frozen=True)
 class ActionLog:
     """Logs the result of a single action execution."""
@@ -64,3 +72,14 @@ class ExecutionReport:
     validation_result: Sequence[str] | None = None
     validation_ast: str | None = None
     failed_resources: dict[str, str] | None = None
+
+    @property
+    def has_executed_action(self) -> bool:
+        """Reports whether any action ran with an outcome.
+
+        A success, a failure, and a killed child all count, because each means
+        the workspace may already have changed. A skip and a pending entry are
+        the absence of execution, so a turn whose logs are all skipped, all
+        pending, or absent (a quit before dispatch) has executed nothing.
+        """
+        return any(log.status in _EXECUTED_ACTION_STATUSES for log in self.action_logs)
