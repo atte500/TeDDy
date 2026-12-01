@@ -91,7 +91,7 @@ All four functional questions were settled by a looks-like prototype rendering t
 
 - [x] **Harness** - Add an optional `size` to `TuiDriver.interaction()` and forward it to `run_test()` only when supplied, defaulting to `None` so every existing call mounts exactly as before.
 - [x] **Adapter** - Declare `MODIFIED_MARKER` and `DESCRIPTION_DETAIL_KEY` in the helpers module and route `format_node_label`'s marker through the constant, with no behaviour change.
-- [ ] **Adapter** - Override `ActionTree.render_label` to truncate each row at its measured budget, with the arithmetic in a `row_label_budget` helper, the modified marker reserved above its floor and re-appended after the cut, and a zero budget returning the label untouched; record the budget contract in the reviewer component doc beside the existing gutters.
+- [x] **Adapter** - Override `ActionTree.render_label` to truncate each row at its measured budget, with the arithmetic in a `row_label_budget` helper, the modified marker reserved above its floor and re-appended after the cut, and a zero budget returning the label untouched; record the budget contract in the reviewer component doc beside the existing gutters.
 - [ ] **Adapter** - Return the whole summary from `get_action_summary` and prune `MAX_LABEL_LENGTH`, whose only reader it was.
 - [ ] **Adapter** - Append the description as the last resolved row when it is non-empty, so it follows an executed action's own status rows, and state the row in the component doc.
 - [ ] **Migration** - Route the description edit to `action.description` instead of the parameter map, snapshot the mounted text beside `_original_params`, and restore it on revert.
@@ -124,6 +124,16 @@ Two tests pin the seam in `tests/suites/unit/test_tui_driver.py`, one per branch
 `test_modified_label_appends_the_shared_marker` is therefore written before the cut exists, not after: it asserts a modified row's label is exactly the unmodified label plus `MODIFIED_MARKER`, and that the constant equals the `" *modified"` the prototype measured at 10 cells. Verified as a true Red first — the new test failed with `ImportError: cannot import name 'MODIFIED_MARKER'` while the enum test continued to pass.
 
 `DESCRIPTION_DETAIL_KEY` is declared here but asserted nowhere, deliberately. An equality check over a constant no code reads yet would prove only that a string equals itself; the key earns its test when deliverable 5 renders the row under it and deliverable 6 writes through it, where a wrong value changes something a reviewer can see.
+
+### Adapter — truncating `render_label`
+
+The cut landed in `ActionTree.render_label`, so one override governs painting and layout together. Three pieces compose it: `row_label_budget(tree, node)` owns `content_size.width − max(0, edges_to_root(node) − 1) × guide_depth − SCROLLBAR_RESERVE`, `identity_cells(label)` measures the cells a row spends before its summary begins, and the override decides whether the modified marker's cells are reserved.
+
+One extraction rode along, because the floor cannot be stated without it. The identity prefix is only measurable if the separator between an action's type and its summary has one source of truth, so `ACTION_LABEL_SEPARATOR` was declared in the helpers module and all three label states were routed through it byte-identically. A floor comparing cells against a separator the widget re-derived would be a second source of truth for the value the cut measures against. `check-reviewer-formatting` passes on all files with the en dash extracted, so the three-state en dash form and the pane gutters survive it.
+
+`MINIMUM_SUMMARY_CELLS` names the `+ 9` the prototype measured rather than leaving it inline: the floor is `identity_cells + 9` because that is the value the reviewer accepted while playing the prototype, and a looser floor would keep the marker at 60 columns and contradict the documented `marker_reserved_above_floor` behaviour.
+
+Verified as a true Red first — `test_reviewer_row_width.py` failed with `ImportError: cannot import name 'row_label_budget'`. Its first Green run then failed two tests, both in the new file's own `_leaf` helper, whose loop built `depth - 1` parent links while its docstring promised `depth` hops: `edges_to_root` saw one hop instead of two, so the guide cells collapsed to zero and the budget came out 72 against the expected 68. The mounted branch — `test_row_budget_matches_the_measured_pane`, 120/80/60 → 68/42/29 — passed throughout, which is what proved production's arithmetic matches the slice's measured table and the helper was the defect. Classified Local Flaw, repaired by counting the links the docstring promises; no production change was owed. The file passes 11 tests and the full suite reports 3105 passed, 5 skipped.
 
 ## Verification
 1. **Long row stays inside the pane:**

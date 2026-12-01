@@ -12,6 +12,11 @@ logger = logging.getLogger(__name__)
 
 MAX_LABEL_LENGTH = 60
 
+# The separator between an action's type and its summary. The row cut finds it
+# to know how many cells the identity prefix spends before the summary begins,
+# so one value governs the produced label and the truncation alike.
+ACTION_LABEL_SEPARATOR = " – "
+
 # The suffix a modified row carries. The label formatter appends it and the
 # tree re-appends it after cutting the row to its budget, so one value governs
 # both sides: a diverging suffix would let the cut drop the marker.
@@ -416,14 +421,17 @@ def format_node_label(action: "ActionData") -> str:
     type_str = action.type.value if hasattr(action.type, "value") else str(action.type)
 
     if action.state == ExecutionStatus.RUNNING:
-        return f"[blue][RUNNING] {type_str} – {summary}[/]"
+        return f"[blue][RUNNING] {type_str}{ACTION_LABEL_SEPARATOR}{summary}[/]"
 
     if action.executed:
         color = "green" if action.state.value == "SUCCESS" else "red"
-        return f"[{color}][{action.state.value}] {type_str} – {summary}[/]"
+        return (
+            f"[{color}][{action.state.value}] "
+            f"{type_str}{ACTION_LABEL_SEPARATOR}{summary}[/]"
+        )
 
     prefix = "[✓]" if action.selected else "[ ]"
-    label = f"{prefix} {type_str} – {summary}"
+    label = f"{prefix} {type_str}{ACTION_LABEL_SEPARATOR}{summary}"
     if action.modified:
         label += MODIFIED_MARKER
     return label

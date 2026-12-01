@@ -3,11 +3,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from typing import Any
+from rich.text import Text
 from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Input, Label, ListItem, ListView, Tree, Static
 
+from teddy_executor.adapters.inbound.textual_plan_reviewer_helpers import (
+    ACTION_LABEL_SEPARATOR,
+    MODIFIED_MARKER,
+)
 from teddy_executor.core.utils.string import canonical_agent_name
 
 if TYPE_CHECKING:
@@ -128,6 +133,50 @@ class AgentSelectScreen(ModalScreen[str]):
             self.dismiss(None)
 
 
+# The vertical scrollbar occupies two cells, and the canvas is sized in one
+# pass, so the reserve is unconditional: gating it on a visible scrollbar would
+# let a height-only resize introduce one without invalidating the built lines,
+# leaving every row two cells too wide with no resize to repair it.
+SCROLLBAR_RESERVE = 2
+
+# A modified row keeps its marker only while the summary can still show this
+# many cells beside the whole identity prefix. Measured, it paints the marker at
+# 120 and 80 columns and drops it at 60, where the summary is what identifies
+# the action and the cells therefore belong to the summary.
+MINIMUM_SUMMARY_CELLS = 9
+
+
+def edges_to_root(node: Any) -> int:
+    """Number of parent hops from ``node`` up to the invisible tree root."""
+    depth = 0
+    current = node
+    while current.parent is not None:
+        depth += 1
+        current = current.parent
+    return depth
+
+
+def row_label_budget(tree: Any, node: Any) -> int:
+    """Cells a row's label may occupy without widening the tree's canvas.
+
+    ``content_size.width`` already excludes the pane inset, so the budget is
+    what the guide prefix and the vertical scrollbar leave. Measured at a
+    depth-2 leaf, that is 68, 42 and 29 cells at 120, 80 and 60 columns. Zero
+    means the pane has not been laid out yet, and a zero-width cut would erase
+    every row.
+    """
+    guides = max(0, edges_to_root(node) - 1) * tree.guide_depth
+    return max(0, tree.content_size.width - guides - SCROLLBAR_RESERVE)
+
+
+def identity_cells(label: Text) -> int:
+    """Cells spent before the summary begins, or ``0`` when there is no summary."""
+    index = label.plain.find(ACTION_LABEL_SEPARATOR)
+    if index < 0:
+        return 0
+    return Text(label.plain[: index + len(ACTION_LABEL_SEPARATOR)]).cell_len
+
+
 class ActionTree(Tree):
     """A tree that allows both space and enter to toggle selection."""
 
@@ -159,6 +208,35 @@ class ActionTree(Tree):
             priority=True,
         ),
     ]
+
+    def render_label(self, node: Any, base_style: Any, style: Any) -> Text:
+        """Cut the row at its measured budget, keeping a modified row's marker.
+
+        The cut lives here rather than on the node's stored label because one
+        override governs painting and layout together: an over-wide label does
+        not clip, it widens the virtual canvas and raises a horizontal
+        scrollbar. A row that already fits is returned untouched, so no ellipsis
+        claims text was removed.
+
+        The modified marker sits at the row's tail, so a plain cut would take it
+        and an edited action would read as untouched. Its cells are reserved
+        only while the summary still shows beside the whole identity prefix;
+        below that floor the cells belong to the summary, because a row that
+        names its action is more useful than a marker over an empty one.
+        """
+        drawn = super().render_label(node, base_style, style)
+        budget = row_label_budget(self, node)
+        if not budget or drawn.cell_len <= budget:
+            return drawn
+        if drawn.plain.endswith(MODIFIED_MARKER):
+            reserve = Text(MODIFIED_MARKER).cell_len
+            if budget - reserve >= identity_cells(drawn) + MINIMUM_SUMMARY_CELLS:
+                head = drawn.divide([drawn.cell_len - reserve])[0]
+                head.truncate(budget - reserve, overflow="ellipsis")
+                head.append(MODIFIED_MARKER)
+                return head
+        drawn.truncate(budget, overflow="ellipsis")
+        return drawn
 
     def jump_to_node(self, node: Any) -> None:
         """Move the cursor onto ``node``, expanding it and its ancestors first.
