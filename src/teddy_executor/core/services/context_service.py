@@ -6,6 +6,8 @@ from teddy_executor.core.domain.models import (
     ContextItem,
     ProjectContext,
 )
+from teddy_executor.core.utils.context_paths import exclusion_target, is_exclusion
+from teddy_executor.core.utils.paths import normalize_resource_path
 from teddy_executor.core.utils.markdown import (
     embed_in_fence,
     get_language_from_path,
@@ -383,23 +385,34 @@ class ContextService(IGetContextUseCase):
         return scoped_paths, all_resolved_paths
 
     def _resolve_files_to_paths(self, files: Sequence[str]) -> List[str]:
-        """
-        Nuanced Resolution: Distinguishes manifests (.context) from targets.
-        Detects and expands directories recursively.
-        Preserves original order while deduplicating results.
+        """Resolve entries into the paths they contribute, minus the excluded ones.
+
+        Manifests, directories, and URLs each expand into what they contain.
+        Every positive entry is expanded first and the excluded paths are
+        removed once from that union, so entry order cannot change the outcome
+        and an exclusion is never defeated by the entry it contradicts.
         """
         paths: List[str] = []
         processed_manifests: set[str] = set()
+        excluded: set[str] = set()
 
         for f in files:
+            if is_exclusion(f):
+                excluded.add(exclusion_target(f))
+                continue
             self._resolve_recursive(f, paths, processed_manifests)
 
-        return paths
+        if not excluded:
+            return paths
+        return [p for p in paths if normalize_resource_path(p) not in excluded]
 
     def _resolve_recursive(
         self, f: str, paths: List[str], processed_manifests: set[str]
     ) -> None:
         """Helper to resolve a single path recursively."""
+        # An exclusion subtracts from the whole roster; it never names a resource.
+        if is_exclusion(f):
+            return
         if self._is_url(f):
             if f not in paths:
                 paths.append(f)

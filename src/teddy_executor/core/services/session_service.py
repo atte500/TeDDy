@@ -20,6 +20,10 @@ from teddy_executor.core.ports.outbound.session_manager import (
 from teddy_executor.core.ports.outbound.session_repository import ISessionRepository
 from teddy_executor.core.ports.outbound.prompt_manager import IPromptManager
 from teddy_executor.core.ports.outbound.time_service import ITimeService
+from teddy_executor.core.utils.context_paths import (
+    EXCLUSION_PREFIX,
+    render_context_entries,
+)
 from teddy_executor.core.utils.paths import normalize_resource_path, prefer_markdown
 from teddy_executor.core.utils.string import canonical_agent_name
 
@@ -374,23 +378,38 @@ class SessionService(ISessionManager):
         pruned_paths: list[str],
         next_session_dir: Path,
     ) -> None:
-        """Discards pruned paths from the next turn's context set and, if present,
-        from the session's persisted session.context."""
+        """Discards pruned paths from the next turn's context set and records the
+        decision in the session's persisted session.context.
+
+        A path that no entry names literally was pulled in by an entry that
+        expands into it, so dropping that entry would also drop its siblings.
+        The decision is therefore recorded as one exclusion entry beside the
+        untouched cover, which keeps the entry's meaning and keeps files added
+        beneath it later appearing.
+        """
         for p in pruned_paths:
             paths.discard(p)
-        # Also prune from session.context if present
+
         session_context_path = (next_session_dir / "session.context").as_posix()
-        if self._file_system_manager.path_exists(session_context_path):
-            session_paths = self._repository.read_context_file(session_context_path)
-            modified = False
-            for p in pruned_paths:
-                if p in session_paths:
-                    session_paths.discard(p)
-                    modified = True
-            if modified:
-                self._file_system_manager.write_file(
-                    session_context_path, "\n".join(sorted(list(session_paths)))
-                )
+        if not self._file_system_manager.path_exists(session_context_path):
+            return
+
+        session_paths = self._repository.read_context_file(session_context_path)
+        modified = False
+        for p in pruned_paths:
+            if p in session_paths:
+                session_paths.discard(p)
+                modified = True
+                continue
+            exclusion = f"{EXCLUSION_PREFIX}{normalize_resource_path(p)}"
+            if exclusion not in session_paths:
+                session_paths.add(exclusion)
+                modified = True
+
+        if modified:
+            self._file_system_manager.write_file(
+                session_context_path, render_context_entries(session_paths)
+            )
 
     def _is_preserved_turn(self, cur_dir: Path) -> bool:
         """Checks if the current turn should be preserved in session.context.
