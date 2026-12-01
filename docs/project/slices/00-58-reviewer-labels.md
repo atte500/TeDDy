@@ -1,5 +1,5 @@
 # Slice: Reviewer Row Width and Editable Description
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** Ad-hoc (00)
 - **Depends On:** None
 - **Specs:** None
