@@ -101,12 +101,13 @@
 {% endif -%}
 
 {% if report.validation_ast -%}
+{% if report.validation_result %}{{ '\n' }}{% endif -%}
 {{ report.validation_ast }}
 {% endif -%}
 {# The `-%}` markers above strip every following whitespace character up to the
-   next non-whitespace one, and the gap between the validation blocks and
-   `## Action Log` holds nothing but block tags. Emit the separator explicitly
-   so the heading never abuts the last error line or the validation AST dump. #}
+   next non-whitespace one, so the gap between two conditional blocks holds
+   nothing and the AST heading would abut the last error line. Both seams
+   therefore emit their separator explicitly. #}
 {% if report.validation_result or report.validation_ast %}{{ '\n' }}{% endif -%}
 {# Classify content-bearing logs ONCE — the single source of truth deciding
    where each log's content renders:

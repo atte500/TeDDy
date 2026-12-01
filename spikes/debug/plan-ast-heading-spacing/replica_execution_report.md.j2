@@ -1,0 +1,350 @@
+{#
+  Unified template for the concise Markdown report.
+  Renders both execution outcomes and pre-flight validation failures.
+
+  NOTE ON WHITESPACE CONTROL:
+  This template uses manual whitespace control (`-%}`) on blocks that are
+  followed by blank lines. The Jinja2 `trim_blocks=True` setting only
+  removes the *first* newline after a tag, not subsequent blank lines.
+  The manual control is necessary to prevent extra newlines in the final
+  rendered output when conditional sections are not rendered.
+#}
+{% macro render_resource(path, content) %}
+### `{{ path }}`
+{{ content | embed_fence(path | language_from_path) }}
+{% endmacro %}
+
+{% macro render_action_summary(log) %}
+{# Scalar, status-adjacent metadata rendered directly after `- **Status:**`. #}
+{% if log.details -%}
+{% if log.details is mapping -%}
+{% if log.details.get("error") -%}
+- **Error:** {{ log.details.error }}
+{% endif -%}
+{% if log.details.get("original_details") -%}
+- **Error:** {{ log.details.original_details }}
+{% endif -%}
+{% if log.details.get("return_code") is not none -%}
+- **Return Code:** `{{ log.details.return_code }}`
+{% endif -%}
+{% if log.details.get("failed_command") -%}
+- **Failed Command:** `{{ log.details.failed_command }}`
+{% endif -%}
+{% if log.details.get("similarity_scores") -%}
+{% set scores_list = log.details.get("similarity_scores") -%}
+{% if scores_list | length == 1 -%}
+- **Similarity Score:** {{ "%.2f" | format(scores_list[0]) }}
+{% else -%}
+- **Similarity Scores:** {% for s in scores_list %}{{ "%.2f" | format(s) }}{% if not loop.last %}, {% endif %}{% endfor %}
+{% endif %}
+
+{% elif log.details.get("similarity_score") is not none -%}
+- **Similarity Score:** {{ "%.2f" | format(log.details.get("similarity_score")) }}
+
+{% endif -%}
+{# Render generic details if no specific fields matched, but avoid rendering if it's just content #}
+{% if not log.details.get("error") and not log.details.get("return_code") and not log.details.get("stdout") and not log.details.get("stderr") and not log.details.get("content") and not log.details.get("diff") and not log.details.get("failed_command") and not log.details.get("similarity_scores") and not log.details.get("similarity_score") and not log.details.get("query_results") %}
+- **Details:**
+{{ log.details | tojson(indent=2) | embed_fence('json') }}
+{% endif -%}
+{% else -%}
+- **Details:** `{{ log.details }}`
+{% endif -%}
+{% endif %}
+{% endmacro -%}
+
+{% macro render_action_blocks(log) %}
+{# Multi-line diagnostic blocks (stdout/stderr/diff), rendered at block end.
+
+   MESSAGE logs never reach this macro: they are partitioned out of the action
+   loop and rendered as a top-level `## User Reply` section instead. #}
+{% if log.details and log.details is mapping -%}
+{% if log.details.get("stdout") -%}
+#### `stdout`
+{{ log.details.stdout | trim | embed_fence('text') }}
+
+{% endif -%}
+{% if log.details.get("stderr") -%}
+#### `stderr`
+{{ log.details.stderr | trim | embed_fence('text') }}
+
+{% endif -%}
+{% if log.details.get("diff") -%}
+#### `diff`
+{{ log.details.diff | trim | embed_fence('diff') }}
+
+{% endif -%}
+{% endif %}
+{% endmacro -%}
+
+{% macro render_header(report) -%}
+# Execution Report: {{ report.plan_title | default('Untitled Plan') }}
+{% set status_val = report.run_summary.status.value | default(report.run_summary.status) -%}
+- **Overall Status:** {{ "Validation Failed" if status_val == "VALIDATION_FAILED" else status_val }}
+- **Execution Start Time:** {{ format_datetime(report.run_summary.start_time) }}
+- **Execution End Time:** {{ format_datetime(report.run_summary.end_time) }}
+{%- endmacro %}
+
+
+{{ render_header(report) }}
+
+{% if report.validation_result -%}
+## Validation Errors:
+{% for error in report.validation_result -%}
+{{ error | trim }}
+{% if not loop.last %}
+
+---
+
+{% endif %}
+{% endfor %}
+{% endif -%}
+
+{% if report.validation_ast -%}
+{% if report.validation_result %}{{ '\n' }}{% endif -%}
+{{ report.validation_ast }}
+{% endif -%}
+{# The `-%}` markers above strip every following whitespace character up to the
+   next non-whitespace one, and the gap between the validation blocks and
+   `## Action Log` holds nothing but block tags. Emit the separator explicitly
+   so the heading never abuts the last error line or the validation AST dump. #}
+{% if report.validation_result or report.validation_ast %}{{ '\n' }}{% endif -%}
+{# Classify content-bearing logs ONCE — the single source of truth deciding
+   where each log's content renders:
+     - resource_logs: rendered under `## Resource Contents` (non-session only)
+     - inline_logs:   rendered fenced inline inside the Action Log entry
+   Downstream sections MUST consult these lists via membership and MUST NOT
+   re-derive the gating conditions, so the render-path policy cannot drift
+   apart (root cause of the execute-mode READ content duplication). #}
+{% set report_ns = namespace(resource_logs=[], inline_logs=[]) %}
+{% for log in report.action_logs %}
+  {% if log.details and log.details is mapping and log.details.get('content') %}
+    {% set is_read = log.action_type.lower() == 'read' %}
+    {% set is_success = log.status.value == 'SUCCESS' %}
+    {% set is_failure = log.status.value == 'FAILURE' %}
+    {% set is_line_scoped_read = is_read and (log.params or {}).get('lines') %}
+
+    {% if is_failure or (is_read and is_success and not is_line_scoped_read) %}
+      {% set report_ns.resource_logs = report_ns.resource_logs + [log] %}
+    {% elif is_line_scoped_read and is_success %}
+      {% set report_ns.inline_logs = report_ns.inline_logs + [log] %}
+    {% endif %}
+  {% endif %}
+{% endfor -%}
+
+{% if not is_session and (report.failed_resources or report_ns.resource_logs) %}
+## Resource Contents
+{% for path, content in (report.failed_resources or {}).items() %}
+{{ render_resource(path, content) }}
+{% endfor %}
+{% for log in report_ns.resource_logs %}
+{% set res_path = log.params.get('File Path') or log.params.get('Resource') or log.params.get('resource') or log.params.get('path') %}
+{{ render_resource(res_path, log.details.content) }}
+{% endfor %}
+{% endif -%}
+{# Partition MESSAGE logs from action logs: a message turn is a communication, not an action, so its reply renders as a top-level `## User Reply` section and never inside `## Action Log`. #}
+{% set split_ns = namespace(messages=[], actions=[]) %}
+{% for log in report.action_logs %}
+{% if log.action_type.upper() == 'MESSAGE' %}
+{% set split_ns.messages = split_ns.messages + [log] %}
+{% else %}
+{% set split_ns.actions = split_ns.actions + [log] %}
+{% endif %}
+{% endfor %}
+{% if split_ns.actions or not report.action_logs %}
+## Action Log
+{% for log in split_ns.actions %}
+{% set action_type = log.action_type.upper() %}
+{% set params = log.params or {} %}
+{% set target = '' %}
+{% set file_path_bullet = '' %}
+{% set full_path = params.get('File Path') or params.get('file_path') or params.get('Resource') or params.get('resource') or params.get('path') or '' %}
+
+{# Determine Header Target #}
+{% if action_type in ['EXECUTE', 'RESEARCH'] %}
+  {% set subject = params.get('description') or params.get('Description') %}
+  {% if subject %}
+    {% set target = subject %}
+  {% endif %}
+{% elif action_type in ['CREATE', 'EDIT', 'READ', 'DELETE'] %}
+  {# URL resources keep the full URL as the subject. Nested paths shorten to the
+     basename and carry the full path in a body bullet; a root-level path needs no
+     bullet because it would repeat the headline. #}
+  {% if full_path and (full_path.startswith('http:') or full_path.startswith('https:')) %}
+    {% set target = full_path %}
+  {% elif full_path and '/' in full_path %}
+    {% set target = full_path | basename %}
+    {% set file_path_bullet = '- **File Path:** `' ~ full_path ~ '`' %}
+  {% elif full_path %}
+    {% set target = full_path %}
+  {% endif %}
+{% elif action_type == 'MOVE' %}
+  {# A rename is identified by its pair, which is also the reviewer's label
+     shape. A partial pair still names whichever side it carries. #}
+  {% set move_source = params.get('source') or params.get('Source') or '' %}
+  {% set move_destination = params.get('destination') or params.get('Destination') or '' %}
+  {% if move_source and move_destination %}
+    {% set target = move_source ~ ' -> ' ~ move_destination %}
+  {% elif move_source or move_destination %}
+    {% set target = move_source or move_destination %}
+  {% endif %}
+{% elif full_path %}
+  {# Fallback link-form header for verbs that carry a path but no plain form
+     above; MESSAGE is partitioned out upstream. A verb with no path of its own
+     (prompt, invoke, return) renders its bare header instead of an empty link. #}
+  {% if full_path.startswith('http:') or full_path.startswith('https:') %}
+    {% set target = '[' ~ full_path ~ '](' ~ full_path ~ ')' %}
+  {% else %}
+    {% set target = '[' ~ (full_path | basename) ~ '](' ~ ('/' ~ full_path if not full_path.startswith('/') else full_path) ~ ')' %}
+  {% endif %}
+{% endif %}
+
+{% if log.modified_fields -%}
+  {% set modified_tag = " (user modified: " ~ (log.modified_fields | join(', ')) ~ ")" -%}
+{% elif log.modified -%}
+  {% set modified_tag = " (modified)" -%}
+{% else -%}
+  {% set modified_tag = "" -%}
+{% endif -%}
+{% if target %}
+### `{{ action_type }}`{{ modified_tag }}: {{ target }}
+{% else -%}
+### `{{ action_type }}`{{ modified_tag }}
+{% endif -%}
+{% set log_status = log.status.value | default(log.status) -%}
+- **Status:** {{ log_status }}
+{{ render_action_summary(log) }}
+{% if action_type == 'READ' and log in report_ns.resource_logs %}
+- **Note:** Up-to-date contents are provided under `Resource Contents`.
+{% endif %}
+{% if file_path_bullet %}
+{{ file_path_bullet }}
+{% endif %}
+{# Params Rendering - Flattened #}
+{% if action_type == 'EXECUTE' %}
+  {% set outcome = params.get('expected_outcome') or params.get('Expected Outcome') %}
+  {% if outcome %}
+- **Expected Outcome:** {{ outcome }}
+  {% endif %}
+
+  {% set setup = params.get('setup') or params.get('Setup') %}
+  {% if setup %}
+- **Setup:** `{{ setup }}`
+  {% endif %}
+
+  {% set allow_failure = params.get('allow_failure') or params.get('Allow Failure') %}
+  {% if allow_failure is not none %}
+- **Allow Failure:** `{{ allow_failure | lower }}`
+  {% endif %}
+
+  {# The command diverges from the plan only when the reviewer edited it. An
+     unmodified success would merely restate the plan, which both workflows
+     still carry; an edited or failed command stays visible for the audit trail. #}
+  {% set cmd = params.get('command') or params.get('cmd') %}
+  {% set command_diverged = 'command' in (log.modified_fields or []) or log_status != 'SUCCESS' %}
+  {% if cmd and command_diverged %}
+
+- **Command:** {% if '\n' in cmd %}
+{{ '\n' }}{{ cmd | embed_fence('shell') }}
+{% else %}`{{ cmd }}`{% endif %}
+  {% endif %}
+
+{% else %}
+{# Generic Params for CREATE, EDIT, READ, RESEARCH etc #}
+{% if params %}
+  {# Use namespace for persistent ignored_keys across if-blocks #}
+  {% set param_ns = namespace(ignored=['content', 'find', 'replace', 'edits', 'similarity_scores', 'similarity_score', 'similarity threshold', 'similarity_threshold', 'metadata used file path alias']) %}
+
+  {% if action_type in ['EXECUTE', 'RESEARCH'] %}
+    {% set param_ns.ignored = param_ns.ignored + ['description', 'Description'] %}
+  {% endif %}
+  {% if action_type == 'RESEARCH' %}
+    {% set param_ns.ignored = param_ns.ignored + ['queries'] %}
+  {% endif %}
+  {% if action_type == 'MOVE' %}
+    {# The pair is the headline, so repeating it as bullets would restate it. #}
+    {% set param_ns.ignored = param_ns.ignored + ['source', 'destination'] %}
+  {% endif %}
+
+  {% for key, value in params.items() %}
+    {% set k_lower = key.lower() %}
+    {% if k_lower not in param_ns.ignored %}
+      {# Normalize key to Title Case #}
+      {% set display_key = key.replace('_', ' ').title() %}
+      {# Map plumbing keys back to human readable names for display #}
+      {% if k_lower == 'similarity_threshold' %}{% set display_key = 'Similarity Threshold' %}{% endif %}
+      {% if k_lower == 'match_all' %}{% set display_key = 'Match All' %}{% endif %}
+      {# Skip path params in body since they are in header #}
+      {% if k_lower not in ['file path', 'file_path', 'resource', 'path'] %}
+- **{{ display_key }}:** {{ value }}
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+{% endif %}
+{% endif %}
+
+{% if action_type == 'RESEARCH' and log.details and log.details is mapping and log.details.get('query_results') %}
+{# Track whether any query returned a result so the hint reflects the whole action. #}
+{% set research_ns = namespace(has_results=false) %}
+{% for qr in log.details.get('query_results', []) %}
+
+#### SERP for "{{ qr['query'] }}"
+{% set query_results = qr.get('results') or [] %}
+{% if query_results %}
+{% set research_ns.has_results = true %}
+{% for sr in query_results %}
+{{ loop.index }}. `{{ sr['href'] }}`
+{% if sr.get('title') %}
+   - **Title:** {{ sr['title'] }}
+{% endif %}
+{% if sr.get('description') %}
+   - **Description:** {{ sr['description'] }}
+{% endif %}
+{% endfor %}
+{% else %}
+*(No results returned.)*
+{% endif %}
+{% endfor %}
+
+{% if research_ns.has_results %}
+*Hint: Use READ on a result URL to fetch the page contents.*
+{% endif %}
+{% endif %}
+
+{% if log in report_ns.inline_logs %}
+{{ log.details.content | trim | embed_fence('') }}
+
+*Hint: Omit 'Lines' unless you need a specific range (reads from the start, up to {{ read_max_lines }} lines).*
+{% endif %}
+
+{{ render_action_blocks(log) }}
+{% else %}
+*(No actions were executed.)*
+{% endfor %}
+{% endif %}
+{% set reply_ns = namespace(log=None) %}
+{% for message in split_ns.messages %}
+{% if message.details %}
+{% set reply_ns.log = message %}
+{% endif %}
+{% endfor %}
+{% if reply_ns.log %}
+## User Reply
+{% if reply_ns.log.details is mapping and reply_ns.log.details.get('content') %}
+{{ reply_ns.log.details.content | trim | embed_fence('') }}
+{% else %}
+{{ reply_ns.log.details | trim | embed_fence('') }}
+{% endif %}
+{% endif %}
+{% if report.validation_result %}
+
+## Validation Recovery
+1. Identify the root cause of the failure based on your system instructions (MRP) & context.
+2. Submit a corrected plan focusing strictly on the failed/problematic action(s).
+3. Defer the remaining steps of the original plan to subsequent turns.
+{% endif %}
+{% if report.user_request %}
+
+## User Request
+{{ report.user_request | embed_fence('text') }}
+{% endif %}
