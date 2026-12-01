@@ -12,6 +12,15 @@ logger = logging.getLogger(__name__)
 
 MAX_LABEL_LENGTH = 60
 
+# The suffix a modified row carries. The label formatter appends it and the
+# tree re-appends it after cutting the row to its budget, so one value governs
+# both sides: a diverging suffix would let the cut drop the marker.
+MODIFIED_MARKER = " *modified"
+
+# The detail pane's key for an action's own description, which the resolver
+# appends as the last row instead of rendering it among the parameters.
+DESCRIPTION_DETAIL_KEY = "description"
+
 # A parameter value above this budget, or carrying any newline, has no honest
 # single-line representation and opens in the external editor instead.
 MAX_INLINE_PARAM_LENGTH = 100
@@ -416,7 +425,7 @@ def format_node_label(action: "ActionData") -> str:
     prefix = "[✓]" if action.selected else "[ ]"
     label = f"{prefix} {type_str} – {summary}"
     if action.modified:
-        label += " *modified"
+        label += MODIFIED_MARKER
     return label
 
 

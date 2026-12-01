@@ -90,7 +90,7 @@ All four functional questions were settled by a looks-like prototype rendering t
 ## Deliverables
 
 - [x] **Harness** - Add an optional `size` to `TuiDriver.interaction()` and forward it to `run_test()` only when supplied, defaulting to `None` so every existing call mounts exactly as before.
-- [ ] **Adapter** - Declare `MODIFIED_MARKER` and `DESCRIPTION_DETAIL_KEY` in the helpers module and route `format_node_label`'s marker through the constant, with no behaviour change.
+- [x] **Adapter** - Declare `MODIFIED_MARKER` and `DESCRIPTION_DETAIL_KEY` in the helpers module and route `format_node_label`'s marker through the constant, with no behaviour change.
 - [ ] **Adapter** - Override `ActionTree.render_label` to truncate each row at its measured budget, with the arithmetic in a `row_label_budget` helper, the modified marker reserved above its floor and re-appended after the cut, and a zero budget returning the label untouched; record the budget contract in the reviewer component doc beside the existing gutters.
 - [ ] **Adapter** - Return the whole summary from `get_action_summary` and prune `MAX_LABEL_LENGTH`, whose only reader it was.
 - [ ] **Adapter** - Append the description as the last resolved row when it is non-empty, so it follows an executed action's own status rows, and state the row in the component doc.
@@ -116,6 +116,14 @@ Implementation notes are recorded here as the deliverables land.
 `App.run_test`'s measured signature is `(*, headless=True, size: tuple[int, int] | None = (80, 24), ...)`: the default is the tuple, not `None`, so the two values are distinct requests and the seam omits the keyword rather than forwarding `None`. Every existing caller therefore makes byte-for-byte the same mount it made before, and only a scenario that states a width passes one.
 
 Two tests pin the seam in `tests/suites/unit/test_tui_driver.py`, one per branch: `test_interaction_omitting_a_size_mounts_textuals_default_terminal` asserts the mounted `pilot.app.size` is `80 × 24` (so a future Textual change to that default fails here rather than inside a pane-width scenario), and `test_interaction_mounts_the_size_the_scenario_states` drives `size=(120, 40)` — distinct width and height, so a swapped forward fails instead of passing on a coincidence.
+
+### Adapter — shared label constants
+
+`MAX_LABEL_LENGTH` was not the only budget the label carried as a literal. The modified suffix `" *modified"` had exactly one occurrence across `src` and `tests`, so nothing pinned it: the formatter appended a private string, and deliverable 3's cut would reserve cells for a constant it could not check against the producer. Declaring `MODIFIED_MARKER` turns that suffix into the contract between the producing formatter and the truncating widget — a divergence would let the cut drop the reservation and leave an edited action reading as untouched.
+
+`test_modified_label_appends_the_shared_marker` is therefore written before the cut exists, not after: it asserts a modified row's label is exactly the unmodified label plus `MODIFIED_MARKER`, and that the constant equals the `" *modified"` the prototype measured at 10 cells. Verified as a true Red first — the new test failed with `ImportError: cannot import name 'MODIFIED_MARKER'` while the enum test continued to pass.
+
+`DESCRIPTION_DETAIL_KEY` is declared here but asserted nowhere, deliberately. An equality check over a constant no code reads yet would prove only that a string equals itself; the key earns its test when deliverable 5 renders the row under it and deliverable 6 writes through it, where a wrong value changes something a reviewer can see.
 
 ## Verification
 1. **Long row stays inside the pane:**
