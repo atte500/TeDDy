@@ -209,3 +209,106 @@ def test_parser_accepts_a_closed_rationale_carrying_an_unclosed_inner_fence(
     plan = parser.parse(builder.build())
 
     assert "### Behind a fence" in plan.rationale
+
+
+def test_parser_names_a_rationale_fence_closed_on_the_next_block_delimiter(
+    parser: IPlanParser,
+):
+    """A rationale closing on the EXECUTE fence reports the fence, not a paragraph."""
+    plan_content = (
+        "# Test Plan\n"
+        "- **Agent:** Pathfinder\n"
+        "- **Plan Type:** Discovery\n"
+        "- **Status:** ON-TRACK\n"
+        "\n"
+        "## Rationale\n"
+        "~~~~\n"
+        "### Summary\n"
+        "The reasoning.\n"
+        "\n"
+        "## Action Plan\n"
+        "\n"
+        "### `EXECUTE`\n"
+        "- **Description:** x\n"
+        "- **Expected Outcome:** y\n"
+        "~~~~\n"
+        "echo hello\n"
+        "~~~~\n"
+        "\n"
+        "### `READ`\n"
+        "- **Resource:** `README.md`\n"
+        "- **Description:** z\n"
+    )
+
+    with pytest.raises(InvalidPlanError) as excinfo:
+        parser.parse(plan_content)
+
+    message = str(excinfo.value)
+    assert "opened on line 7 with `~~~~` runs through `## Action Plan`" in message
+    assert "add a matching `~~~~` line before `## Action Plan`" in message
+    assert "but found Paragraph" not in message
+
+
+def test_parser_names_a_rationale_fence_closed_before_the_rationale_ends(
+    parser: IPlanParser,
+):
+    """A rationale closing after its Summary reports the fence, not the leaked H3."""
+    plan_content = (
+        "# Test Plan\n"
+        "- **Agent:** Pathfinder\n"
+        "- **Plan Type:** Documentation\n"
+        "- **Status:** ON-TRACK\n"
+        "\n"
+        "## Rationale\n"
+        "~~~~\n"
+        "### Summary\n"
+        "The reasoning.\n"
+        "~~~~\n"
+        "\n"
+        "### Expectation\n"
+        "It should name the fence.\n"
+        "\n"
+        "~~~~\n"
+        "## Action Plan\n"
+        "~~~~\n"
+        "\n"
+        "### `READ`\n"
+        "- **Resource:** `README.md`\n"
+        "- **Description:** z\n"
+    )
+
+    with pytest.raises(InvalidPlanError) as excinfo:
+        parser.parse(plan_content)
+
+    message = str(excinfo.value)
+    assert "opened on line 7 with `~~~~` closes at line 10" in message
+    assert "with `### Expectation` where the `## Action Plan`" in message
+    assert "but found Heading (Level 3)" not in message
+
+
+def test_parser_accepts_a_rationale_fence_closed_before_the_section_heading(
+    parser: IPlanParser,
+):
+    """Closing the rationale before the section heading keeps both blocks apart."""
+    plan_content = (
+        "# Test Plan\n"
+        "- **Agent:** Pathfinder\n"
+        "- **Plan Type:** Discovery\n"
+        "- **Status:** ON-TRACK\n"
+        "\n"
+        "## Rationale\n"
+        "~~~~\n"
+        "### Summary\n"
+        "The reasoning.\n"
+        "~~~~\n"
+        "\n"
+        "## Action Plan\n"
+        "\n"
+        "### `READ`\n"
+        "- **Resource:** `README.md`\n"
+        "- **Description:** z\n"
+    )
+
+    plan = parser.parse(plan_content)
+
+    assert len(plan.actions) == 1
