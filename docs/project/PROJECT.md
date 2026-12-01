@@ -38,6 +38,8 @@ The project `Makefile` is the current automation interface (modular fragments un
 | `uv run pre-commit run check-bracketed-status-prefix --all-files --hook-stage manual` | Reject a bracketed status prefix (`[SKIPPED] …`) in production console output; CI-only `manual` stage like every structural check |
 | `uv run pre-commit run check-reviewer-formatting --all-files --hook-stage manual` | Reject a `format_*_label` return that embeds its own left gutter and a non-zero `padding` on any selector outside the two reviewer panes; CI-only `manual` stage like every structural check |
 
+`make ci-watch` reads a verdict only from a settled run: it polls the run's own `status` until `completed` before reading the conclusion, bounded by `SETTLE_POLLS` (90) × `SETTLE_SLEEP` (10s), and an unsettled run is a fail-safe block naming the run id and the status it last saw. A run in progress reports an empty conclusion through `gh run view --json conclusion`, which is indistinguishable from a missing value, so an empty read is never a verdict.
+
 When a repetitive task or multi-step command sequence arises, agents must not run long ad-hoc shell commands. Add a dedicated target to the appropriate `make/*.mk` fragment (or `scripts/` helper) and document its usage and flags in this section.
 
 ## Releases

@@ -5,6 +5,11 @@
 # Global tunable variables
 RETRY_POLLS ?= 10
 RETRY_SLEEP ?= 2
+# Bounds how long `ci-watch` waits for one workflow to reach `completed` before
+# it calls the run unsettled. Kept separate from the registration window above:
+# a queued runner spends minutes, not seconds, so that window cannot cover it.
+SETTLE_POLLS ?= 90
+SETTLE_SLEEP ?= 10
 DETAIL_LINES ?= 50
 BASE_DEPTH ?= 50
 BASE_SCAN ?= 200

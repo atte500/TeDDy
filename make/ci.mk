@@ -41,7 +41,23 @@ ci-watch: _preflight
 	printf '%s\n' "$$WFS" > "$$WFLIST"; \
 	while IFS= read -r WF; do \
 	  NEW=$$(gh run list --commit "$$SHA" --workflow "$$WF" --json databaseId --jq '.[0].databaseId'); \
-	  gh run watch "$$NEW" --exit-status >/dev/null 2>&1 || true; \
+	  if [ -z "$$NEW" ]; then \
+	    echo "$$WF: BLOCKING - no run found for $$SHA - fail-safe block"; \
+	    echo "$$WF: no run registered for $$SHA in workflow $$WF. Re-run make ci-watch once CI starts." >&2; \
+	    STATUS=1; continue; \
+	  fi; \
+	  SETTLE=$$(( $(SETTLE_POLLS) * $(SETTLE_SLEEP) )); POLLS=0; \
+	  NEWSTAT=$$(gh run view "$$NEW" --json status --jq .status 2>/dev/null); \
+	  while [ "$$NEWSTAT" != "completed" ] && [ $$POLLS -lt $(SETTLE_POLLS) ]; do \
+	    POLLS=$$((POLLS + 1)); \
+	    sleep $(SETTLE_SLEEP); \
+	    NEWSTAT=$$(gh run view "$$NEW" --json status --jq .status 2>/dev/null); \
+	  done; \
+	  if [ "$$NEWSTAT" != "completed" ]; then \
+	    echo "$$WF: BLOCKING - run $$NEW still $${NEWSTAT:-unknown} after $${SETTLE}s of waiting - fail-safe block"; \
+	    echo "$$WF: run $$NEW never reached completed (last status $${NEWSTAT:-unknown} after $${SETTLE}s). Re-run make ci-watch once it settles." >&2; \
+	    STATUS=1; continue; \
+	  fi; \
 	  NEWMETA=$$(gh run view "$$NEW" --json conclusion,jobs --jq '.conclusion, ([.jobs[] | select(.conclusion=="failure") | .name] | sort | join(",")), ([.jobs[] | select(.conclusion=="failure") | .steps[]? | select(.conclusion=="failure") | .name] | sort | join(", "))'); \
 	  NEWCONC=$$(printf '%s\n' "$$NEWMETA" | sed -n '1p'); \
 	  NEWFAIL=$$(printf '%s\n' "$$NEWMETA" | sed -n '2p'); \
@@ -54,15 +70,15 @@ ci-watch: _preflight
 	  fi; \
 	  if [ "$$NEWCONC" = "success" ]; then \
 	    if [ -n "$$NEWFAIL" ]; then \
-	      echo "$$WF: PASSED (run=$$NEWCONC) - non-blocking failure(s) [$$NEWFAIL] - triage, does not block"; \
+	      echo "$$WF: PASSED (conclusion=$$NEWCONC) - non-blocking failure(s) [$$NEWFAIL] - triage, does not block"; \
 	    else \
 	      echo "$$WF: PASSED"; \
 	    fi; \
 	    continue; \
 	  fi; \
 	  if [ "$$NEWCONC" != "failure" ]; then \
-	    echo "$$WF: BLOCKING (run=$$NEWCONC) - unknown conclusion - fail-safe block"; \
-	    echo "$$WF: unknown conclusion '$$NEWCONC' on run $$NEW blocks the session." >&2; \
+	    echo "$$WF: BLOCKING - conclusion $${NEWCONC:-none} on run $$NEW - fail-safe block"; \
+	    echo "$$WF: conclusion $${NEWCONC:-none} on run $$NEW is neither success nor failure. Review it, then re-run make ci-watch." >&2; \
 	    STATUS=1; continue; \
 	  fi; \
 	  BASE="$(BASE)"; OLD=""; \
