@@ -1,7 +1,13 @@
 import pytest
 from datetime import datetime
 
-from teddy_executor.core.domain.models import RunStatus, ExecutionReport, RunSummary
+from teddy_executor.core.domain.models import (
+    ActionLog,
+    ActionStatus,
+    ExecutionReport,
+    RunStatus,
+    RunSummary,
+)
 from teddy_executor.core.domain.models.plan import Plan
 from teddy_executor.core.ports.inbound.get_context_use_case import IGetContextUseCase
 from teddy_executor.core.ports.outbound.config_service import IConfigService
@@ -57,7 +63,17 @@ def orchestrator(  # noqa: PLR0913
     return orchestrator_instance
 
 
-def create_interrupt_report(user_request="Original"):
+def create_interrupt_report(
+    user_request: str = "Original",
+    action_logs: list[ActionLog] | None = None,
+) -> ExecutionReport:
+    """The report an interrupted turn leaves behind.
+
+    ``action_logs`` defaults to empty, which is the shape a reviewer quit
+    produces before dispatch. A case that needs to state what ran passes the
+    logs explicitly, so a skipped or executed outcome is never inferred from
+    an absent list.
+    """
     summary = RunSummary(
         status=RunStatus.INTERRUPTED,
         start_time=datetime.now(),
@@ -67,7 +83,7 @@ def create_interrupt_report(user_request="Original"):
         run_summary=summary,
         user_request=user_request,
         metadata={},
-        action_logs=[],
+        action_logs=list(action_logs or []),
         original_actions=[],
     )
 
@@ -90,7 +106,10 @@ async def test_interrupt_always_prompts_persists_and_guards_transition(  # noqa:
     mock_plan_validator.validate.return_value = []
 
     report = create_interrupt_report(
-        user_request="Original Message (Should be ignored)"
+        user_request="Original Message (Should be ignored)",
+        action_logs=[
+            ActionLog(status=ActionStatus.SKIPPED, action_type="EXECUTE", params={})
+        ],
     )
     mock_run_plan.execute.return_value = report
     mock_user_interactor.ask_question.return_value = ""
