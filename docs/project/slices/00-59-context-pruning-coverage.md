@@ -1,5 +1,5 @@
 # Slice: Context Pruning by Manifest Coverage
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None (ad-hoc slice)
 - **Depends On:** None
 - **Specs:** [context-payload-format](../specs/context-payload-format.md) — the exclusion grammar is a permanent manifest-format change.
@@ -198,6 +198,13 @@ Surfaces producing the deselection metadata: both producers are covered by the p
 - The one open `[DEBT]` was closed here rather than carried forward: milestone 06's `## Constraints` gained a `Debt disposition — measured while closing 00-59` bullet naming the three files that spell `"pruned_context"`, in the same form as its `00-57` precedent. It records that the encoding is already single-sourced and that provenance is unobservable by design, so the remaining work is the literal alone and it belongs to `06-01`.
 - The pre-write sweep found nothing stale: no `docs/` or `src/` reference to the six `ContextService` helpers deliverable 2 deleted survives outside this slice's own as-built record, and `session_orchestrator.md`'s mention of `pruned_context` stays accurate because the key's name never changed. The new page did not exist, and no doc stated the exclusion grammar, so both additions were genuinely new rather than duplicated.
 - Documentation only: no source or test file changed in this deliverable, and the post-commit gate re-runs the full suite anyway.
+
+### Verification (landed)
+- **Production-double audit:** no skeleton response, placeholder, or hardcoded stand-in survived in the six touched modules. The one grep hit is `textual_plan_reviewer_app.py`'s docstring describing the reviewer's empty-scope-group placeholder row, which is presentation behaviour rather than unimplemented work. The tracer bullet's three deliberate crudenesses were each replaced by a named later deliverable — literal subtraction by expansion-based subtraction, single-manifest pruning by both manifests, and the comma join by JSON — so none remains.
+- **Upstream/downstream audit:** `ContextService` reaches `resolve_context_entries` in exactly two places (the no-`context_files` default arm and each named scope) and keeps no private expander; `SessionService` reaches `prune_context_entries` and `render_context_entries` only, across its two manifests and two append rewrites; the `!` vocabulary and both codec functions live only in `core/utils/context_paths.py` plus their three consumers. No `src/` or `tests/` reference to the six `ContextService` helpers deliverable 2 deleted survives, and every `pruned_paths` occurrence is the parameter reaching the shared pruner rather than a literal membership test — so the incumbent primitive is gone, not merely bypassed.
+- **Test-suite hygiene:** the five added regressions cover distinct paths — the integration journey over a real workspace, the roster's exclusion resolution, the pruner's precedence cases, the transport codec, and both producer encodings. Nothing was dropped: the suite stood at `3154 passed, 5 skipped` before this slice and `3181 passed, 5 skipped` after, so the five commits contributed their coverage without losing a case.
+- **Rule Ratchet:** no new hook. The banned bare `MagicMock` that blocked the fourth commit was caught by the existing `TID251` rule, and the one measured duplication — the `"pruned_context"` key literal across three files — is recorded in milestone 06 with its remediation routed to `06-01`. Nothing else in the slice is lexically detectable: comparing coverage rather than entry text, and refusing to compress, are semantic properties of one function and state themselves in the component page instead.
+- **Suite:** `3181 passed, 5 skipped` on the committed head. The slice records `Milestone: None (ad-hoc slice)`, so no milestone slice item, milestone status, or Roadmap row changes with this completion.
 
 ## Verification
 1. **Seed a directory entry and start a session:** write `README.md` and `docs/project` into `.teddy/init.context`, then run `teddy start -m "review the context panel"`.
