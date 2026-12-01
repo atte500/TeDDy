@@ -303,10 +303,11 @@ def test_generate_plan_auto_resolves_context_from_turn_dir_when_missing(env):
     )
 
     # 2. Verify get_context received the resolved manifests. The planner always
-    # threads the effective model and the resolved session cost; the config
-    # double supplies no string model, so it resolves to an empty string and
-    # keeps the no-model token-call shape, and the pricing double reports
-    # support, so an empty ledger reads as a recorded zero.
+    # threads the effective model, that model's context window, and the resolved
+    # session cost; the config double supplies no string model, so it resolves
+    # to an empty string and keeps the no-model token-call shape, the client
+    # double reports the same window for any model, and the pricing double
+    # reports support, so an empty ledger reads as a recorded zero.
     mock_context_service.get_context.assert_called_once_with(
         context_files=fake_manifests,
         agent_name="pf",
@@ -314,8 +315,40 @@ def test_generate_plan_auto_resolves_context_from_turn_dir_when_missing(env):
         system_prompt_tokens=0,
         session_root=str(Path("sessions/S1/02").parent),
         model="",
+        total_window=128000,
         session_cost=0.0,
     )
+
+
+def test_generate_plan_hands_the_reviewer_dto_the_model_context_window(env):
+    """The planner supplies the window the reviewer panel renders.
+
+    The panel states the unknown-window sentinel whenever the reviewer's DTO
+    carries no window, so a producer that omits the seam keyword reports every
+    model as unknown no matter what the client port answers for that model.
+    """
+    # Arrange
+    mock_llm = env.mock_port(ILlmClient)
+    mock_llm.get_context_window.return_value = 128000
+    mock_prompt_manager = env.mock_port(IPromptManager)
+    mock_prompt_manager.resolve_message.return_value = "test"
+    mock_prompt_manager.resolve_agent_metadata.return_value = ("pf", {}, "m.yaml")
+    mock_prompt_manager.fetch_system_prompt.return_value = "system"
+    mock_context_service = env.mock_port(IGetContextUseCase)
+    mock_context_service.get_context.return_value = ProjectContext(
+        header="H", content="C", scoped_paths={}
+    )
+    env.mock_port(ISessionManager)
+
+    from teddy_executor.core.services.planning_service import PlanningService
+
+    service = env.get_service(PlanningService)
+
+    # Act
+    service.generate_plan(user_message="test", turn_dir="01", context_files={})
+
+    # Assert
+    assert mock_context_service.get_context.call_args[1]["total_window"] == 128000
 
 
 def test_generate_plan_suppresses_overwriting_user_request_if_is_replan_is_true(env):

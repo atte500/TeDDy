@@ -109,6 +109,17 @@ class PlanningService(IPlanningUseCase):
             system_token_count = 0
 
         session_root = session_root_from_turn_dir(turn_dir)
+        # The reviewer renders the window from this DTO, so the producer supplies
+        # it. The lookup runs on the interruptible worker because an unregistered
+        # id triggers a catalog fetch that would otherwise block this thread
+        # before the waiting indicator exists.
+        total_window = int(
+            self._safe_float(
+                run_interruptible(
+                    lambda: self._llm_client.get_context_window(model=model)
+                )
+            )
+        )
         context = self._context_service.get_context(
             context_files=resolved_context_files,
             agent_name=agent_name,
@@ -116,6 +127,7 @@ class PlanningService(IPlanningUseCase):
             system_prompt_tokens=system_token_count,
             session_root=session_root,
             model=model,
+            total_window=total_window,
             session_cost=resolve_session_cost(
                 meta, self._llm_client.supports_pricing(model=model)
             ),
