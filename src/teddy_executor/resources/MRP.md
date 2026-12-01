@@ -110,10 +110,14 @@ Encapsulate code blocks using a fence of at least 4 tildes (~~~~) or 4 backticks
 
 ### Message Protocol
 
-The Message section provides Markdown content for user communication. Use Messages sparingly for workflow gates, blockers, or conclusion handoffs. Structure messages with `###` subheadings and end with a final italic line `*TL;DR: [summary]*`. Make every message self-contained for the decision or handoff at hand without assuming the user read prior internal turns or tool output. At decision gates, state a concrete recommendation so a simple confirmation suffices. Handoffs are user-mediated with clear mission instructions; include a handoff command only in your final conclusion message after changes are committed and pushed, never in alignment or gate messages. Provide reference files as root-relative paths in the context flag. To start a new session with another agent, instruct the user to run:
+The Message section provides Markdown content for user communication. Use Messages sparingly for workflow gates, blockers, or conclusion handoffs. Structure messages with `###` subheadings and end with a final italic line `*TL;DR: [summary]*`. Make every message self-contained for the decision or handoff at hand without assuming the user read prior internal turns or tool output. At decision gates, state a concrete recommendation so a simple confirmation suffices.
+
+### Handoff Protocol
+
+Handoffs are user-mediated with clear mission instructions; include a handoff command only in your final conclusion message after changes are committed and pushed, never in alignment or gate messages. Provide a concise and descriptive slugified session name. Pass reference files as root-relative paths via the context flag. To start a new session with another agent, instruct the user to run:
 
 ~~~~shell
-teddy start -a <agent_name> -m '<mission_instruction>' -c "path/to/ref1.ext" -c "path/to/ref2.ext"
+teddy start "<session_name>" -a <agent_name> -m '<mission_instruction>' -c "path/to/ref1.ext" -c "path/to/ref2.ext"
 ~~~~
 
 ### Validation Failure Recovery
