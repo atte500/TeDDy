@@ -69,6 +69,7 @@ Then it names test, commit, push, ci-watch, logs, and probe, each with a descrip
 - **`--list` parity**: If `help` becomes `just --list`, then every recipe carries a description, because an undescribed recipe is invisible in the only discovery surface left.
 - **Secrets in output**: If a helper prints a command line, then it redacts values matching the repository's secret patterns, because moving logic into Python must not widen what reaches a log.
 - **Windows parity**: If a helper shells out, then it uses the project runtime rather than `bash`-only constructs, because the shell is the portability problem the move exists to solve.
+- **Duplicate case-file numbers**: If two sessions branch from the same base, then both ask the allocator and both receive the same free number, so the allocator removes the counting error but not the race; the `manual`-stage duplicate-number hook is what makes the remaining collision visible at the second branch's first push instead of after five files accumulate.
 
 ## Key Unknowns
 - None. Adoption is decided, the install path is measured on this machine, and every branch above is drivable by unit test against a recorded payload or a simulated clock.
@@ -84,12 +85,15 @@ Then it names test, commit, push, ci-watch, logs, and probe, each with a descrip
 8. `[MIGRATE]` `docs/project/PROJECT.md` — the `## Tooling` table becomes the `just` binding, and the prerequisites gain the runner with its measured install path.
 9. `[MIGRATE]` `docs/architecture/ARCHITECTURE.md` — the commit and push bullets that name `make commit` and `make push`.
 10. `[MIGRATE]` The README's command snippets and prerequisites, so no document instructs a contributor to run a removed command.
+11. `[NEW]` `scripts/tooling/next_bug_number.py` — reads `docs/project/debugging/`, returns the next free case-file number, and is reachable as a described recipe, so a session asks for a number instead of counting from its base.
+12. `[NEW]` `.githooks/check_unique_bug_numbers.py` with its `manual`-stage registration and its own CI step — fails on any number carried by more than one case file, so the remaining parallel-branch race is a red build rather than a silent collision discovered later.
+13. `[MIGRATE]` `docs/templates/case-file.md` — the Naming rule points at the allocator instead of instructing a session to pick the next sequential number itself.
 
 ## Deliverables
-- [ ] **Env** — Document the verified install path and the zero-install fallback, add `scripts/tooling/` with the shared preflight and output-bounding helpers, and expose the registration wait as configuration.
-- [ ] **Harness** — Unit-test attribution against a recorded jobs payload, the fail-safe against a window that has and has not expired, the bounding helper against a multi-block sweep, and redaction against a secret-shaped value.
-- [ ] **Interface** — Land the `justfile` with one described recipe per standard command, each delegating to the helpers.
-- [ ] **Wiring** — Delete the `Makefile` and its five fragments and update every bound-command table, snippet, and prerequisite in the same commit, so no document names a removed command.
+- [ ] **Env** — Document the verified install path and the zero-install fallback, add `scripts/tooling/` with the shared preflight and output-bounding helpers, expose the registration wait as configuration, and register the duplicate-case-file-number hook in the `manual` stage with its own CI step.
+- [ ] **Harness** — Unit-test attribution against a recorded jobs payload, the fail-safe against a window that has and has not expired, the bounding helper against a multi-block sweep, redaction against a secret-shaped value, and the allocator's next-free-number result against a directory that already holds duplicates.
+- [ ] **Interface** — Land the `justfile` with one described recipe per standard command, each delegating to the helpers, plus the described recipe that allocates the next free case-file number.
+- [ ] **Wiring** — Delete the `Makefile` and its five fragments and update every bound-command table, snippet, and prerequisite in the same commit, so no document names a removed command, and point the case-file template's Naming rule at the allocator.
 - [ ] **Cleanup** — Record the migration and the retired surface in `PROJECT.md` and `ARCHITECTURE.md`, and note that tooling helpers are subject to the same gates as production code.
 
 ## Implementation Notes
@@ -110,3 +114,6 @@ Then it names test, commit, push, ci-watch, logs, and probe, each with a descrip
 5. **Zero-install path:**
    In a shell where `just` is not on `PATH`, run `uvx --from rust-just just test`.
    Verify the suite runs.
+6. **Case-file numbers are unique:**
+   Seed two case files with the same number, then run the duplicate-number hook.
+   Verify it names both paths and fails, and that it passes once the repository's real numbers are unique.
