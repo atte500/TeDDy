@@ -186,15 +186,19 @@ class TestConsoleInteractorAdapter:
     def test_notify_skipped_action_narrates_header_then_status(
         self, adapter: ConsoleInteractorAdapter, monkeypatch
     ):
-        """A skipped action narrates like a dispatched one: header, then status."""
+        """A skipped action narrates like a dispatched one: header, then status.
+
+        Neither line carries a style argument, so the pair a skip renders differs
+        from the dispatcher's pair only in its status word.
+        """
         import typer
 
         printed: list[tuple[str, dict]] = []
-        mock_secho = POSIXPathMock()
-        mock_secho.side_effect = lambda message, **kwargs: printed.append(
+        mock_echo = POSIXPathMock()
+        mock_echo.side_effect = lambda message, **kwargs: printed.append(
             (message, kwargs)
         )
-        monkeypatch.setattr(typer, "secho", mock_secho)
+        monkeypatch.setattr(typer, "echo", mock_echo)
 
         dummy_action = ActionData(
             type="execute",
@@ -205,11 +209,8 @@ class TestConsoleInteractorAdapter:
         adapter.notify_skipped_action(dummy_action, "A test skip reason")
 
         assert printed == [
-            (
-                "EXECUTE - The action that never ran",
-                {"fg": typer.colors.YELLOW, "err": True},
-            ),
-            ("SKIPPED", {"fg": typer.colors.YELLOW, "err": True}),
+            ("EXECUTE - The action that never ran", {"err": True}),
+            ("SKIPPED", {"err": True}),
         ]
 
     def test_notify_skipped_action_omits_a_missing_description(
@@ -219,9 +220,9 @@ class TestConsoleInteractorAdapter:
         import typer
 
         printed: list[str] = []
-        mock_secho = POSIXPathMock()
-        mock_secho.side_effect = lambda message, **kwargs: printed.append(message)
-        monkeypatch.setattr(typer, "secho", mock_secho)
+        mock_echo = POSIXPathMock()
+        mock_echo.side_effect = lambda message, **kwargs: printed.append(message)
+        monkeypatch.setattr(typer, "echo", mock_echo)
 
         adapter.notify_skipped_action(
             ActionData(type="create", params={}), "A test skip reason"

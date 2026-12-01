@@ -61,7 +61,7 @@ None — this is an outbound (driven) adapter.
 - **Postconditions:** Returns `(approved, reason)`. For a `ChangeSet`, it opens the external diff viewer or falls back to the in-terminal preview. The `m` response opens the editor to capture a denial reason. Returns `(False, "Skipped due to non-interactive session.")` on `EOFError` or `Abort`.
 
 ### `notify_skipped_action(action, reason) -> None`
-- **Postconditions:** Prints a colorized skipped-action warning through `cli_helpers.echo_skipped_action`.
+- **Postconditions:** Prints the canonical two-line narration — `{TYPE} - {description}`, then the bare `SKIPPED` status — through `cli_formatter.echo_skipped_action`. Neither line carries a style argument, because a skip is not a warning and a skipped action must read exactly like a dispatched one; the reason never reaches the console and lives in the `ActionLog.details` the log records.
 
 ### `notify_warning(message) -> None`
 - **Postconditions:** Prints a bold yellow `WARNING:` line to `stderr`.
