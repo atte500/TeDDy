@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from teddy_executor.core.domain.models.execution_report import ActionLog, ActionStatus
+from teddy_executor.core.domain.models.plan import ActionData, ActionType, Plan
 from teddy_executor.core.domain.models.project_context import (
     ContextItem,
     ProjectContext,
@@ -11,7 +12,9 @@ from teddy_executor.adapters.inbound.textual_plan_reviewer_execution import (
     format_action_log,
 )
 from teddy_executor.adapters.inbound.textual_plan_reviewer_helpers import (
+    DESCRIPTION_DETAIL_KEY,
     MAX_INLINE_PARAM_LENGTH,
+    _apply_param_edit,
     format_context_item_label,
     format_system_prompt_label,
     needs_external_editor,
@@ -21,6 +24,7 @@ from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
     CONTEXT_ROOT,
     SYSTEM_LABEL,
 )
+from tests.harness.drivers.tui_driver import TuiDriver
 from tests.harness.observers.detail_pane_reader import read_detail_rows
 from tests.harness.setup.context_scenarios import COSTED_SESSION
 
@@ -343,3 +347,59 @@ def test_a_tree_label_reserves_no_gutter_of_its_own(label: str):
     equal depth.
     """
     assert not label.startswith(" ")
+
+
+def test_description_edit_writes_the_field_not_the_parameter_map():
+    """A description edit lands where the row label reads it.
+
+    The row states ``action.description``, so a write into the parameter map
+    would accept the edit and change nothing a reviewer can see.
+    """
+    action = ActionData(
+        type=ActionType.CREATE,
+        params={"path": "a.py"},
+        description="Create the cache adapter",
+    )
+
+    _apply_param_edit(action, DESCRIPTION_DETAIL_KEY, "Create the cache port")
+
+    assert action.description == "Create the cache port"
+    assert DESCRIPTION_DETAIL_KEY not in action.params
+
+
+@pytest.mark.anyio
+async def test_revert_restores_the_description_captured_at_mount(mock_env, mock_fs):
+    """Reverting restores the description the action was mounted with.
+
+    The text and the marker travel together: a revert that cleared one while
+    leaving the other behind would tell the reviewer the action is pristine
+    when it is not. The edit is written by hand here so the case fails only on
+    the restore, never on the route that another case already pins.
+    """
+    action = ActionData(
+        type=ActionType.CREATE,
+        params={"path": "a.py"},
+        description="Create the cache adapter",
+    )
+    plan = Plan(
+        title="Description revert",
+        rationale="### Summary\nRestore the description.",
+        actions=[action],
+    )
+    driver = TuiDriver(plan=plan, system_env=mock_env, file_system=mock_fs)
+
+    async with driver.interaction() as pilot:
+        node = driver.find_node(pilot, lambda data: isinstance(data, ActionData))
+        driver.tree(pilot).move_cursor(node)
+        await pilot.pause()
+
+        action.description = "Create the cache port"
+        action.modified = True
+        action.modified_fields.append(DESCRIPTION_DETAIL_KEY)
+
+        await pilot.press("r")
+        await pilot.pause()
+
+        assert action.description == "Create the cache adapter"
+        assert action.modified is False
+        assert action.modified_fields == []

@@ -399,6 +399,8 @@ def handle_mount_logic(app: Any, update_detail_fn: Any) -> None:
     for action in app.plan.actions:
         if not hasattr(action, "_original_params"):
             action._original_params = action.params.copy()
+        if not hasattr(action, "_original_description"):
+            action._original_description = action.description
         act_root.add_leaf(format_node_label(action), data=action)
 
     # Initialize cursor: Context root if available, else Rationale root
@@ -468,9 +470,16 @@ BOOLEAN_PARAM_KEYS = frozenset(
 
 
 def _apply_param_edit(action: Any, key: str, new_val: str) -> None:
-    """Helper to apply parameter edits back to the action."""
+    """Helper to apply parameter edits back to the action.
+
+    The description is the one key whose write target is not the parameter map:
+    the row states ``action.description``, so a write into the map would accept
+    the edit and change nothing a reviewer can see.
+    """
     list_keys = {"queries", "reference_files"}
-    if key in list_keys:
+    if key == DESCRIPTION_DETAIL_KEY:
+        action.description = str(new_val)
+    elif key in list_keys:
         action.params[key] = [v.strip() for v in str(new_val).split(",") if v.strip()]
     elif key in BOOLEAN_PARAM_KEYS:
         from teddy_executor.core.services.parser_infrastructure import coerce_param
@@ -488,6 +497,8 @@ def handle_revert(app: ReviewerApp, node: Any, update_fn: Any) -> None:
         action.modified_fields.clear()
         if hasattr(action, "_original_params"):
             action.params = action._original_params.copy()
+        if hasattr(action, "_original_description"):
+            action.description = action._original_description
 
         ptf = getattr(action, "pending_temp_file", None)
         if isinstance(ptf, str):

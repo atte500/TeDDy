@@ -11,6 +11,7 @@ Mounts the real `ReviewerApp` for a test and hands back the two things a reviewe
 - `tests/suites/unit/adapters/inbound/test_section_navigation.py`: Walks the tree and resolves section membership over the canonical panel shapes.
 - `tests/suites/acceptance/test_tui_section_boundaries.py`: Presses the jump keys to prove the subsection walk and the no-wrap boundary scrolls.
 - `tests/suites/acceptance/test_tui_rationale_scrolling.py`: Steps through the tree to prove the right pane swaps to the rationale view.
+- `tests/suites/unit/adapters/inbound/test_reviewer_row_width.py`: States the terminal explicitly, so the row budget is asserted at the 120, 80, and 60 columns the pane was measured at instead of at whatever width the mount defaulted to.
 
 ## Dependencies
 - [`TextualPlanReviewer`](../../adapters/inbound/textual_plan_reviewer.md): The reviewer boundary this driver mounts; its `ReviewerApp` is the widget under test, never a replacement for it.
@@ -24,9 +25,10 @@ Mounts the real `ReviewerApp` for a test and hands back the two things a reviewe
 - `observation_stays_inside`: The app is unmounted when `interaction()` exits, so every cursor, focus, or scroll assertion runs inside that block.
 - `positional_compatibility`: `project_context`, `action_dispatcher`, and the doubled ports were added as keyword-only parameters while `console_tooling` kept its fourth positional slot, so every pre-existing construction site compiles unchanged.
 - `one_tree_lookup`: A scenario locates a node through `find_node`, so no test re-implements the preorder walk and a render-order correction lands in one place.
+- `stated_terminal_size`: `interaction(size=...)` forwards the tuple to `run_test` only when a scenario states one, because `run_test`'s own default is the tuple `(80, 24)` rather than `None`, so forwarding `None` would be a different request than omitting the keyword. An omitted size therefore mounts byte-for-byte what every pre-existing caller mounted, and a width-dependent scenario states the terminal it drives instead of inheriting whatever Textual defaults to. Both branches are pinned in `tests/suites/unit/test_tui_driver.py`: the default one asserts the mounted `80 × 24`, so a future change to that default fails there rather than inside a pane-width scenario, and the stated one drives width and height distinctly so a swapped forward fails instead of passing on a coincidence.
 
 ## Inbound Ports
-- **`interaction()`**: An async context manager yielding a `Pilot` whose `ActionTree` holds focus.
+- **`interaction(size=None)`**: An async context manager yielding a `Pilot` whose `ActionTree` holds focus, mounted on the terminal the scenario states or on Textual's default when it states none.
 - **`tree(pilot)`**: Returns the mounted `ActionTree`.
 - **`cursor_data(pilot)`**: Returns the payload of the node the cursor sits on, or `None` when no node is under it.
 - **`find_node(pilot, matches)`**: Returns the first node in render order whose payload satisfies the predicate.
@@ -44,9 +46,9 @@ None — the driver forwards the ports it is handed (`system_env`, `file_system`
 
 ## Operations
 
-### `interaction() -> AsyncIterator[Pilot]`
-- **Preconditions:** None.
-- **Postconditions:** Yields a pilot for a mounted app whose tree holds focus, and unmounts the app when the block exits.
+### `interaction(size: tuple[int, int] | None = None) -> AsyncIterator[Pilot]`
+- **Preconditions:** `size`, when stated, is the `(width, height)` terminal a width-dependent scenario drives, such as `(120, 40)` for the row-budget cases. Omitted, the mount uses `run_test`'s own default terminal.
+- **Postconditions:** Yields a pilot for a mounted app whose tree holds focus, and unmounts the app when the block exits. The `size` keyword reaches `run_test` only when supplied, because its default is the tuple `(80, 24)` rather than `None`, so an omitted size is omitted rather than forwarded as a value.
 
 ### `run_interaction(keys) -> Optional[Plan]`
 - **Preconditions:** `keys` names key combinations the app binds.

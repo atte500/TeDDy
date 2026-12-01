@@ -94,7 +94,7 @@ All four functional questions were settled by a looks-like prototype rendering t
 - [x] **Adapter** - Override `ActionTree.render_label` to truncate each row at its measured budget, with the arithmetic in a `row_label_budget` helper, the modified marker reserved above its floor and re-appended after the cut, and a zero budget returning the label untouched; record the budget contract in the reviewer component doc beside the existing gutters.
 - [x] **Adapter** - Return the whole summary from `get_action_summary` and prune `MAX_LABEL_LENGTH`, whose only reader it was.
 - [x] **Adapter** - Append the description as the last resolved row when it is non-empty, so it follows an executed action's own status rows, and state the row in the component doc.
-- [ ] **Migration** - Route the description edit to `action.description` instead of the parameter map, snapshot the mounted text beside `_original_params`, and restore it on revert.
+- [x] **Migration** - Route the description edit to `action.description` instead of the parameter map, snapshot the mounted text beside `_original_params`, and restore it on revert.
 
 The order keeps every commit green and never widens a row past its pane: the harness seam makes the observation possible, the constants precede the truncation that reads them, the truncation lands while rows are still capped so it can only shorten them, and only then does the cap removal let a summary grow. The description row follows, and its edit route last, because a row that wrote into a parameter map would change nothing visible.
 
@@ -198,6 +198,42 @@ One hygiene fix rode along: the file reached `resolve_action_parameters` through
 `textual_plan_reviewer_logic`, which imports it for its own use, so the test now
 names the module that defines it. A test reaching a function through another
 module's import graph breaks for reasons unrelated to behaviour.
+
+### Migration — description edit route and revert
+`_apply_param_edit` gained one branch, placed first so the description can never
+reach the map write: `if key == DESCRIPTION_DETAIL_KEY: action.description =
+str(new_val)`, ahead of the list-key and boolean-coercion arms. That ordering is
+the entire route. The key exists in the resolver's parameter lists and nowhere
+in `action.params`, so the `else` arm it used to fall into wrote a map no row
+label reads, which is why an edited description was a silent no-op.
+
+The mount snapshot mirrors the existing one rather than adding a traversal.
+`handle_mount_logic` already snapshots `_original_params` inside its per-action
+loop under a `hasattr` guard, so `_original_description` joins it on the next
+line pair under the same guard, and `handle_revert` restores the field beside the
+params restore. The text and the marker therefore clear together, which is the
+fact that matters: a revert that cleared the marker while leaving the edit behind
+would tell the reviewer the action is pristine when it is not.
+
+No router change was owed, and that was measured rather than assumed.
+`handle_list_view_selected` raises `action.modified` and appends the key to
+`modified_fields` itself after calling the funnel, and only `"path"` is
+special-cased there, so the description row already took the existing
+editor-or-modal arm and inherited the marker for free.
+
+Verified as a true Red first: 2 failed, 23 passed, the write-target diff reading
+`'Create the cache adapter' == 'Create the cache port'` and the revert case
+showing the edited text still in place after `r`. After Green the three reviewer
+suites pass 44 tests together and the full suite reports 3113 passed, 5 skipped.
+
+The revert case writes the field by hand instead of routing an edit through the
+funnel, so it fails only on the restore: a case driving both would pass or fail
+for two reasons and isolate neither.
+
+This is a Migration, so the coverage extends
+`test_textual_plan_reviewer_helpers.py`, the suite that already imports from the
+module owning the funnel, rather than creating a second behavioural file for a
+seam it already tests.
 
 ## Verification
 1. **Long row stays inside the pane:**
