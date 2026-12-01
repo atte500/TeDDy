@@ -30,6 +30,7 @@ Implements the `ISessionManager` outbound port. It manages the on-disk lifecycle
 - `robust_context_read`: A missing or unreadable `turn.context` is treated as empty.
 - `usage_schema_seeded`: `_initialize_meta_data` seeds all four `TURN_USAGE_META_KEYS` to `0`, so turn 1 always carries the complete usage schema instead of a missing key.
 - `usage_accumulation`: `_persist_next_meta` accumulates each counter as the carried total plus this turn's own count, coercing each operand independently through the pure `_as_usage_count` helper, so a junk contribution counts as zero without resetting a valid running total.
+- `coverage_aware_pruning`: `_prune_context_paths` never tests a deselected path for literal membership, because a file a directory or nested manifest pulled in was named by no entry and dropping an entry would also drop its siblings. An explicit entry naming the path is removed first, and one exclusion is added if and only if a surviving entry would otherwise re-include it. Coverage is measured over positive entries only, an existing exclusion the pruner did not decide is preserved byte-identical, both the next turn's `turn.context` and the session's `session.context` go through the same shared `prune_context_entries`, every expansion is gated on a non-empty pruned list, and per-file exclusions are never compressed into a directory exclusion.
 
 ## Inbound Ports
 None — the service implements an outbound port and is consumed through `ISessionManager`.

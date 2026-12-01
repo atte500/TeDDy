@@ -246,3 +246,30 @@ Keeping them here holds per-turn values out of the byte-stable prefix, and the h
     - **Current Time:** 16:50:00
     - **Current Turn:** 02
     ```
+
+### Context Manifest Entries
+
+A context manifest — `.teddy/init.context`, a session's `session.context`, and a turn's `turn.context` — is a newline-delimited set of entries. An entry names a resource, and one reserved leading character turns it into a subtraction instead.
+
+-   **Entry shapes:** A local file entry names exactly that path. A directory entry expands into every file beneath it that the ignore rules admit. A `.context` entry expands into the entries that file holds, recursively. A URL entry is itself, and is never probed on disk.
+-   **Exclusion:** An entry whose first character is `!` excludes the path that follows it. `!` is the only reserved leading character, so a real path beginning with `!` cannot be written as a positive entry — the same limitation `.teddyignore` already carries.
+-   **Subtraction is expansion-based, never a string prefix:** `!docs/a.md` subtracts one file, `!docs` subtracts every file that directory contributes, and `!docs/nested.context` subtracts that manifest's whole contribution. `!docs` therefore never touches `docs-archive/x`, because a directory entry is itself an expansion and one rule covers a file, a directory, and a manifest alike.
+-   **One set expression, evaluated in one pass:** the roster is the union of every positive expansion with the excluded expansions removed once. Entry order therefore carries no meaning, a duplicated entry collapses to one, and an exclusion subtracts identically whether it sits before or after the entry it contradicts. An exclusion always wins over a positive entry naming the same path, because only position could distinguish the two and position means nothing across the three scopes that merge into one roster.
+-   **Re-inclusion is deleting the exclusion:** appending a positive entry beside an exclusion would need position to decide the outcome. The cost of that rule is one-directional and stated rather than implied: a directory minus one file is written as `docs/` beside `!docs/a.md` and works, while an excluded directory with one file put back cannot be written as `!docs` beside `docs/a.md`, because that positive entry would be inert; it is written as one exclusion per excluded sibling instead.
+-   **A manifest is a bundle of entries, not a scope:** an exclusion written inside a nested `.context` subtracts from the whole roster, because the nested file contributes its entries rather than opening a scope of its own.
+-   **Comparison happens after normalization:** a Windows-form entry excludes the same file as its POSIX form, and an exclusion naming a path that no longer exists is inert and left in place rather than guessed at. A URL expands to itself, so an exclusion naming one subtracts exactly that URL.
+
+#### Writing a Deselection Back
+
+Deselecting a file in the reviewer is a coverage decision rather than a text edit: the context panel lists the resolved roster, so a file it shows may be named by no entry at all. Exactly three cases exist, and they answer both precedence questions.
+
+-   **Covered but never named:** the covering entry is left byte-identical and one exclusion entry is added, so the entry keeps its meaning and files added beneath it later keep appearing.
+-   **Named and nothing else covers it:** the explicit entry is dropped and no exclusion is written, because an exclusion nothing needs is noise and a manifest must not keep an entry stating the opposite of the decision. A directory covering that path added later therefore correctly brings the file back, since the manifest records what was decided and not what might be decided later.
+-   **Named and also covered:** the explicit entry is dropped and one exclusion entry is added in the same write, because dropping only the entry would let the covering entry resurrect the file.
+
+An explicit entry is therefore always removed before an exclusion is ever added, and an exclusion is added if and only if a surviving entry would otherwise re-include the path. Coverage is measured over positive entries only, so an existing exclusion is never read as a coverage source and an exclusion the pruner did not decide is written back byte-identical.
+
+-   **No compression:** a directory exclusion is a standing entry that also keeps files added later out, so deselecting every file under `docs/` writes one exclusion per file and leaves the directory entry live. The reviewer emits only per-file exclusions; `!docs` and `!docs/nested.context` are hand-written capabilities of the format.
+-   **Write-back shape:** the roster is sorted and de-duplicated, so a rewritten manifest keeps one entry per line with positive entries sorted among themselves and exclusion entries sorted among themselves, placed after every positive entry.
+-   **Nested manifests are never rewritten:** a decision about a path a nested `.context` contributed is recorded in the outer manifest, because the nested file can be a tracked artifact the user owns and rewriting it would falsify it.
+-   **Idempotence:** applying the same deselection twice leaves the manifest unchanged, because the first application already expressed the decision.

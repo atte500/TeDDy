@@ -7,6 +7,7 @@
 A stateless module of pure helpers shared across the parser, the validation rules, the session services, and the prompt resolvers. It single-sources the resource-path normalization pipeline, the rule that a pre-authored Markdown prompt wins over a stale sibling with the same stem, and the casefolded-stem lookup that resolves one agent's prompt file.
 
 ## Consumers
+- [`Context Path Utilities`](./context_paths.md): Delegates to `normalize_resource_path`, so an exclusion and the path it subtracts are compared after the same normalization.
 - [`Parser Infrastructure`](../../core/services/parser_infrastructure.md): Imports `strip_format_characters` and applies it in both path normalizers.
 - [`Plan Validator`](../../core/services/plan_validator.md): Reaches `normalize_resource_path` through the validation helpers, which compare a plan resource against the session and turn context lists.
 - [`Session Service`](../../core/services/session_service.md): Delegates resource extraction to `normalize_resource_path`.
