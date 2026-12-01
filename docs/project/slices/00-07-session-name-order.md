@@ -1,5 +1,5 @@
 # Slice: Session Name Validation Before the Opening Prompt
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None (ad-hoc slice)
 - **Depends On:** None
 - **Specs:** None
@@ -69,12 +69,17 @@ None. The ordering defect is reproduced, the fix is proven in a sandbox replica,
 6. Documentation: `docs/architecture/core/utils/paths.md` (new operation plus its consumers), `docs/architecture/core/services/session_service.md` (the validation invariant now enforced through the shared helper), `docs/architecture/adapters/inbound/session_cli_handlers.md` (`handle_new_session` ordering and precondition), and the Session Name entry in `docs/architecture/ARCHITECTURE.md`.
 
 ## Deliverables
-- [ ] **Interface** - Add `validate_session_segment(fragment) -> str` to `core/utils/paths.py` with its four table constants and its five rejection reasons byte-identical, and drive its contract with unit tests: every rejection branch raising `InvalidSessionNameError` with its stated reason, and the verbatim-acceptance cases (non-ASCII, long, internal dots) returning their input unchanged. No existing caller changes, so the suite stays green; the temporary second copy of the rule is closed by the Migration deliverable.
+- [x] **Interface** - Add `validate_session_segment(fragment) -> str` to `core/utils/paths.py` with its four table constants and its five rejection reasons byte-identical, and drive its contract with unit tests: every rejection branch raising `InvalidSessionNameError` with its stated reason, and the verbatim-acceptance cases (non-ASCII, long, internal dots) returning their input unchanged. No existing caller changes, so the suite stays green; the temporary second copy of the rule is closed by the Migration deliverable.
 - [ ] **Adapter** - `handle_new_session` validates a typed name after the interactor resolves and before the opening prompt, guarded on `if name:`. The acceptance suite gains its two regression pins: no opening prompt for a path-hostile typed name, and an empty positional name still deriving its folder from the message.
 - [ ] **Migration** - `create_session` delegates to the public helper, and the private helper, its four constants, and the single test import are retired, so exactly one copy of the rule remains.
 
 ## Implementation Notes
-None yet.
+- The rule landed in `core/utils/paths.py` as `validate_session_segment`, transcribed from `SessionService._validate_session_fragment` with the same five checks in the same order, the same four table constants, and the same `InvalidSessionNameError` payload. The private copy stays in `session_service.py` until the Migration deliverable, so one commit window holds two copies by design rather than by oversight.
+- `_is_control_char` moved together with `_FIRST_PRINTABLE_ASCII` and `_DELETE_CONTROL` instead of being inlined, so the moved rule reads exactly as its source does and Migration deletes one contiguous block rather than rewriting conditions.
+- The hostile-character reason derives from `sorted({...})[0]`, never from set iteration order, because the reason is an observed contract: `nibber/test` must keep reporting `'/'`. The contract suite pins the ordering with the `a?b*c` → `'*'` pair.
+- Contract tests extended the existing `tests/suites/unit/core/utils/test_paths.py` rather than adding a file, following the one-suite-per-module convention the module already keeps: 17 rejection cases covering every reason plus the ordering pair, and 7 verbatim-acceptance cases (`Auth 2.0 Änderung`, a 57-character fragment, internal dots, a leading dot).
+- `core/utils/paths.py` now imports `InvalidSessionNameError` from `core/domain/models/exceptions`. The boundary hook permits a `core`-internal import, and `exceptions.py` imports only `typing`, so no import cycle exists.
+- Verification: the two-suite gate reported `62 passed`; the unfiltered suite reported `3205 passed, 5 skipped`.
 
 ## Verification
 1. **A hostile typed name is rejected before the prompt:**

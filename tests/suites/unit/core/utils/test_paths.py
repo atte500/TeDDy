@@ -6,15 +6,19 @@ previously written inline (and is now delegated to from
 backslash -> slash conversion, exact ``./`` prefix stripping, leading-slash
 stripping (leading dots such as ``.hidden`` are preserved), and format-character
 scrubbing, so a path never names a different file than the one it displays.
+It also hosts ``validate_session_segment``, the one rule deciding whether a
+string can serve as a single portable path segment.
 """
 
 from pathlib import Path
 
 import pytest
 
+from teddy_executor.core.domain.models.exceptions import InvalidSessionNameError
 from teddy_executor.core.utils.paths import (
     match_prompt_stem,
     normalize_resource_path,
+    validate_session_segment,
 )
 
 
@@ -91,3 +95,51 @@ def test_match_prompt_stem_selects_one_candidate_by_casefolded_stem(
     the rule the session's own prompt writer already relies on.
     """
     assert match_prompt_stem(candidates, prompt_name) == expected
+
+
+UNPORTABLE_FRAGMENTS = [
+    ("", "must not be empty or whitespace-only"),
+    ("   ", "must not be empty or whitespace-only"),
+    ("../escape", "must not contain a path traversal segment"),
+    ("nibber/test", "must not contain '/'"),
+    ("a\\b", "must not contain '\\\\'"),
+    ("a:b", "must not contain ':'"),
+    ('a"b', "must not contain '\"'"),
+    ("a<b", "must not contain '<'"),
+    ("a>b", "must not contain '>'"),
+    ("a|b", "must not contain '|'"),
+    ("a?b", "must not contain '?'"),
+    ("a*b", "must not contain '*'"),
+    ("a?b*c", "must not contain '*'"),
+    ("control\x00char", "must not contain control characters"),
+    ("control\x7fchar", "must not contain control characters"),
+    ("trailing.", "must not end with a dot or a space"),
+    ("trailing ", "must not end with a dot or a space"),
+]
+
+
+@pytest.mark.parametrize(("fragment", "reason"), UNPORTABLE_FRAGMENTS)
+def test_validate_session_segment_rejects_an_unportable_fragment(fragment, reason):
+    """Every rejection branch names its own reason, so the caller learns why."""
+    with pytest.raises(InvalidSessionNameError) as rejected:
+        validate_session_segment(fragment)
+
+    assert rejected.value.reason == reason
+    assert str(rejected.value) == f"Invalid session name '{fragment}': {reason}"
+
+
+PORTABLE_FRAGMENTS = [
+    "Auth 2.0 Rewrite",
+    "Auth 2.0 Änderung",
+    "fix-bug-42-parser",
+    "build-the-complete-authentication-and-authorization-layer",
+    "v1.2.3",
+    ".hidden",
+    "a b",
+]
+
+
+@pytest.mark.parametrize("fragment", PORTABLE_FRAGMENTS)
+def test_validate_session_segment_returns_a_portable_fragment_unchanged(fragment):
+    """A portable segment is already a folder name, so it is never re-slugified."""
+    assert validate_session_segment(fragment) == fragment

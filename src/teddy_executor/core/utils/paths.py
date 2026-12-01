@@ -6,13 +6,16 @@ leading-slash stripping, and format-character scrubbing) so every consumer
 delegates to one implementation and the behaviour cannot drift across modules.
 Also hosts ``prefer_markdown``, the single source of the "a pre-authored
 ``.md`` prompt wins over a stale ``.xml`` with the same stem" rule shared by
-every prompt resolver.
+every prompt resolver, and ``validate_session_segment``, the one rule deciding
+whether a string can serve as a single portable path segment.
 """
 
 import re
 import unicodedata
 from pathlib import Path
 from typing import Iterable, Optional, TypeVar
+
+from teddy_executor.core.domain.models.exceptions import InvalidSessionNameError
 
 _LINK_PATTERN = re.compile(r"\[.*\]\((.*)\)")
 _MARKDOWN_SUFFIX = ".md"
@@ -116,3 +119,44 @@ def session_root_from_plan_path(plan_path: str) -> str:
     levels up. Delegating keeps one definition of the turn-to-session step.
     """
     return session_root_from_turn_dir(str(Path(plan_path).parent))
+
+
+# ASCII control characters: everything below the space character, plus DEL.
+_FIRST_PRINTABLE_ASCII = 0x20
+_DELETE_CONTROL = 0x7F
+
+
+def _is_control_char(char: str) -> bool:
+    """True for the ASCII controls and DEL, which cannot appear in a name."""
+    return ord(char) < _FIRST_PRINTABLE_ASCII or ord(char) == _DELETE_CONTROL
+
+
+# Characters Windows forbids inside a single path segment; a fragment carrying
+# any of them cannot become a portable session folder name.
+_PATH_HOSTILE_CHARS = frozenset('/\\<>:"|?*')
+
+
+def validate_session_segment(fragment: str) -> str:
+    """Return ``fragment`` unchanged when it is one portable path segment.
+
+    Raises ``InvalidSessionNameError`` when the fragment is empty, carries a
+    traversal segment, contains a character Windows forbids in a name or a
+    control character, or ends with a dot or a space — which Windows silently
+    strips, so two sessions could collide on the stripped name. The rejection
+    reason names the sorted-first hostile character, so the same fragment always
+    reports the same reason.
+    """
+    if not fragment.strip():
+        raise InvalidSessionNameError(fragment, "must not be empty or whitespace-only")
+    if ".." in fragment:
+        raise InvalidSessionNameError(
+            fragment, "must not contain a path traversal segment"
+        )
+    hostile = sorted({char for char in fragment if char in _PATH_HOSTILE_CHARS})
+    if hostile:
+        raise InvalidSessionNameError(fragment, f"must not contain {hostile[0]!r}")
+    if any(_is_control_char(char) for char in fragment):
+        raise InvalidSessionNameError(fragment, "must not contain control characters")
+    if fragment.endswith((".", " ")):
+        raise InvalidSessionNameError(fragment, "must not end with a dot or a space")
+    return fragment
