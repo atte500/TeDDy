@@ -188,7 +188,7 @@ Creates a new file; never a directory. Creates missing destination parents if ne
 ````markdown
 ### `CREATE`
 - **File Path:** `path/to/new_file.ext`
-- **Description:** [Explanation]
+- **Description:** [Concise summary of what this action does]
 ~~~~
 [Content]
 ~~~~
@@ -201,7 +201,7 @@ Reads a local file or remote URL. A PDF target, local or remote, returns its ext
 ````markdown
 ### `READ`
 - **Resource:** `path/to/file.ext` or `https://example.com/api`
-- **Description:** [Explanation]
+- **Description:** [Concise summary of what this action does]
 ````
 
 ### `EDIT`
@@ -211,7 +211,7 @@ Edits file. Precise edits are strictly preferred over full-file overwrites (usin
 ````markdown
 ### `EDIT`
 - **File Path:** `path/to/file.ext`
-- **Description:** [Explanation]
+- **Description:** [Concise summary of what this action does]
 - **Match All:** [true|false] (Optional: Replaces all occurrences of the FIND block)
 
 #### `FIND:`
@@ -230,7 +230,7 @@ Executes isolated shell command.
 
 ````markdown
 ### `EXECUTE`
-- **Description:** [Explanation]
+- **Description:** [Concise summary of what this action does]
 - **Expected Outcome:** [Prediction]
 - **Allow Failure:** [true|false] (Optional: Continues the Action Plan even if the command returns a non-zero exit code)
 - **Background:** [true|false] (Optional: Runs the command in the background)
@@ -247,7 +247,7 @@ Performs multiple, distinct web searches. The results will contain the URL, Page
 
 ````markdown
 ### `RESEARCH`
-- **Description:** [Explanation]
+- **Description:** [Concise summary of what this action does]
 ~~~~
 [Search Query 1]
 ~~~~
@@ -264,7 +264,7 @@ Moves or renames a file or directory. Creates missing destination parents if nee
 ### `MOVE`
 - **Source:** `path/to/source.ext`
 - **Destination:** `path/to/destination.ext`
-- **Description:** [Explanation]
+- **Description:** [Concise summary of what this action does]
 ````
 
 ### `DELETE`
@@ -275,7 +275,7 @@ Deletes a file or directory.
 ### `DELETE`
 - **Path:** `path/to/target.ext`
 - **Recursive:** [true|false] (Optional: Defaults to false; required for non-empty directories)
-- **Description:** [Explanation]
+- **Description:** [Concise summary of what this action does]
 ````
 
 ## Example

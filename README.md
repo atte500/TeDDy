@@ -30,7 +30,7 @@ The [2025 DORA report](https://dora.dev/research/2025/) found that AI adoption r
 
 [Bain's 2026 Technology Report](https://www.bain.com/insights/the-missing-architecture-for-agentic-software-development-technology-report-2026/) reaches the same conclusion: AI has sped up coding, but that has shifted bottlenecks to review, governance, and software delivery. The limiting factor has shifted from the model to the connective architecture around it. Orchestrating and supervising AI agents is becoming an increasing part of software development at the expense of problem solving and critical thinking, which are being delegated to the machines. Better models will not by themselves fix the root causes of these structural issues.
 
-TeDDy addresses them instead by embedding proven engineering practices like **[Test-Driven Development](https://en.wikipedia.org/wiki/Test-driven_development), [Hexagonal Architecture](https://en.wikipedia.org/wiki/Hexagonal_architecture_(software)), and [Iterative & Incremental Delivery](https://en.wikipedia.org/wiki/Iterative_and_incremental_development)** directly into the agentic workflow, using only local plain text files that you can read, review, and change, with nothing hidden in a proprietary database or cloud service.
+While AI speeds up code generation and shifts bottlenecks **rightward** into review, governance, and rework, TeDDy **shifts validation and alignment left** by embedding proven engineering practices like **[Test-Driven Development](https://en.wikipedia.org/wiki/Test-driven_development), [Hexagonal Architecture](https://en.wikipedia.org/wiki/Hexagonal_architecture_(software)), and [Iterative & Incremental Delivery](https://en.wikipedia.org/wiki/Iterative_and_incremental_development)** directly into the agentic workflow, catching defects and misalignment early using only local plain text files that you can read, review, and change, with nothing hidden in a proprietary database or cloud service.
 
 ---
 
@@ -114,7 +114,7 @@ Instead of winging the process on the go or taking the shortest path to generate
 3. **Sandbox De-Risking:** The **Prototyper** conducts isolated [spikes](https://en.wikipedia.org/wiki/Spike_(software_development)) to de-risk technical and functional unknowns before any production code is touched.
 4. **Atomic Test-Driven Delivery:** The **Developer** implements vertical slices through test-driven (Red-Green-Refactor) cycles, committing one atomic deliverable at a time to maintain a continuous green state.
 5. **Empirical Diagnostics:** When bugs or regressions occur, the **Debugger** isolates root causes using Minimal Reproducible Examples (MREs) and validates fixes against isolated replicas before touching production code.
-6. **Automated Quality Gates & CI/CD:** Local pre-commit hooks catch formatting, secret, and merge issues on staged files, while continuous integration automatically validates test suites and quality checks across platforms.
+6. **Automated Quality Gates & CI/CD:** Local pre-commit and post-commit hooks catch formatting, secret, merge, and test failures immediately, while continuous integration validates test suites and quality checks across platforms, keeping code in a state of continuous shippability alongside small, verified vertical slices.
 7. **Tactical Chores:** The **Assistant** handles one-off scripts, simple refactors, and ad-hoc maintenance through a fast feedback loop without heavy ceremonial overhead.
 
 ---
