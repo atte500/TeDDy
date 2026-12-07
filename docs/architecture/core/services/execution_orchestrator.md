@@ -42,7 +42,7 @@ None declared directly — the service consumes the concrete services and ports 
 
 ## Data Contracts
 - **`OrchestratorPorts`** (`teddy_executor.core.domain.models.orchestrator_ports`): The injected DTO bundling the parser, validator, action executor, file system, report assembler, user interactor, optional reviewer, and optional interrupt guard.
-- **`ActionData.execution_sequence`** (`teddy_executor.core.domain.models.plan`): The stamp both surfaces are ordered by, `None` until its action is resolved; see [Plan](../domain/plan.md) for the rule that assigns it.
+- **`ActionData.execution_sequence`** (`teddy_executor.core.domain.models.plan`): The stamp both surfaces are ordered by, `None` until its action is resolved; see `Plan` for the rule that assigns it.
 - **`Plan`** and **`ExecutionReport`** (`teddy_executor.core.domain.models`): The executed object and its result.
 - **`ReportAssemblyData`** (`teddy_executor.core.domain.models.report_assembly_data`): The input DTO for report assembly.
 - **`ExecutionReport.metadata["interrupt_source"]`** (str, optional): The key the operator pressed to interrupt, present only on an interrupted run and only when an interrupt guard was injected. The session boundary reads it to name the key in its prompt instead of defaulting to Ctrl+C.

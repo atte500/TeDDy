@@ -26,20 +26,18 @@ This section defines foundational engineering practices. Each entry MUST be a sp
 
 ## Ubiquitous Language
 
-The canonical domain vocabulary. All documentation, component names, tests, and agent prompts must use these terms consistently.
+The canonical domain vocabulary. Max 1 sentence per entry; no internal class names, numeric constants, or bug history.
 
-**Template format:** `- **Term:** Concise definition and operational boundary.`
-
-- **TermName:** Definition of the core domain concept and its operational boundaries.
+- **TermName:** One-sentence domain definition.
 
 ## Component Map
 
-Single source of truth for system structure, organized by architectural layer. Each entry links to its Component Design Document; note sub-types (e.g., domain vs. service) in the description only when not obvious.
+Architectural components organized by layer. Include only Ports (`core/ports/`), Core Services (`core/services/`), and Adapters (`adapters/inbound/`, `adapters/outbound/`). Exclude domain DTOs/value objects/exceptions (`core/domain/`), stateless utilities (`core/utils/`), and Test Harness modules (`tests/harness/`).
 
-### Core
-Domain entities, value objects, orchestrating services, and utilities.
+### Core Services
+Orchestrating services and use-case implementations.
 
-- **[ComponentName](./path/to/component.md):** One-line responsibility summary.
+- **[ServiceName](./path/to/service.md):** One-line responsibility summary.
 
 ### Ports
 Port contracts defining the core boundary.
@@ -55,7 +53,7 @@ Dependency interfaces required by the core and implemented by driven adapters.
 - **[OutboundPortName](./path/to/outbound_port.md):** One-line contract summary.
 
 ### Adapters
-Boundary implementations translating between the core and external actors or infrastructure.
+Boundary implementations translating between the core and external actors or infrastructure. Adapters translate external actors and hold only framework, UI, OS, or transport state; keep business and workflow orchestration in `core/`.
 
 #### Inbound (Driving)
 Driving entry points initiating calls into the core (CLI, Web UI, API controllers, message consumers).
@@ -66,19 +64,3 @@ Driving entry points initiating calls into the core (CLI, Web UI, API controller
 Driven infrastructure implementations fulfilling outbound port contracts (file system, database, external APIs, shell).
 
 - **[OutboundAdapterName](./path/to/outbound_adapter.md):** One-line responsibility summary.
-
-### Test Harness
-Test drivers, observers, shared fakes, and test setup fixtures.
-
-- **[HarnessComponent](./path/to/harness.md):** One-line responsibility summary.
-
-## Key Architectural Decisions
-
-A living "System Law" document capturing explicit, prescriptive design decisions.
-
-**Template format:** `- **Subject:** Strict Rule. (Rationale.)`
-
-### Rules for this section:
-- Each entry MUST be a single enforceable rule with a brief rationale.
-- Add new entries as decisions are made; never remove without deprecation notice.
-- Note exceptions explicitly with their rationale.

@@ -22,7 +22,7 @@ Defines the inbound port for gathering aggregated project context. It is the pri
 None — the port declares no injected dependencies; the implementing service owns its own outbound ports.
 
 ## Data Contracts
-- **`ProjectContext`** (dataclass): The returned aggregate. See the [ProjectContext design](../../domain/project_context.md).
+- **`ProjectContext`** (dataclass): The returned aggregate. See the `ProjectContext design`.
 
 ## Operations
 

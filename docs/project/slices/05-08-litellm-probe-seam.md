@@ -4,7 +4,7 @@
 - **Depends On:** [05-01-static-analysis-green](./05-01-static-analysis-green.md), [05-02-suppression-audit](./05-02-suppression-audit.md)
 - **Specs:** None
 - **Prototype:** None
-- **Component Docs:** [LiteLLMAdapter](/docs/architecture/adapters/outbound/litellm_adapter.md), [TestComposition](/docs/architecture/tests/setup/composition.md)
+- **Component Docs:** [LiteLLMAdapter](/docs/architecture/adapters/outbound/litellm_adapter.md), `TestComposition`
 - **Scope Slug:** `litellm-probe-seam`
 
 ## Goal

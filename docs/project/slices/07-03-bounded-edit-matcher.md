@@ -4,7 +4,7 @@
 - **Depends On:** None
 - **Specs:** None
 - **Prototype:** None
-- **Component Docs:** [EditMatcher](/docs/architecture/core/services/edit_matcher.md), [EditSimulator](/docs/architecture/core/services/edit_simulator.md), [ConfigSchema](/docs/architecture/core/domain/config_schema.md)
+- **Component Docs:** [EditMatcher](/docs/architecture/core/services/edit_matcher.md), [EditSimulator](/docs/architecture/core/services/edit_simulator.md), `ConfigSchema`
 - **Scope Slug:** `bounded-edit-matcher`
 
 ## Goal
@@ -13,7 +13,7 @@ Cap the work the matcher may spend when nothing anchors the FIND block, and say 
 ## Context
 - Measured cost: `gather_candidate_starts` (`validation_rules/edit_matcher_heuristics.py:10`) seeds a window at every line start when no FIND line anchors verbatim, and `_evaluate_candidates` (`validation_rules/edit_matcher.py:124`) runs a full `SequenceMatcher` ratio per window — 462 / 912 / 1,827 ms on 400 / 800 / 1,600-line files. The growth is roughly linear with a large constant, so a several-thousand-line generated file spends seconds inside a single EDIT while the user waits with no feedback.
 - The second defect is an ordering one: `EditSimulator._apply_single_edit` evaluates ambiguity before the threshold check, and is correct today only because `EditMatcher` gates `is_ambiguous` on the effective threshold before reporting it. A second caller of the simulator — the reviewer's preview path is a plausible one — would inherit the wrong order and report ambiguity for a candidate that did not clear the threshold at all.
-- The cap is an application parameter, so the Centralized Configuration law applies: it belongs in the configuration layer with a default, not as a module-level constant. That is why [ConfigSchema](/docs/architecture/core/domain/config_schema.md) is a component in this slice.
+- The cap is an application parameter, so the Centralized Configuration law applies: it belongs in the configuration layer with a default, not as a module-level constant. That is why `ConfigSchema` is a component in this slice.
 - Preserving behaviour is the hard part. Any cheap pre-filter changes which candidate wins in pathological cases, because `SequenceMatcher` ratios are not monotonic in a line-level ratio. The design that can be defended is a cap set far above any realistic pool, so behaviour is identical for every input below it, plus a visible truncation signal for the inputs above it — never a silent best-effort answer.
 - A budget test belongs with the fix, and it should consume the latency-budget helper that [07-02](./07-02-test-suite-integrity.md) lands rather than reaching for `perf_counter` again.
 - Overlaps: [07-02](./07-02-test-suite-integrity.md) owns the harness helper this slice's budget test uses; the matcher modules are untouched by Milestones 05 and 06, so no rebase risk there.

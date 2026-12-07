@@ -11,7 +11,7 @@ Owns the process-global interrupt bracket for every boundary that can run an act
 - [`CLI Adapter`](./cli.md): Wraps the stateless `execute` command body, covering plan resolution, the use-case invocation, the invalid-plan handler, and the report gate, so a validation `typer.Exit` unwinds through the same release.
 
 ## Dependencies
-- [`InterruptGuard`](../../core/utils/interrupt_guard.md): The single holder of the SIGINT disposition, injected already resolved. The seam constructs no concrete guard, so it never becomes a second owner by accident.
+- ``InterruptGuard``: The single holder of the SIGINT disposition, injected already resolved. The seam constructs no concrete guard, so it never becomes a second owner by accident.
 - [`IQuitKeyListener`](../../core/ports/outbound/quit_key_listener.md): The terminal single-key reader, injected already resolved. Its `stop()` is documented as idempotent and a no-op off-TTY, which is what makes a spurious stop the cheap failure.
 
 ## Class Invariants

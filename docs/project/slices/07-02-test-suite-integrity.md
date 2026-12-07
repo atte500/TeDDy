@@ -4,7 +4,7 @@
 - **Depends On:** None
 - **Specs:** None
 - **Prototype:** None
-- **Component Docs:** [TestEnvironment](/docs/architecture/tests/setup/test_environment.md), [TestComposition](/docs/architecture/tests/setup/composition.md), [ISessionManager](/docs/architecture/core/ports/outbound/session_manager.md)
+- **Component Docs:** `TestEnvironment`, `TestComposition`, [ISessionManager](/docs/architecture/core/ports/outbound/session_manager.md)
 - **Scope Slug:** `test-suite-integrity`
 
 ## Goal

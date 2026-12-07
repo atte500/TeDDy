@@ -4,7 +4,7 @@
 - **Depends On:** None
 - **Specs:** None
 - **Prototype:** None
-- **Component Docs:** [ConfigSchema](/docs/architecture/core/domain/config_schema.md), [SessionLoopGuard](/docs/architecture/core/services/session_loop_guard.md), [ISessionLoopGuard](/docs/architecture/core/ports/outbound/session_loop_guard.md)
+- **Component Docs:** `ConfigSchema`, [SessionLoopGuard](/docs/architecture/core/services/session_loop_guard.md), [ISessionLoopGuard](/docs/architecture/core/ports/outbound/session_loop_guard.md)
 - **Scope Slug:** `guardrail-budget-pins`
 
 ## Goal

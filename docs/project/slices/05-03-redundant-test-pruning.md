@@ -4,7 +4,7 @@
 - **Depends On:** None
 - **Specs:** None
 - **Prototype:** None
-- **Component Docs:** [TestEnvironment](/docs/architecture/tests/setup/test_environment.md), [TestComposition](/docs/architecture/tests/setup/composition.md)
+- **Component Docs:** `TestEnvironment`, `TestComposition`
 - **Scope Slug:** `redundant-test-pruning`
 
 ## Goal

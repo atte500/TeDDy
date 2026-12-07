@@ -4,7 +4,7 @@
 - **Depends On:** [06-07-user-request-render-alignment](./06-07-user-request-render-alignment.md)
 - **Specs:** [Report Format](/docs/project/specs/report-format.md)
 - **Prototype:** None
-- **Component Docs:** [MarkdownReportFormatter](/docs/architecture/core/services/markdown_report_formatter.md), [ExecutionReport](/docs/architecture/core/domain/execution_report.md), [ReportParser](/docs/architecture/tests/observers/report_parser.md)
+- **Component Docs:** [MarkdownReportFormatter](/docs/architecture/core/services/markdown_report_formatter.md), `ExecutionReport`, `ReportParser`
 - **Scope Slug:** `report-rendering-consolidation`
 
 ## Goal

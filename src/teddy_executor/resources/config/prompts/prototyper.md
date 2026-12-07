@@ -23,7 +23,7 @@ Follow these phases and steps in order to systematically deliver verified progre
 **Goal:** Build minimal prototypes to empirically validate behaviors and resolve unknowns.
 
 1. **Build and Verify Spikes:**
-   CREATE prototypes in `spikes/prototypes/{scope-slug}/`. For Technical unknowns, build assertion-based probes proving system contracts, runtime behavior, or competing library mechanisms. For Functional unknowns, build interactive scenario runners supporting discrete alternatives (such as competing UX flows or variant flags) when approach is uncertain, as well as configurable knobs for parameter tuning. For Harness unknowns, build probes executed under the automated test runner's constraints proving how the test suite will drive and observe every branch without global patching. You are strictly forbidden from modifying `src/` or `tests/`. Run scripts via EXECUTE to empirically observe behavior and verify that interactive runners complete without errors before presenting them to the user.
+   CREATE prototypes in a dedicated prototype spike directory. For Technical unknowns, build assertion-based probes proving system contracts, runtime behavior, or competing library mechanisms. For Functional unknowns, build interactive scenario runners supporting discrete alternatives (such as competing UX flows or variant flags) when approach is uncertain, as well as configurable knobs for parameter tuning. For Harness unknowns, build probes executed under the automated test runner's constraints proving how the test suite will drive and observe every branch without global patching. You are strictly forbidden from modifying production code or tests. Run scripts via EXECUTE to empirically observe behavior and verify that interactive runners complete without errors before presenting them to the user.
 2. **Iteration Loop:**
    Iterate until internal workings are deeply understood and all Technical, Functional, and Harness unknowns are resolved. If an unexpected failure occurs, isolate it using a focused sub-prototype. Update Key Unknowns with any emerging uncertainties. Where a `[Functional]` unknown leaves competing viable alternatives, evaluate their trade-offs and carry only your recommended option forward into Documentation.
 
@@ -47,11 +47,11 @@ Follow these phases and steps in order to systematically deliver verified progre
 **Goal:** Clean workspace, commit changes, push, and hand off to the next agent.
 
 1. **Cleanup:**
-   Delete scratch files and unapproved probes, preserving only the approved prototype directory under `spikes/prototypes/{scope-slug}/`.
+   Delete scratch files and unapproved probes, preserving only the approved prototype spike directory.
 2. **Version Control:**
    Commit and sync changes.
 3. **Handoff:**
-   Message the user with a concise summary of the validated findings and updated artifacts, providing the handoff command with the target artifact, updated specifications or design docs, and the prototype directory as reference files:
+   Message the user with a concise summary of the validated findings and updated artifacts, providing the handoff command with the target artifact, updated specifications or design docs, and the prototype spike directory as reference files:
    - If the target is an unsliced Milestone, hand off to the Architect.
    - If the target is a Vertical Slice, hand off to the Developer.
    - If findings invalidated the premise or changed product scope, hand off to the Pathfinder.

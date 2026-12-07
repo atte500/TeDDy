@@ -4,7 +4,7 @@
 - **Depends On:** None
 - **Specs:** [Interactive Session Workflow](/docs/project/specs/interactive-session-workflow.md)
 - **Prototype:** None
-- **Component Docs:** [ProjectContext](/docs/architecture/core/domain/project_context.md), [ContextService](/docs/architecture/core/services/context_service.md), [PlanningService](/docs/architecture/core/services/planning_service.md), [TextualPlanReviewer](/docs/architecture/adapters/inbound/textual_plan_reviewer.md), [SessionLoopGuard](/docs/architecture/core/services/session_loop_guard.md), [Money](/docs/architecture/core/utils/money.md), [Model Identity](/docs/architecture/core/utils/model_identity.md)
+- **Component Docs:** `ProjectContext`, [ContextService](/docs/architecture/core/services/context_service.md), [PlanningService](/docs/architecture/core/services/planning_service.md), [TextualPlanReviewer](/docs/architecture/adapters/inbound/textual_plan_reviewer.md), [SessionLoopGuard](/docs/architecture/core/services/session_loop_guard.md), `Money`, `Model Identity`
 - **Scope Slug:** `context-metadata`
 
 ## Goal

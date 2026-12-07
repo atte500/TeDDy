@@ -13,7 +13,7 @@ Owns the single transient stderr line drawn while a model generates a plan. It o
 - **`rich.console.Console`**: The injected console whose `is_terminal` gates every render.
 - **`rich.live.Live`** (bound by `create_indicator`): The transient region hosting the animation.
 - **`atexit`** (adapted by `AtexitExitHooks`, bound by `create_indicator`): The exit-hook registry that erases a region abandoned by a killed daemon worker. It is reached through an adapter because `atexit.register` returns the callable it receives and accepts forwarded arguments, so the module is not structurally assignable to `IExitHooks`.
-- **`presentation_stream`** ([`Tee`](../../core/utils/io.md), imported): Unwraps a `Tee`-mirrored stream to the terminal behind it, so the transient line draws on the terminal while the durable banner, telemetry, and retry notices keep reaching `history.log`.
+- **`presentation_stream`** (``Tee``, imported): Unwraps a `Tee`-mirrored stream to the terminal behind it, so the transient line draws on the terminal while the durable banner, telemetry, and retry notices keep reaching `history.log`.
 - **`time.monotonic`** (bound by `create_indicator`): The elapsed clock, injected as `Callable[[], float]` so a test drives the field deterministically instead of waiting on wall time.
 
 ## Class Invariants

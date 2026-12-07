@@ -9,7 +9,7 @@ Implements the `IUserInteractor` outbound port for the terminal. It renders prom
 ## Consumers
 - `ActionExecutor` (`teddy_executor.core.services.action_executor`): Confirms each action before execution through the port.
 - [`PromptManager`](../../core/services/prompt_manager.md): Asks the user a free-text question through the port.
-- [`ActionPorts`](../../core/domain/action_ports.md): Carries the port into the action layer.
+- ``ActionPorts``: Carries the port into the action layer.
 - [CLI Adapter](../inbound/cli.md): Supplies the concrete console interaction for the session and manual flows.
 
 ## Dependencies

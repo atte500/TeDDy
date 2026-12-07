@@ -17,7 +17,7 @@ Implements the bodies of the `start`, `context`, and `resume` commands: it deriv
 - [`IInitUseCase`](../../core/ports/inbound/init.md): Ensures the workspace is initialized before a session is created.
 - [`IRunPlanUseCase`](../../core/ports/inbound/run_plan_use_case.md): Drives each turn of the session loop.
 - [`ISessionManager`](../../core/ports/outbound/session_manager.md): Creates sessions, resolves names, reads the latest turn, and switches agents.
-- [`Shared Path Utilities`](../../core/utils/paths.md): Supplies `validate_session_segment`, the one rule deciding whether a typed name can become a session folder fragment.
+- ``Shared Path Utilities``: Supplies `validate_session_segment`, the one rule deciding whether a typed name can become a session folder fragment.
 - [`ISessionRepository`](/src/teddy_executor/core/ports/outbound/session_repository.py): Loads and saves the latest turn's `meta.yaml` during resume.
 - [`IGetContextUseCase`](../../core/ports/inbound/get_context_use_case.md): Assembles the `context` command's payload.
 - [`ILlmClient`](../../core/ports/outbound/llm_client.md): Validated locally by the preflight so a misconfigured provider fails fast.

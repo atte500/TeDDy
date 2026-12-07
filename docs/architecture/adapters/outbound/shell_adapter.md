@@ -39,7 +39,7 @@ None — this is an outbound (driven) adapter.
 - **`IShellExecutor`**: The driven contract implemented by this adapter. See the [IShellExecutor design](../../core/ports/outbound/shell_executor.md).
 
 ## Data Contracts
-- **`ShellOutput`** (`TypedDict`): `stdout: str`, `stderr: str`, `return_code: int`, `failed_command: NotRequired[str]`, `interrupted: NotRequired[bool]`. See the [ShellOutput design](../../core/domain/shell_output.md).
+- **`ShellOutput`** (`TypedDict`): `stdout: str`, `stderr: str`, `return_code: int`, `failed_command: NotRequired[str]`, `interrupted: NotRequired[bool]`. See the `ShellOutput design`.
 - **Configuration key:** `max_execute_lines` sets the default stdout line cap (`100`).
 
 ## Operations

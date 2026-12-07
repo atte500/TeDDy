@@ -11,7 +11,7 @@ Translates an action type string from a plan into an executable `IAction` handle
 - [Composition Root](/src/teddy_executor/container.py): Constructs the factory from an `ActionPorts` DTO.
 
 ## Dependencies
-- [`ActionPorts`](../domain/action_ports.md): The DTO that groups the outbound ports.
+- ``ActionPorts``: The DTO that groups the outbound ports.
 - [`IShellExecutor`](../ports/outbound/shell_executor.md): Supplies the EXECUTE handler.
 - [`IFileSystemManager`](../ports/outbound/file_system_manager.md): Supplies the CREATE, EDIT, local READ, MOVE, and DELETE handlers.
 - [`IUserInteractor`](../ports/outbound/user_interactor.md): Supplies the MESSAGE handler.

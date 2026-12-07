@@ -14,7 +14,7 @@ Defines the outbound port for every file system operation the core needs: create
 - [`SessionService`](../../services/session_service.md): Creates turn directories and persists metadata.
 - [`SessionOrchestrator`](../../services/session_orchestrator.md): Manages turn directories during transitions.
 - [`SessionPruningService`](../../services/session_pruning_service.md): Rewrites context manifests.
-- [`ActionPorts`](../../domain/action_ports.md): Carries the port into the action layer.
+- ``ActionPorts``: Carries the port into the action layer.
 - [TextualPlanReviewer](../../../adapters/inbound/textual_plan_reviewer.md): Opens files during review.
 - [CLI Adapter](../../../adapters/inbound/cli.md): Resolves context paths for commands.
 

@@ -9,7 +9,7 @@ Defines the outbound port for turning raw PDF bytes into extracted text. It keep
 ## Consumers
 - [`ActionFactory`](../../services/action_factory.md): Builds the local PDF `READ` handler that calls the port.
 - [`WebScraperAdapter`](../../../adapters/outbound/web_scraper_adapter.md): Calls the port for a remote PDF URL.
-- [`ActionPorts`](../../domain/action_ports.md): Carries the port into the action layer.
+- ``ActionPorts``: Carries the port into the action layer.
 
 ## Dependencies
 None — this port declares no injected dependencies.

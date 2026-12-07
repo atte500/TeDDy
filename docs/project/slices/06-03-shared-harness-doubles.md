@@ -4,7 +4,7 @@
 - **Depends On:** None
 - **Specs:** None
 - **Prototype:** None
-- **Component Docs:** [TestEnvironment](/docs/architecture/tests/setup/test_environment.md), [TestComposition](/docs/architecture/tests/setup/composition.md), [IFileSystemManager](/docs/architecture/core/ports/outbound/file_system_manager.md)
+- **Component Docs:** `TestEnvironment`, `TestComposition`, [IFileSystemManager](/docs/architecture/core/ports/outbound/file_system_manager.md)
 - **Scope Slug:** `shared-harness-doubles`
 
 ## Goal

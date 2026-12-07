@@ -8,7 +8,7 @@ Defines the outbound port for retrieving and persisting application configuratio
 
 ## Consumers
 - [`LiteLLMAdapter`](../../../adapters/outbound/litellm_adapter.md): Reads `llm.*` settings and the API key.
-- [`ActionPorts`](../../domain/action_ports.md): Carries an optional `IConfigService` into the action layer.
+- ``ActionPorts``: Carries an optional `IConfigService` into the action layer.
 - [`SessionLoopGuard`](../../services/session_loop_guard.md): Reads the turn and cost guardrail limits.
 - [`SessionPruningService`](../../services/session_pruning_service.md): Reads the `auto_pruning.*` settings.
 - [`SessionService`](../../services/session_service.md): Reads session and provider settings.

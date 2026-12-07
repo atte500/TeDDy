@@ -19,7 +19,7 @@ Implements the `IPromptManager` outbound port. It resolves agent prompts, compos
 - [`IUserInteractor`](../ports/outbound/user_interactor.md): Optional collaborator for prompting the user when instructions are missing.
 - `importlib.resources` (stdlib): Loads the bundled `MRP.md` base prompt through the `Traversable` contract.
 - `yaml` (external): Serializes the turn metadata dictionary.
-- [`Shared Path Utilities`](../utils/paths.md): Supplies `match_prompt_stem`, so both prompt lookups resolve a file by its casefolded stem and prefer Markdown instead of constructing an expected filename.
+- ``Shared Path Utilities``: Supplies `match_prompt_stem`, so both prompt lookups resolve a file by its casefolded stem and prefer Markdown instead of constructing an expected filename.
 
 ## Class Invariants
 - `verbatim_session_prompt`: When a session-root prompt file exists, `fetch_system_prompt` returns it unchanged and never re-composes it.

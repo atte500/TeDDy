@@ -9,7 +9,7 @@ Defines the outbound port for all user interaction: prompting for free text, con
 ## Consumers
 - `ActionExecutor`: Confirms each action before execution and reports every skip through `notify_skipped_action`.
 - [`PromptManager`](../../services/prompt_manager.md): Asks the user a question through the port.
-- [`ActionPorts`](../../domain/action_ports.md): Carries the port into the action layer.
+- ``ActionPorts``: Carries the port into the action layer.
 - [CLI Adapter](../../../adapters/inbound/cli.md): Provides the concrete console interaction.
 
 ## Dependencies

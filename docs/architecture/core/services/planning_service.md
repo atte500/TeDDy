@@ -17,11 +17,11 @@ Implements the `IPlanningUseCase` inbound port. It gathers project context, reso
 - [`ILlmClient`](../ports/outbound/llm_client.md): Requests completions, token counts, and costs.
 - [`IFileSystemManager`](../ports/outbound/file_system_manager.md): Writes `input.md` and `plan.md`.
 - [`IConfigService`](../ports/outbound/config_service.md): Resolves the `agents` block, model, and retry settings.
-- [`resolve_agent_llm_overrides` and `resolve_effective_model`](../domain/config_schema.md): Resolve the persona overlay and the effective model by the pinned precedence.
+- ``resolve_agent_llm_overrides` and `resolve_effective_model``: Resolve the persona overlay and the effective model by the pinned precedence.
 - [`IPromptManager`](/src/teddy_executor/core/ports/outbound/prompt_manager.py): Resolves the agent prompt and persists telemetry.
 - [`IUserInteractor`](../ports/outbound/user_interactor.md): Displays telemetry and retry notices, and renders the waiting region around the model call.
 - [`ISessionManager`](../ports/outbound/session_manager.md): Resolves session and turn context manifests.
-- [`Money`](../utils/money.md): Supplies `format_cost_usd`, `format_cached_share`, and `resolve_session_cost`, which render the telemetry money, its cache suffix, and the recorded-cost decision, so the terminal, the guardrail notice, and the reviewer share one answer.
+- ``Money``: Supplies `format_cost_usd`, `format_cached_share`, and `resolve_session_cost`, which render the telemetry money, its cache suffix, and the recorded-cost decision, so the terminal, the guardrail notice, and the reviewer share one answer.
 
 ## Class Invariants
 - `pure_context_model`: The service never injects user instructions into the LLM `messages` or `input.md`.

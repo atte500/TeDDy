@@ -4,7 +4,7 @@
 - **Depends On:** None
 - **Specs:** None
 - **Prototype:** None
-- **Component Docs:** [IUserInteractor](/docs/architecture/core/ports/outbound/user_interactor.md), [ExecutionOrchestrator](/docs/architecture/core/services/execution_orchestrator.md), [IExecutionReportAssembler](/docs/architecture/core/ports/outbound/execution_report_assembler.md), [ExecutionReport](/docs/architecture/core/domain/execution_report.md), [TextualPlanReviewer](/docs/architecture/adapters/inbound/textual_plan_reviewer.md)
+- **Component Docs:** [IUserInteractor](/docs/architecture/core/ports/outbound/user_interactor.md), [ExecutionOrchestrator](/docs/architecture/core/services/execution_orchestrator.md), [IExecutionReportAssembler](/docs/architecture/core/ports/outbound/execution_report_assembler.md), `ExecutionReport`, [TextualPlanReviewer](/docs/architecture/adapters/inbound/textual_plan_reviewer.md)
 - **Scope Slug:** `manual-execution-ordering`
 
 ## Goal

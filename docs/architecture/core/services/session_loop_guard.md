@@ -14,7 +14,7 @@ Implements the `ISessionLoopGuard` outbound port. It stops runaway yolo and pipe
 - [`IConfigService`](../ports/outbound/config_service.md): Reads `guardrails.enabled`, `guardrails.max_turns`, `guardrails.max_session_cost`, and `guardrails.message_reset`, and supplies the config path the halt reason names.
 - [`ISystemEnvironment`](../ports/outbound/environment_inspector.md): Reads the `TEDDY_MAX_TURNS` and `TEDDY_MAX_SESSION_COST` overrides.
 - **Constructor baselines** (`initial_turn`, `initial_cost`): Injected as plain values by the composition root. The two seeds measure the same run from different origins, because their raw inputs do: the turn baseline is `0` and the session loop restarts its counter at `1` on every run, so a resumed session gets this run's full budget rather than one inflated by the turns already spent; the cost baseline is `get_cumulative_cost`, because the report's `cumulative_cost` is session-cumulative, so that delta already starts at zero.
-- [`Money`](../utils/money.md): Supplies `format_cost_usd`, which renders both amounts in the cost-limit notice at the one four-decimal standard every surface shares.
+- ``Money``: Supplies `format_cost_usd`, which renders both amounts in the cost-limit notice at the one four-decimal standard every surface shares.
 
 ## Class Invariants
 - `injected_baseline`: The turn-count and cost baselines are injected at construction; every later call is measured as a delta from them. The turn baseline is `0` on every run while the cost baseline is the session's cumulative cost at the start of the run, so a resumed run's budget counts this run in both units despite their different origins.

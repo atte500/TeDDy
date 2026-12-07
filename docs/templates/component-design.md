@@ -1,11 +1,11 @@
 <!--
 Destination: docs/architecture/{boundary}/{layer}/{component-name}.md
-Layers: core/{domain,services,utils,ports/inbound,ports/outbound}, adapters/{inbound,outbound}, tests/{drivers,observers,setup}
+Scope: Create only for Ports (`core/ports/inbound`, `core/ports/outbound`), Core Services (`core/services`), and Adapters (`adapters/inbound`, `adapters/outbound`). Do not create for domain DTOs/value objects/exceptions (`core/domain`), stateless utilities (`core/utils`), or Test Harness modules (`tests/harness`).
 -->
 
 # Component Design: {{Component Name}}
 - **Status:** [Planned | Implemented | Refactoring]
-- **Classification:** [Core Domain | Core Inbound Port | Core Outbound Port | Core Service | Core Utility | Inbound Adapter | Outbound Adapter | Test Driver | Test Observer | Test Setup]
+- **Classification:** [Core Inbound Port | Core Outbound Port | Core Service | Inbound Adapter | Outbound Adapter]
 - **Source:** [`src/path/to/file.ext`](/src/path/to/file.ext)
 
 ## Purpose

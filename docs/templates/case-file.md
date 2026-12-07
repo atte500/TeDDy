@@ -1,6 +1,5 @@
 <!--
-Destination: docs/project/debugging/NN-{bug-slug}.md
-Naming: NN = Smallest two-digit number unused locally (e.g. 01, 02; existing duplicates are permitted; identify by slug or path).
+Destination: docs/project/debugging/{bug-slug}.md
 -->
 
 # Bug: {{Bug Title}}

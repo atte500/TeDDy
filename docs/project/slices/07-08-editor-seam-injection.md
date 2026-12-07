@@ -4,7 +4,7 @@
 - **Depends On:** None
 - **Specs:** None
 - **Prototype:** None
-- **Component Docs:** [TextualPlanReviewer](/docs/architecture/adapters/inbound/textual_plan_reviewer.md), [ConsoleInteractorAdapter](/docs/architecture/adapters/outbound/console_interactor.md), [TestComposition](/docs/architecture/tests/setup/composition.md)
+- **Component Docs:** [TextualPlanReviewer](/docs/architecture/adapters/inbound/textual_plan_reviewer.md), [ConsoleInteractorAdapter](/docs/architecture/adapters/outbound/console_interactor.md), `TestComposition`
 - **Scope Slug:** `editor-seam`
 
 ## Goal

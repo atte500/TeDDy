@@ -16,9 +16,9 @@ Implements the `IPlanReviewer` inbound port with a dual-pane `Textual` TUI. It p
 - [`IAgentCatalog`](../../core/ports/outbound/agent_catalog.md): Supplies the persona roster the System node's agent switch offers. Injected as an optional handle at the composition root, so a reviewer test drives a populated, empty, or unreadable roster without touching `.teddy/prompts/`.
 - [`ISessionManager`](../../core/ports/outbound/session_manager.md): Receives the persona switch through `set_session_agent`, which writes the session's `agent_name` and recomposes the session-root prompt, so the reviewer composes no prompt logic of its own.
 - [`IConfigService`](../../core/ports/outbound/config_service.md): Re-read after a switch so the Model row is re-resolved through the `agents.<persona>.model` → `llm.model` overlay instead of naming the previous persona's model.
-- [`Model Identity`](../../core/utils/model_identity.md): Supplies `split_model_identity`, which derives the provider from the DTO's `model_name` at render time, so the panel stores no second copy of a value it can compute and composes the one combined `Model` row.
-- [`Money`](../../core/utils/money.md): Supplies `format_cost_usd` and `format_cached_share`, which render the Session Cost row and its provider cache share, so the panel shares one money standard with the terminal telemetry line and the guardrail notice.
-- [`Shared Path Utilities`](../../core/utils/paths.md): Supplies `match_prompt_stem`, which resolves the persona leaf's session prompt file by casefolded stem rather than a guessed filename.
+- ``Model Identity``: Supplies `split_model_identity`, which derives the provider from the DTO's `model_name` at render time, so the panel stores no second copy of a value it can compute and composes the one combined `Model` row.
+- ``Money``: Supplies `format_cost_usd` and `format_cached_share`, which render the Session Cost row and its provider cache share, so the panel shares one money standard with the terminal telemetry line and the guardrail notice.
+- ``Shared Path Utilities``: Supplies `match_prompt_stem`, which resolves the persona leaf's session prompt file by casefolded stem rather than a guessed filename.
 
 ## Class Invariants
 - `stdin_ownership`: While the app runs, the reviewer claims `stdin_owned()` so the session quit-key listener backs off and the TUI's own `q` binding stays authoritative.

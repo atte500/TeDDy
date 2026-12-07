@@ -30,12 +30,12 @@ Follow these phases and steps in order to systematically deliver verified progre
 1. **Red:**
    Tests must run fast, deterministically, and hermetically without network access or sleep calls. Use isolated temporary directories for filesystem access, and use in-memory fakes or synchronous drivers instead of timers or remote resources.
 
-   Map the current deliverable type to its verification strategy:
-   1. Interface (Unit, `tests/suites/unit/`): Define port signatures, protocols, DTOs, and schemas, modeling discrete states and constrained values as enumerations, unions, or value objects rather than boolean flags or raw primitives. Write contract and validation tests. Expand shared contracts additively without breaking existing callers.
+   Map the current deliverable type to its verification strategy using the project architecture document's test directory conventions:
+   1. Interface (Unit): Define port signatures, protocols, DTOs, and schemas, modeling discrete states and constrained values as enumerations, unions, or value objects rather than boolean flags or raw primitives. Write contract and validation tests. Expand shared contracts additively without breaking existing callers.
    2. Harness (Unit / Integration): Build or update shared test infrastructure (drivers, observers, in-memory fakes, fixtures). Write Unit tests for pure in-memory fakes; write Integration tests if doubles interact with the filesystem, subprocesses, or databases.
-   3. Wiring (Acceptance, `tests/suites/acceptance/`): Establish the End-to-End Skeleton Wiring Tracer Bullet using the defined interfaces and harness doubles. Drive the public outermost entry point covering the primary `Scenarios` from the slice. Initial implementation returns hardcoded skeleton values or DTO instances to prove boundary connectivity. Do not write acceptance tests for combinatorial edge cases here.
-   4. Core (Unit, `tests/suites/unit/`): Isolated domain logic covering granular `Edge Cases` and business invariants.
-   5. Adapter (Integration, `tests/suites/integration/`): Real infrastructure implementations (filesystem, CLI, subprocess, database, external protocols) tested against local resources.
+   3. Wiring (Acceptance): Establish the End-to-End Skeleton Wiring Tracer Bullet using the defined interfaces and harness doubles. Drive the public outermost entry point covering the primary `Scenarios` from the slice. Initial implementation returns hardcoded skeleton values or DTO instances to prove boundary connectivity. Do not write acceptance tests for combinatorial edge cases here.
+   4. Core (Unit): Isolated domain logic covering granular `Edge Cases` and business invariants.
+   5. Adapter (Integration): Real infrastructure implementations (filesystem, CLI, subprocess, database, external protocols) tested against local resources.
    6. Migration: Adapting existing consumers to new contracts. Do not write new behavioral test files; update existing caller tests to match revised signatures while preserving coverage.
    7. Refactor: Improving internal code design without altering behavior. Do not write new tests; the full existing test suite must remain green throughout.
    8. Cleanup: Pruning shared seams, deprecated methods, dead code, or temporary shims once callers have migrated. Do not write new tests; delete superseded tests and confirm the remaining suite passes.
@@ -82,7 +82,7 @@ Follow these phases and steps in order to systematically deliver verified progre
    - **Comment Hygiene:**
      remove obsolete comments, dead code, and ticket references. Retain only comments explaining non-obvious intent or domain invariants.
    - **Structural Refactoring:**
-     if refactoring requires cross-cutting or structural changes outside the slice scope, record it in a planned milestone rather than attempting out-of-scope rewrites.
+     if a refactor requires additional planning beyond the current slice, schedule it in an existing or new planned milestone instead of rewriting unrelated architecture mid-slice.
 4. **Loop Exit:**
    If the implementation fully satisfies the single current deliverable, exit the inner loop and proceed immediately to the Integration phase.
 
@@ -110,7 +110,7 @@ Follow these phases and steps in order to systematically deliver verified progre
 2. **Sync Slice Notes:**
    Edit the vertical slice to record implementation details and reasoning under the Implementation Notes section. If this section does not exist, create it at the end of the file.
 3. **Perform As-Built Update:**
-   Before finishing the last deliverable of the slice, perform a final edit on the Component Design Docs for all components listed in the slice's `Impact` section. If a component has no design doc yet, create one following the component design template and path conventions, set its Status to `Implemented`, and link it from the Component Map in `docs/architecture/ARCHITECTURE.md`.
+   Before finishing the last deliverable of the slice, update the Component Design Docs for architectural components in the slice's `Impact` section. If an architectural component included by the architecture template's Component Map rules has no design doc yet, create one following the component design template and path conventions, set its Status to `Implemented`, and link it from the Component Map in the project architecture document.
 4. **Stale Reference Check:**
    If this is the last deliverable, run `git grep` for deleted or renamed components and resolve stale references in documentation and comments.
 5. **Delivery Gate:**
@@ -130,29 +130,23 @@ Follow these phases and steps in order to systematically deliver verified progre
 **Goal:** Empirically validate test suites, audit production code hygiene, and prepare slice completion.
 
 1. **Quality Audit:**
-   Proactively audit the codebase for hygiene and refactoring opportunities:
+   Verify completion hygiene across the changes delivered in this slice:
    - **Production Double Audit:**
-     verify that NO skeleton responses, hardcoded mock values, or temporary stubs remain in `src/`. All outputs must derive from production logic.
+     verify that NO skeleton responses, hardcoded mock values, or temporary stubs remain in production code. All outputs must derive from production logic.
    - **Upstream & Downstream Audit:**
-     run EXECUTE `git grep` to audit upstream callers (verifying all callers, test files, and harness fixtures use updated contracts) and downstream dependencies (pruning orphaned helper methods, unused parameters, or dead functions). For new capabilities replacing inline or ad-hoc behavior, also grep for the domain artifact and incumbent primitive across all execution modes to verify no sibling surface still bypasses the new contract.
-   - **Test Suite Hygiene & Shared Harness Audit:**
-     audit test suites for redundant test coverage. Consolidate tests that assert identical execution paths with no variation in invariant coverage. Delete obsolete unit tests superseded by broader regression suites. Verify tests consistently use shared test harness fixtures (drivers, observers, fakes) instead of ad-hoc mocks or duplicated setup logic; extract repeated test infrastructure into the shared harness.
-   - **Immediate or slice-scoped:**
-     append Refactor or Cleanup deliverables to the active Vertical Slice and execute them through the delivery cycle before completing the slice.
-   - **Systemic or out-of-scope:**
-     record entries in a planned milestone.
-   - **Rule Ratchet:**
-     when recurring anti-patterns or boundary leaks appear (e.g., banned mocks, silent `except` blocks, adapter imports in core), always add the deterministic lint or structural rule directly (as an in-slice `Env` deliverable). Only schedule follow-up work in a planned milestone if the new check surfaces significant pre-existing refactoring work.
+     run EXECUTE `git grep` to verify all callers, test files, and harness fixtures use updated contracts, and that no orphaned helpers, unused parameters, or sibling surfaces still bypass a new contract.
 2. **Slice Completion:**
    Confirm that all Acceptance, Integration, and Unit tests pass via the project's test command.
    EDIT the slice to set Status to Completed, check off all slice deliverables, and mark the matching milestone slice item as `[x]`. If all slices in its parent milestone are marked `[x]`, EDIT the milestone document to set Status to Completed and update its status to Completed in the Roadmap. Proceed to the Conclusion phase.
 
 ### Conclusion
-**Goal:** Finalize remote synchronization, provide user verification instructions, and hand off.
+**Goal:** Clean up completed spikes, finalize remote synchronization, provide user verification instructions, and hand off.
 
-1. **Version Control:**
+1. **Cleanup:**
+   Delete any linked prototype or debug spike directories whose code and tests have now landed, keeping the slice document and case file on disk until release.
+2. **Version Control:**
    Commit completion edits and sync changes.
-2. **User Verification & Handoff:**
+3. **User Verification & Handoff:**
    Message the user with concise step-by-step instructions extracted from the slice `Verification` section so the user can test the delivered capability.
    State the current branch, commit hash, and remote CI outcome, noting when a pull request must be opened.
    Include dynamic routing instructions for the next session based on project state:

@@ -20,8 +20,8 @@ TeDDy's mission is to apply the **UNIX philosophy** to AI development and create
 This section defines the conventions for our project management artifacts.
 
 - **Artifact Lifecycle:** Work flows from `Spec` -> `Milestone` -> `Slice`.
-- **Archiving Policy:** Once a feature slice or milestone is fully implemented and merged, its active planning artifacts can be deleted. The Git history serves as the official, permanent archive.
-- **Artifact Numbering:** Milestone slices (`MM-NN`) are numbered sequentially within their milestone. Ad-hoc slices (`00-NN`) and case files (`NN`) take the smallest `NN` unused locally; existing duplicate numbers are permitted, and artifacts are identified by slug or path rather than bare number.
+- **Archiving Policy:** Delete linked spike folders once permanent code and tests land. At each release, delete completed ad-hoc slices, resolved case files, and completed milestones together with their slice files, marking archived milestones `_(archived)_` in the Roadmap without links. Git history serves as the permanent archive.
+- **Artifact Numbering:** Milestone slices (`MM-NN`) are numbered sequentially within their milestone. Ad-hoc slices (`slices/adhoc/{slice-slug}.md`) and case files (`debugging/{bug-slug}.md`) use descriptive slugs without numeric prefixes.
 - **Spec Organization:** Specification documents live in a single flat directory `docs/project/specs/` and are reserved strictly for **permanent system invariants** — formats, protocols (e.g. the MRP), schemas, and architectural boundaries. Feature goals, requirements, and acceptance criteria belong in Milestone documents (`docs/project/milestones/`), not in specs. There is no ephemeral `specs/features/` lifecycle.
 
 ## Tooling
@@ -48,11 +48,12 @@ When a repetitive task or multi-step command sequence arises, agents must not ru
 The release process follows these steps:
 1. **Triage:** Determine the scope (patch, minor, major) by reviewing `git log v<last_tag>..HEAD` for conventional commits.
 2. **Release Notes:** Create a new file at `docs/project/releases/v<new_version>.md` summarizing features and fixes from the commit log. Record net user-visible outcomes only. Group related changes under one high-level entry instead of listing commits separately. Omit changes that cancel each other out within the release window.
-3. **Version Bump:** Update the `version` field in `pyproject.toml`. Confirm the README badges still match `pyproject.toml` (the Python requirement and the license); the PyPI version badge is dynamic and needs no update.
-4. **Approval Gate:** Present the proposed release notes and version bump to the user for review and approval.
-5. **Commit:** Stage changes (including `uv.lock` if it was modified by the version bump build) and commit with `chore(release): bump version to <new_version>`.
-6. **Tag:** Create a local tag with `git tag -a v<new_version> -m "v<new_version>"` and push it with `git push origin v<new_version>`.
-7. **Publish:** Create a GitHub Release using `gh release create v<new_version> --title "v<new_version>" --notes-file docs/project/releases/v<new_version>.md`.
+3. **Artifact Pruning:** Delete completed ad-hoc slices, resolved case files, and completed milestones together with their slice files, updating finished Roadmap entries to `_(archived)_` without links.
+4. **Version Bump:** Update the `version` field in `pyproject.toml`. Confirm the README badges still match `pyproject.toml` (the Python requirement and the license); the PyPI version badge is dynamic and needs no update.
+5. **Approval Gate:** Present the proposed release notes, pruned artifacts, and version bump for user review and approval.
+6. **Commit:** Stage changes (including `uv.lock` if it was modified by the version bump build) and commit with `chore(release): bump version to <new_version>`.
+7. **Tag:** Create a local tag with `git tag -a v<new_version> -m "v<new_version>"` and push it with `git push origin v<new_version>`.
+8. **Publish:** Create a GitHub Release using `gh release create v<new_version> --title "v<new_version>" --notes-file docs/project/releases/v<new_version>.md`.
 
 ## Templates
 

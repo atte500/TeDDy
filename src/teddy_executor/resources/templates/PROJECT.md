@@ -14,8 +14,8 @@ Core engineering philosophy, quality standards, and foundational rules that dict
 Defines the high-level artifact lifecycle and conventions for project management documents.
 
 - **Artifact Lifecycle:** Features flow from a Milestone, which defines the goal and requirements for work needing architectural design, to Vertical Slices, which deliver end-to-end increments. Standalone changes within existing boundaries use an ad-hoc Vertical Slice directly without a Milestone, and Specs are reserved for permanent cross-cutting contracts that outlive a single milestone.
-- **Archiving Policy:** When and how completed artifacts are archived or deleted.
-- **Artifact Numbering:** Milestone slices (`MM-NN`) are numbered sequentially within their milestone. Ad-hoc slices (`00-NN`) and case files (`NN`) take the smallest `NN` unused locally; existing duplicate numbers are permitted, and artifacts are identified by slug or path rather than bare number.
+- **Archiving Policy:** Delete linked spike folders once permanent code and tests land. At each release, delete completed ad-hoc slices, resolved case files, and completed milestones together with their slice files, marking archived milestones `_(archived)_` in the Roadmap without links. Git history serves as the permanent archive.
+- **Artifact Numbering:** Milestone slices (`MM-NN`) are numbered sequentially within their milestone. Ad-hoc slices (`slices/adhoc/{slice-slug}.md`) and case files (`debugging/{bug-slug}.md`) use descriptive slugs without numeric prefixes.
 
 ## Tooling
 Project automation is exposed through a thin command runner (`justfile` recommended; see [docs/templates/tooling.md](docs/templates/tooling.md)), with multi-step logic living in `scripts/` (subject to all quality gates) rather than `spikes/` or `tests/`. Agents bind to these exact commands:
@@ -36,11 +36,12 @@ The project release lifecycle:
 
 1. **Triage:** Determine semantic version bump (patch, minor, major) by inspecting conventional commits since the last tag.
 2. **Release Notes:** Write notes at `docs/project/releases/v<version>.md` capturing net user-facing outcomes.
-3. **Version Bump:** Update the project manifest version field.
-4. **Approval Gate:** Present release notes and version bump for user approval.
-5. **Commit:** Commit version bump with `chore(release): bump version to <version>`.
-6. **Tag:** Create and push annotated tag `git tag -a v<version> -m "v<version>"`.
-7. **Publish:** Publish release assets or GitHub Release.
+3. **Artifact Pruning:** Delete completed ad-hoc slices, resolved case files, and completed milestones together with their slice files, updating finished Roadmap entries to `_(archived)_` without links.
+4. **Version Bump:** Update the project manifest version field.
+5. **Approval Gate:** Present release notes, pruned artifacts, and version bump for user approval.
+6. **Commit:** Commit version bump and cleanup with `chore(release): bump version to <version>`.
+7. **Tag:** Create and push annotated tag `git tag -a v<version> -m "v<version>"`.
+8. **Publish:** Publish release assets or GitHub Release.
 
 ## Templates
 

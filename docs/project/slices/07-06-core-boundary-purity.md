@@ -4,7 +4,7 @@
 - **Depends On:** None
 - **Specs:** None
 - **Prototype:** None
-- **Component Docs:** [ConfigSchema](/docs/architecture/core/domain/config_schema.md), [YamlConfigAdapter](/docs/architecture/adapters/outbound/yaml_config_adapter.md), [InitService](/docs/architecture/core/services/init_service.md), [PromptManager](/docs/architecture/core/services/prompt_manager.md), [SessionOrchestrator](/docs/architecture/core/services/session_orchestrator.md), [ISessionManager](/docs/architecture/core/ports/outbound/session_manager.md)
+- **Component Docs:** `ConfigSchema`, [YamlConfigAdapter](/docs/architecture/adapters/outbound/yaml_config_adapter.md), [InitService](/docs/architecture/core/services/init_service.md), [PromptManager](/docs/architecture/core/services/prompt_manager.md), [SessionOrchestrator](/docs/architecture/core/services/session_orchestrator.md), [ISessionManager](/docs/architecture/core/ports/outbound/session_manager.md)
 - **Scope Slug:** `core-boundary-purity`
 
 ## Goal
