@@ -13,6 +13,10 @@ class PdfExtractionError(TeddyError):
         self.source = source
 
 
+class ImageFormatError(TeddyError):
+    """Raised when an image payload cannot be recognized or measured."""
+
+
 class SearchTextNotFoundError(ValueError):
     """Exception for when search text is not found during an edit operation."""
 

@@ -4,6 +4,7 @@ from typing import Dict, List, Mapping, Optional, Sequence
 from teddy_executor.core.domain.models import (
     CachedWebContent,
     ContextItem,
+    ImageAttachment,
     ProjectContext,
 )
 from teddy_executor.core.utils.context_paths import is_url, resolve_context_entries
@@ -27,6 +28,12 @@ from teddy_executor.core.ports.outbound.pdf_extractor import IPdfExtractor
 from teddy_executor.core.services.web_content_service import WebContentService
 from teddy_executor.core.domain.models.config_schema import DEFAULT_APP_CONFIG
 from teddy_executor.core.utils.pdf import cap_extracted_text, is_pdf_source
+from teddy_executor.core.utils.images import (
+    build_image_attachment,
+    image_reference_line,
+    is_image_source,
+    to_data_url,
+)
 from teddy_executor.core.utils.string import truncate_lines
 
 
@@ -215,12 +222,16 @@ class ContextService(IGetContextUseCase):
         urls = [p for p in all_resolved_paths if is_url(p)]
 
         pdf_paths = [p for p in local_paths if is_pdf_source(p)]
-        text_paths = [p for p in local_paths if not is_pdf_source(p)]
+        image_paths = [p for p in local_paths if is_image_source(p)]
+        text_paths = [
+            p for p in local_paths if not is_pdf_source(p) and not is_image_source(p)
+        ]
         file_contents = self._file_system_manager.read_files_in_vault(text_paths)
         file_contents.update(self._read_pdf_contents(pdf_paths))
         # Truncate-first: cap plan.md content before both the embed and the
         # token count, so pruning budgets track real window impact.
         file_contents = self._cap_plan_contents(file_contents)
+        image_attachments, image_data = self._read_image_attachments(image_paths)
 
         fetch_failures: Dict[str, str] = {}
         if urls:
@@ -229,11 +240,12 @@ class ContextService(IGetContextUseCase):
             )
             file_contents.update(bodies)
 
-        content = self._format_content(
+        content, attachments = self._format_content(
             repo_tree,
             scoped_paths,
             file_contents,
             fetch_failures,
+            image_attachments,
             git_status,
             session_root,
         )
@@ -256,7 +268,13 @@ class ContextService(IGetContextUseCase):
             scoped_paths=scoped_paths,
             git_status=git_status,
             items=self._collect_items(
-                scoped_paths, file_contents, git_status, include_tokens, model
+                scoped_paths,
+                file_contents,
+                git_status,
+                include_tokens,
+                image_attachments,
+                image_data,
+                model,
             ),
             agent_name=agent_name,
             total_window=total_window,
@@ -265,6 +283,7 @@ class ContextService(IGetContextUseCase):
             session_root=session_root,
             model_name=model_name,
             session_cost=session_cost,
+            attachments=attachments,
         )
 
     def _cap_plan_contents(
@@ -357,6 +376,28 @@ class ContextService(IGetContextUseCase):
             contents[path] = cap_extracted_text(text, max_lines)
         return contents
 
+    def _read_image_attachments(
+        self, image_paths: Sequence[str]
+    ) -> tuple[Dict[str, Optional[ImageAttachment]], Dict[str, bytes]]:
+        """Read each image's bytes so its reference and attachment agree.
+
+        Context assembly embeds resources verbatim, so an image path must not
+        reach the UTF-8 text reader. A vanished artifact keeps an image-not-found
+        shape the section renderer turns into a marker, while the raw bytes stay
+        available for the flat per-image token figure the guard charges.
+        """
+        attachments: Dict[str, Optional[ImageAttachment]] = {}
+        data_by_path: Dict[str, bytes] = {}
+        for path in image_paths:
+            try:
+                data = self._file_system_manager.read_file_bytes(path)
+            except FileNotFoundError:
+                attachments[path] = None
+                continue
+            attachments[path] = build_image_attachment(path, data)
+            data_by_path[path] = data
+        return attachments, data_by_path
+
     def _resolve_scoped_paths(
         self, context_files: Optional[Dict[str, Sequence[str]]]
     ) -> tuple[Dict[str, List[str]], List[str]]:
@@ -382,12 +423,14 @@ class ContextService(IGetContextUseCase):
 
         return scoped_paths, all_resolved_paths
 
-    def _collect_items(
+    def _collect_items(  # noqa: PLR0913 - one seam threads the payload's item inputs
         self,
         scoped_paths: Dict[str, List[str]],
         file_contents: Dict[str, Optional[str]],
         git_status: Optional[str],
         include_tokens: bool,
+        image_attachments: Mapping[str, Optional[ImageAttachment]],
+        image_data: Mapping[str, bytes],
         model: Optional[str] = None,
     ) -> List[ContextItem]:
         """
@@ -396,7 +439,12 @@ class ContextService(IGetContextUseCase):
         """
         parsed_status = self._parse_git_status(git_status)
         path_to_tokens = self._get_path_to_tokens(
-            scoped_paths, file_contents, include_tokens, model
+            scoped_paths,
+            file_contents,
+            include_tokens,
+            image_attachments,
+            image_data,
+            model,
         )
 
         # Deduplication map: path -> ContextItem
@@ -431,11 +479,37 @@ class ContextService(IGetContextUseCase):
             return self._llm_client.get_text_token_count(text, model=model)
         return self._llm_client.get_text_token_count(text)
 
-    def _get_path_to_tokens(
+    def _count_image_tokens(
+        self, data: bytes, media_type: str, model: Optional[str]
+    ) -> int:
+        """Charge an image at the counter's flat per-image figure, not its text.
+
+        The counter accumulates one flat cost per ``image_url`` part regardless
+        of resolution, so the item figure comes from the same call the budget
+        guard makes rather than from the empty text the image does not have.
+        """
+        messages = [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": to_data_url(media_type, data)},
+                    }
+                ],
+            }
+        ]
+        if model:
+            return self._llm_client.get_token_count(messages, model=model)
+        return self._llm_client.get_token_count(messages)
+
+    def _get_path_to_tokens(  # noqa: PLR0913 - mirrors _collect_items' shared inputs
         self,
         scoped_paths: Dict[str, List[str]],
         file_contents: Dict[str, Optional[str]],
         include_tokens: bool,
+        image_attachments: Mapping[str, Optional[ImageAttachment]],
+        image_data: Mapping[str, bytes],
         model: Optional[str] = None,
     ) -> Dict[str, int]:
         """Calculates token counts for all unique files in parallel."""
@@ -449,6 +523,14 @@ class ContextService(IGetContextUseCase):
         token_counts = {}
 
         def get_count(path: str) -> tuple[str, int]:
+            if path in image_attachments:
+                attachment = image_attachments[path]
+                data = image_data.get(path)
+                if attachment is None or data is None:
+                    return path, 0
+                return path, self._count_image_tokens(
+                    data, attachment.media_type, model
+                )
             content = file_contents.get(path) or ""
             return path, self._count_text_tokens(content, model)
 
@@ -514,20 +596,32 @@ class ContextService(IGetContextUseCase):
         scoped_paths: Dict[str, List[str]],
         file_contents: Dict[str, Optional[str]],
         fetch_failures: Mapping[str, str],
+        image_attachments: Mapping[str, Optional[ImageAttachment]],
         git_status: Optional[str] = None,
         session_root: Optional[str] = None,
-    ) -> str:
-        """Formats the main content section of the context report."""
+    ) -> tuple[str, List[ImageAttachment]]:
+        """Formats the main content and collects its image attachments in render order."""
         session_resources, session_paths, resource_paths = self._partition_paths(
             scoped_paths, session_root
         )
-        section_bodies = {
-            PayloadSection.SESSION_RESOURCES: self._format_file_section(
+        session_resource_parts, session_resource_attachments = (
+            self._format_file_section(
                 PayloadSection.SESSION_RESOURCES.value,
                 session_resources,
                 file_contents,
                 fetch_failures,
-            ),
+                image_attachments,
+            )
+        )
+        resource_parts, resource_attachments = self._format_file_section(
+            PayloadSection.RESOURCE_CONTENTS.value,
+            resource_paths,
+            file_contents,
+            fetch_failures,
+            image_attachments,
+        )
+        section_bodies = {
+            PayloadSection.SESSION_RESOURCES: session_resource_parts,
             PayloadSection.SESSION_HISTORY: self._format_session_history(
                 session_paths, file_contents, session_root
             ),
@@ -535,17 +629,15 @@ class ContextService(IGetContextUseCase):
             PayloadSection.PROJECT_STRUCTURE: self._format_project_structure_section(
                 repo_tree
             ),
-            PayloadSection.RESOURCE_CONTENTS: self._format_file_section(
-                PayloadSection.RESOURCE_CONTENTS.value,
-                resource_paths,
-                file_contents,
-                fetch_failures,
-            ),
+            PayloadSection.RESOURCE_CONTENTS: resource_parts,
         }
         content_parts: List[str] = []
         for section in CONTENT_SECTION_ORDER:
             content_parts.extend(section_bodies[section])
-        return "\n".join(content_parts)
+        return (
+            "\n".join(content_parts),
+            session_resource_attachments + resource_attachments,
+        )
 
     def _format_git_status_section(self, git_status: Optional[str]) -> List[str]:
         """The Git Status heading plus its fenced body, empty when unavailable."""
@@ -578,23 +670,36 @@ class ContextService(IGetContextUseCase):
         paths: List[str],
         file_contents: Dict[str, Optional[str]],
         fetch_failures: Mapping[str, str],
-    ) -> List[str]:
-        """Formats a resource-bearing section, or nothing when it has no paths.
+        image_attachments: Mapping[str, Optional[ImageAttachment]],
+    ) -> tuple[List[str], List[ImageAttachment]]:
+        """Formats a resource-bearing section and collects its images in order.
 
         A recorded fetch failure states its reason in place of the missing marker,
         because a rejected request is not a mistyped local path. Only a URL ever
         enters the reason map, so every local path keeps the missing-file marker.
+        An image path renders its reference line (or an image-not-found marker)
+        and contributes the matching attachment in the same pass, so the request's
+        attachment order can never disagree with the rendered order.
         """
         if not paths:
-            return []
+            return [], []
 
         parts = [f"\n## {heading}"]
+        attachments: List[ImageAttachment] = []
         for path in paths:
             parts.append("\n---")
             if is_url(path):
                 parts.append(f"### [{path}]({path})")
             else:
                 parts.append(f"### [{path}](/{path})")
+            if path in image_attachments:
+                attachment = image_attachments[path]
+                if attachment is None:
+                    parts.append("```\n--- IMAGE NOT FOUND ---\n```")
+                else:
+                    parts.append(f"```\n{image_reference_line(attachment)}\n```")
+                    attachments.append(attachment)
+                continue
             reason = fetch_failures.get(path)
             content = file_contents.get(path)
             if reason is not None:
@@ -604,7 +709,7 @@ class ContextService(IGetContextUseCase):
                 parts.append(embed_in_fence(content, lang))
             else:
                 parts.append("```\n--- FILE NOT FOUND ---\n```")
-        return parts
+        return parts, attachments
 
     def _partition_paths(
         self,
