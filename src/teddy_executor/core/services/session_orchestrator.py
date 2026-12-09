@@ -144,7 +144,7 @@ def _print_header_bar(plan: Any, is_session: bool) -> None:
         typer.secho(" ".join(parts))
 
 
-def _print_message_from_teddy(
+def _print_agent_message(
     content: str,
     console: Optional[Console] = None,
     agent_name: Optional[str] = None,
@@ -471,7 +471,7 @@ class SessionOrchestrator(IRunPlanUseCase):
                         if log_type == "MESSAGE":
                             content = (getattr(log, "details", "") or "").strip()
                             if content:
-                                _print_message_from_teddy(
+                                _print_agent_message(
                                     content, agent_name=canonical_persona
                                 )
                             break

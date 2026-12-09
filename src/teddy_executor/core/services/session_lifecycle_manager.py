@@ -452,7 +452,7 @@ class SessionLifecycleManager:
             # (Bug 54 / defect 4a).
             from teddy_executor.core.services.session_orchestrator import (
                 _print_header_bar,
-                _print_message_from_teddy,
+                _print_agent_message,
             )
 
             if plan is None:
@@ -467,7 +467,7 @@ class SessionLifecycleManager:
             content = str(message_logs[0].params.get("content", ""))
             _print_header_bar(plan, True)
             turn_agent_name = turn_meta.get("agent_name")
-            _print_message_from_teddy(
+            _print_agent_message(
                 content,
                 agent_name=(
                     turn_agent_name

@@ -157,7 +157,7 @@ class TestPipelineNoMessageStopAgain:
 
         # Assert: the agent's MESSAGE is re-printed through the shared
         # MESSAGE-rendering path (`_print_header_bar` + the
-        # `_print_message_from_teddy` framing) — NOT the bare, un-styled
+        # `_print_agent_message` framing) — NOT the bare, un-styled
         # `display_message` channel — so the stop-again presentation matches
         # the pipeline-start presentation (Bug 54 / defect 4a).
         manager._user_interactor.display_message.assert_not_called()

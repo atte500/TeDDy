@@ -6,7 +6,7 @@ import pytest
 from rich.console import Console
 
 from teddy_executor.core.services.session_orchestrator import (
-    _print_message_from_teddy,
+    _print_agent_message,
 )
 
 BODY = "Run `teddy resume -p` to continue.\n"
@@ -21,7 +21,7 @@ def test_terminal_console_routes_body_through_renderer(capsys):
     """On a terminal the framing goes to typer and the body to the renderer."""
     console, buffer = _recording_console(terminal=True)
 
-    _print_message_from_teddy(BODY, console=console)
+    _print_agent_message(BODY, console=console)
 
     out = capsys.readouterr().out
     assert "--- MESSAGE from TeDDy ---" in out
@@ -32,7 +32,7 @@ def test_non_terminal_console_emits_raw_body(capsys):
     """Off a terminal the body is emitted raw through typer, as today."""
     console, buffer = _recording_console(terminal=False)
 
-    _print_message_from_teddy(BODY, console=console)
+    _print_agent_message(BODY, console=console)
 
     out = capsys.readouterr().out
     assert "--- MESSAGE from TeDDy ---" in out
@@ -60,7 +60,7 @@ def test_banner_names_the_supplied_persona(capsys, agent_name, expected_frame):
     """
     console, _ = _recording_console(terminal=False)
 
-    _print_message_from_teddy(BODY, console=console, agent_name=agent_name)
+    _print_agent_message(BODY, console=console, agent_name=agent_name)
 
     out = capsys.readouterr().out
     assert expected_frame in out
