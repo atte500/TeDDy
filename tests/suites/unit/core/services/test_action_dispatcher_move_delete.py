@@ -14,7 +14,7 @@ def test_dispatch_translates_move_source_and_destination(
     Then the filesystem port receives its own `old_path`/`new_path` names.
     """
     # Arrange
-    dispatcher = ActionDispatcher(action_factory=factory)
+    dispatcher = ActionDispatcher(action_factory=factory, file_system_manager=mock_fs)
     action = ActionData(
         type="MOVE",
         params={"source": "app/old.py", "destination": "app/new.py"},
@@ -37,7 +37,7 @@ def test_dispatch_forwards_delete_path_and_recursive(factory: ActionFactory, moc
     Then the port receives `path` and `recursive` unchanged.
     """
     # Arrange
-    dispatcher = ActionDispatcher(action_factory=factory)
+    dispatcher = ActionDispatcher(action_factory=factory, file_system_manager=mock_fs)
     action = ActionData(
         type="DELETE",
         params={"path": "app/legacy", "recursive": True},

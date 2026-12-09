@@ -34,8 +34,19 @@ class _StubFactory:
         return self._action
 
 
+class _StubFileSystem:
+    """Hand-rolled filesystem double: every path exists."""
+
+    def path_exists(self, path: str) -> bool:
+        _ = path
+        return True
+
+
 def _dispatch(result: Any):
-    dispatcher = ActionDispatcher(action_factory=_StubFactory(_StubAction(result)))
+    dispatcher = ActionDispatcher(
+        action_factory=_StubFactory(_StubAction(result)),
+        file_system_manager=_StubFileSystem(),
+    )
     action = ActionData(type="EXECUTE", params={"command": "sleep 30"})
     return dispatcher.dispatch_and_execute(action)
 

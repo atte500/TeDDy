@@ -8,6 +8,7 @@ from teddy_executor.core.domain.models import (
     ActionStatus,
 )
 from teddy_executor.core.domain.models.shell_output import ShellOutput
+from teddy_executor.core.ports.outbound import IFileSystemManager
 
 
 # --- Protocols for Dependencies ---
@@ -40,8 +41,13 @@ class ActionDispatcher:
     A service that dispatches a single action to its handler and logs the result.
     """
 
-    def __init__(self, action_factory: IActionFactory):
+    def __init__(
+        self,
+        action_factory: IActionFactory,
+        file_system_manager: IFileSystemManager,
+    ):
         self._action_factory = action_factory
+        self._file_system_manager = file_system_manager
 
     def _prepare_execution_params(self, action_data: ActionData) -> dict[str, Any]:
         """Handles parameter validation, translation, and cleaning."""

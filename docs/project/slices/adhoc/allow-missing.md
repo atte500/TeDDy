@@ -1,5 +1,5 @@
 # Slice: Allow Missing for READ, MOVE, and DELETE
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None (ad-hoc)
 - **Depends On:** None
 - **Specs:** [Plan Format](/docs/project/specs/plan-format.md), [Plan Validation](/docs/project/specs/plan-format-validation.md)
@@ -67,7 +67,7 @@ And the report names why the file was absent
 
 ## Deliverables
 
-- [ ] **Migration** - Inject `IFileSystemManager` into `ActionDispatcher` and update every direct construction site (the container registration plus the four test sites across three files), so the execution seam can test for absence without a behavioural change.
+- [x] **Migration** - Inject `IFileSystemManager` into `ActionDispatcher` and update every direct construction site (the container registration plus the four test sites across three files), so the execution seam can test for absence without a behavioural change.
 - [ ] **Core** - Parse `Allow Missing` on READ, MOVE, and DELETE and coerce it to a boolean through the shared `coerce_action_params` helper.
 - [ ] **Core** - Make `ReadActionValidator`, `MoveActionValidator`, and `DeleteActionValidator` treat an absent target as acceptable when `Allow Missing` is set, while leaving every other guard (directory, destination-exists, non-empty directory, path safety) hard.
 - [ ] **Core** - Make `ActionDispatcher` map an absent target to a `SKIPPED` log carrying the missing path as its reason, pop `Allow Missing` before dispatch so it never reaches an adapter, and leave a URL READ to its fetch-failure path.
@@ -91,6 +91,10 @@ An absent target is tolerated only at execution, but the two execution surfaces 
 ### Deliverable ordering
 
 No new Interface or Wiring deliverable exists: the capability reuses `IFileSystemManager.path_exists`, the existing parser and dispatcher seams, and the existing `SKIPPED` status. The prerequisite seam migration therefore opens the plan, followed by parse, validators, dispatcher, the context regression test, and the spec migration.
+
+### Deliverable 1 — Migration notes
+
+- `ActionDispatcher.__init__` now takes `file_system_manager: IFileSystemManager`, injected but not yet consulted (the absence check lands in the dispatcher deliverable). The container registration auto-wires it because `IFileSystemManager` is already registered, so only the four direct-construction test sites needed edits: `test_action_dispatcher_move_delete.py` (both tests, reusing the existing `mock_fs` fixture), `test_pipeline_message_break.py` (reusing its local `Mock(spec=IFileSystemManager)`), and `test_action_dispatcher_interrupted_status.py` (gaining a hand-rolled `_StubFileSystem`).
 
 ## Verification
 

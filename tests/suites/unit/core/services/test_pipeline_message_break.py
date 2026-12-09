@@ -48,7 +48,9 @@ def action_executor():
         config_service=mock_config,
     )
     action_factory = ActionFactory(ports=action_ports)
-    action_dispatcher = ActionDispatcher(action_factory=action_factory)
+    action_dispatcher = ActionDispatcher(
+        action_factory=action_factory, file_system_manager=mock_fs
+    )
     executor = ActionExecutor(
         action_dispatcher=action_dispatcher,
         user_interactor=mock_interactor,
