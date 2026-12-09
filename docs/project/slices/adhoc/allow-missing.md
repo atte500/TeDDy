@@ -69,7 +69,7 @@ And the report names why the file was absent
 
 - [x] **Migration** - Inject `IFileSystemManager` into `ActionDispatcher` and update every direct construction site (the container registration plus the four test sites across three files), so the execution seam can test for absence without a behavioural change.
 - [x] **Core** - Parse `Allow Missing` on READ, MOVE, and DELETE and coerce it to a boolean through the shared `coerce_action_params` helper.
-- [ ] **Core** - Make `ReadActionValidator`, `MoveActionValidator`, and `DeleteActionValidator` treat an absent target as acceptable when `Allow Missing` is set, while leaving every other guard (directory, destination-exists, non-empty directory, path safety) hard.
+- [x] **Core** - Make `ReadActionValidator`, `MoveActionValidator`, and `DeleteActionValidator` treat an absent target as acceptable when `Allow Missing` is set, while leaving every other guard (directory, destination-exists, non-empty directory, path safety) hard.
 - [ ] **Core** - Make `ActionDispatcher` map an absent target to a `SKIPPED` log carrying the missing path as its reason, pop `Allow Missing` before dispatch so it never reaches an adapter, and leave a URL READ to its fetch-failure path.
 - [ ] **Core** - Pin, with a regression test, that a skipped READ's target is excluded from the next turn's context.
 - [ ] **Migration** - Amend `plan-format.md`, `plan-format-validation.md`, and `MRP.md` so the documented contract states the parameter beside the rule it relaxes.
@@ -100,6 +100,14 @@ No new Interface or Wiring deliverable exists: the capability reuses `IFileSyste
 
 - `parse_resource_action` (serves READ), `parse_move_action`, and `parse_delete_action` now map the `Allow Missing` metadata key to `allow_missing` through each strategy's `text_key_map`, then coerce it with the shared `coerce_action_params(..., {"allow_missing": bool})`. `_coerce_bool` treats any capitalisation of `true` as true, satisfying the boolean-spelling edge case without adding a fourth hand-rolled coercer.
 - The harness `MarkdownPlanBuilder.add_read`/`add_move`/`add_delete` gained an optional `allow_missing` flagged through a shared `_render_flag` helper, so a caller-supplied string (e.g. `TRUE`) reaches the parser verbatim for the capitalisation test.
+
+### Deliverable 3 — Validator notes
+
+- `ReadActionValidator` returns the missing-file error only when `allow_missing` is unset; a tolerated absence falls through to `read_errors`. The directory guard moved to an `elif` branch so it only fires when the path exists.
+- `MoveActionValidator` tolerates an absent source under `allow_missing` but still runs the destination-exists check unconditionally, so a rename onto an existing target keeps failing.
+- `DeleteActionValidator` returns `[]` for a tolerated absence (there is no directory to inspect), while the non-empty-directory guard still runs whenever the path exists.
+- The required-parameter checks (MOVE `Source`, DELETE `Path`) are untouched, so a malformed action fails regardless of `allow_missing`.
+- New coverage lives in `tests/suites/unit/core/services/test_validator_allow_missing.py`; it constructs each validator directly with the shared `mock_fs` fixture and covers only the tolerance plus the guards that must stay hard while the flag is set, leaving the strict-default failures to their existing files.
 
 ## Verification
 
