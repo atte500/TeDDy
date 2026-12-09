@@ -191,6 +191,28 @@ def parse_research_action(
     )
 
 
+def _strip_trailing_empty_unclosed_fence(content: str) -> str:
+    """Remove a trailing fence that opens a block, never closes, and holds nothing.
+
+    A message can inherit an empty, unclosed fence from its source Markdown (a
+    stray delimiter at the very end). Left in place, the renderer prints a lone
+    dim delimiter. Only the empty case is removed: an unclosed fence that holds
+    content stays a code block.
+    """
+    from teddy_executor.core.utils.markdown import (
+        split_fenced_segments,
+        strip_trailing_open_fence,
+    )
+
+    segments = split_fenced_segments(content)
+    if not segments:
+        return content
+    last = segments[-1]
+    if last.kind == "fence" and not last.closing and not last.content.strip():
+        return strip_trailing_open_fence(content)
+    return content
+
+
 def parse_message_action(
     stream: _PeekableStream,
     node: Optional[Any] = None,
@@ -204,7 +226,7 @@ def parse_message_action(
     """
     content = ""
     if raw_content is not None:
-        content = raw_content.rstrip("\n")
+        content = _strip_trailing_empty_unclosed_fence(raw_content.rstrip("\n"))
     elif stream.has_next():
         from mistletoe.markdown_renderer import MarkdownRenderer
 
