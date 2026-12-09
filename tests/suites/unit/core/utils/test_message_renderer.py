@@ -31,6 +31,11 @@ def _plain(text: str) -> str:
     return _ANSI_RE.sub("", text)
 
 
+def _longest_dash_run(text: str) -> int:
+    runs = re.findall(r"-+", text)
+    return max((len(run) for run in runs), default=0)
+
+
 def test_prose_renders_without_markdown_markers():
     out = _plain(_render("Some **bold** prose.\n"))
 
@@ -106,6 +111,53 @@ def test_prose_is_width_invariant_so_a_resize_can_reflow_it():
 
     assert out_wide == out_narrow
     assert _WIDTH_PARAGRAPH in out_wide
+
+
+_RULE_BODY = "Before.\n\n---\n\nAfter.\n"
+
+
+def test_thematic_break_renders_as_three_dashes():
+    for width in (40, 60, 100):
+        out = _plain(_render(_RULE_BODY, width=width))
+
+        assert _longest_dash_run(out) == 3
+
+
+def test_thematic_break_collapses_even_at_a_misdetected_width():
+    # A terminal that misreports its width must not lengthen the rule.
+    out = _plain(_render(_RULE_BODY, width=10_000))
+
+    assert _longest_dash_run(out) == 3
+
+
+def test_thematic_break_keeps_surrounding_prose():
+    out = _plain(_render(_RULE_BODY, width=60))
+
+    assert "Before." in out
+    assert "After." in out
+    assert _longest_dash_run(out) == 3
+
+
+def test_thematic_break_keeps_rich_dim_rule_style():
+    out = _render(_RULE_BODY, width=80, terminal=True)
+
+    rule_line = next(line for line in out.splitlines() if "---" in line)
+    assert "\x1b[2m---" in rule_line
+
+
+def test_blockquoted_thematic_break_keeps_its_gutter():
+    out = _plain(_render("Before.\n\n> ---\n\nAfter.\n", width=80))
+
+    rule_line = next(line for line in out.splitlines() if "-" in line)
+    assert rule_line.rstrip().endswith("---")
+    assert _longest_dash_run(out) == 3
+
+
+def test_setext_heading_is_not_collapsed_into_a_rule():
+    out = _plain(_render("Setext heading\n---\n\nBody.\n", width=60))
+
+    assert "Setext heading" in out
+    assert _longest_dash_run(out) == 0
 
 
 def test_list_items_are_not_cropped_at_a_narrow_width():
