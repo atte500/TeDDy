@@ -17,9 +17,17 @@ class WebScraper(Protocol):
 
         Returns:
             The content of the page as a string, verbatim. Capping what a
-            caller receives is the coordinator's job, not the adapter's.
+            caller receives is the coordinator's job, not the adapter's. An
+            empty string means only that the page was fetched and yielded no
+            extractable text; it never stands in for a fetch that failed.
 
         Raises:
-            Any exception related to network errors or HTTP status codes.
+            WebContentFetchError: The URL could not be fetched. The reason
+                leads with the URL host and names the most informative cause:
+                an origin HTTP status, a proxy refusal, a timeout, or a
+                connection failure (a malformed URL names its own exception
+                type instead of a network fault).
+            PdfExtractionError: A fetched PDF payload could not be parsed into
+                its text layer.
         """
         ...
