@@ -51,8 +51,15 @@ class PlanningService(IPlanningUseCase):
         user_message: Optional[str],
         turn_dir: str,
         context_files: Optional[Dict[str, Sequence[str]]] = None,
+        *,
+        hold_wait: bool = False,
     ) -> tuple[str, float, ProjectContext]:
-        """Generates a new plan.md file."""
+        """Generates a new plan.md file.
+
+        ``hold_wait`` declares the plan-ready wait seam: it is accepted here but
+        has no effect until the hold is honored, so every existing caller keeps
+        its current behavior.
+        """
         import re
 
         turn_path = Path(turn_dir)

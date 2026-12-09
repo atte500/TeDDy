@@ -1,5 +1,5 @@
 # Slice: Plan-Ready Wait and Single Validation Pass
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None (ad-hoc)
 - **Depends On:** None
 - **Specs:** None
@@ -76,7 +76,7 @@ And the interrupt re-raises unchanged
 **Excluded from this slice:** `core/ports/outbound/user_interactor.py`, `adapters/outbound/console_waiting_indicator.py`, and `adapters/outbound/console_interactor.py` are unchanged; the hold relies on the existing unbalanced-safe contract and the indicator's relabel/claim behavior.
 
 ## Deliverables
-- [ ] **Interface** — Declare both additive seams: keyword-only `hold_wait: bool = False` on `IPlanningUseCase.generate_plan`, mirrored on `PlanningService.generate_plan` (accepted but ignored, so behavior is unchanged); and `pre_validated: bool = False` on `ExecutionOrchestrator.execute`, accepted but ignored. Every existing caller, double, and suite stays green.
+- [x] **Interface** — Declare both additive seams: keyword-only `hold_wait: bool = False` on `IPlanningUseCase.generate_plan`, mirrored on `PlanningService.generate_plan` (accepted but ignored, so behavior is unchanged); and `pre_validated: bool = False` on `ExecutionOrchestrator.execute`, accepted but ignored. Every existing caller, double, and suite stays green.
 - [ ] **Core** — Honor the hold: a successful held generation leaves the region open for the caller, while a raised failure or an interrupt still erases it; the default still erases exactly once at completion.
 - [ ] **Core** — Honor `pre_validated` in `ExecutionOrchestrator.execute`: skip the validator when the caller records a passing verdict; the default validates and raises on errors as today.
 - [ ] **Migration** — Request and close the hold across the session funnel: the planner holds while its caller executes and erases on cancel or failure, the session orchestrator erases right after the header and delegates pre-validated, and the lifecycle funnel erases on an escaping exception; migrate doubles and caller tests to the additive keyword.
@@ -85,6 +85,7 @@ And the interrupt re-raises unchanged
 - [ ] **Cleanup** — As-built component docs for the five changed components and a sweep for stale references to the old close-at-completion and double-validation behavior.
 
 ## Implementation Notes
+- **Interface seam delivered:** `hold_wait: bool = False` is keyword-only on `IPlanningUseCase.generate_plan` and mirrored on `PlanningService.generate_plan`; `pre_validated: bool = False` is keyword-only on `ExecutionOrchestrator.execute`. All three are accepted but behaviorally inert in this commit, so every existing caller and double stays green. `tests/suites/unit/core/services/test_plan_ready_seams.py` pins the declarations by signature (keyword-only, default `False`).
 - Deliverable order deviates from Interface → Harness → Wiring → Core to Interface → Core → Core → Migration → Wiring → Wiring → Cleanup because each wiring assertion fails until both honoring cores land (the hold and the pre-validated skip); the deviation keeps every commit green.
 - The lifecycle funnel's leak guard is written as `except BaseException: end_waiting(); raise` rather than an unconditional `finally`, so a successful turn issues exactly one `end_waiting` port call and the one-region regression is distinguishable from a double close on an interactor double.
 - The replan arm relies on the nested generation's own erase; the planner does not close a region a successful replan already closed.

@@ -15,6 +15,8 @@ class IPlanningUseCase(ABC):
         user_message: Optional[str],
         turn_dir: str,
         context_files: Optional[Dict[str, Sequence[str]]] = None,
+        *,
+        hold_wait: bool = False,
     ) -> tuple[str, float, ProjectContext]:
         """
         Generates a new plan.md file based on context and user message.
@@ -25,6 +27,9 @@ class IPlanningUseCase(ABC):
             context_files: Optional scoped context files to include. If None,
                 implementations should auto-resolve session/turn manifests
                 from turn_dir.
+            hold_wait: Whether a successful generation leaves the transient wait
+                region open for the caller to close once the plan is visible; a
+                failure or interrupt still erases it.
 
         Returns:
             A tuple of (plan_path, turn_cost, project_context).

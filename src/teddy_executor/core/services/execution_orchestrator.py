@@ -378,6 +378,8 @@ class ExecutionOrchestrator(IRunPlanUseCase):
         message: Optional[str] = None,
         project_context: Optional[Any] = None,
         pipeline: bool = False,
+        *,
+        pre_validated: bool = False,
     ) -> ExecutionReport:
         import os
 
