@@ -210,6 +210,7 @@ Reads a local file or remote URL. A PDF target, local or remote, returns its ext
 ### `READ`
 - **Resource:** `path/to/file.ext` or `https://example.com/api`
 - **Description:** [Concise summary of what this action does]
+- **Allow Missing:** [true|false] (Optional: Treats an absent local target as an expected skip rather than a validation failure)
 ````
 
 ### `EDIT`
@@ -273,6 +274,7 @@ Moves or renames a file or directory. Creates missing destination parents if nee
 - **Source:** `path/to/source.ext`
 - **Destination:** `path/to/destination.ext`
 - **Description:** [Concise summary of what this action does]
+- **Allow Missing:** [true|false] (Optional: Treats an absent source as an expected skip rather than a validation failure)
 ````
 
 ### `DELETE`
@@ -284,6 +286,7 @@ Deletes a file or directory.
 - **Path:** `path/to/target.ext`
 - **Recursive:** [true|false] (Optional: Defaults to false; required for non-empty directories)
 - **Description:** [Concise summary of what this action does]
+- **Allow Missing:** [true|false] (Optional: Treats an absent target as an expected skip rather than a validation failure)
 ````
 
 ## Example

@@ -4,7 +4,7 @@
 - **Depends On:** None
 - **Specs:** [Plan Format](/docs/project/specs/plan-format.md), [Plan Validation](/docs/project/specs/plan-format-validation.md)
 - **Prototype:** None
-- **Component Docs:** [PlanValidator](/docs/architecture/core/services/plan_validator.md), [ExecutionOrchestrator](/docs/architecture/core/services/execution_orchestrator.md)
+- **Component Docs:** [PlanValidator](/docs/architecture/core/services/plan_validator.md), [ExecutionOrchestrator](/docs/architecture/core/services/execution_orchestrator.md), [ActionDispatcher](/docs/architecture/core/services/action_dispatcher.md)
 - **Scope Slug:** `allow-missing`
 
 ## Goal
@@ -72,7 +72,7 @@ And the report names why the file was absent
 - [x] **Core** - Make `ReadActionValidator`, `MoveActionValidator`, and `DeleteActionValidator` treat an absent target as acceptable when `Allow Missing` is set, while leaving every other guard (directory, destination-exists, non-empty directory, path safety) hard.
 - [x] **Core** - Make `ActionDispatcher` map an absent target to a `SKIPPED` log carrying the missing path as its reason, pop `Allow Missing` before dispatch so it never reaches an adapter, and leave a URL READ to its fetch-failure path.
 - [x] **Core** - Pin, with a regression test, that a skipped READ's target is excluded from the next turn's context.
-- [ ] **Migration** - Amend `plan-format.md`, `plan-format-validation.md`, and `MRP.md` so the documented contract states the parameter beside the rule it relaxes.
+- [x] **Migration** - Amend `plan-format.md`, `plan-format-validation.md`, and `MRP.md` so the documented contract states the parameter beside the rule it relaxes.
 
 ## Implementation Notes
 
@@ -121,6 +121,13 @@ No new Interface or Wiring deliverable exists: the capability reuses `IFileSyste
 - No production change: the exclusion already exists because `_apply_single_log_effect` returns early on `ActionStatus.SKIPPED`/`PENDING`. Discovery also found `test_transition_to_next_turn_prevents_context_leakage_on_failure` already pins plain SKIPPED exclusion at the `transition_to_next_turn` seam.
 - The new pin lives in `tests/suites/unit/core/services/test_session_service.py` beside that sibling and carries the real Allow Missing log shape (`params={"resource": ..., "allow_missing": True}`). It adds the invariant the existing test does not cover: an Allow Missing READ that genuinely succeeded still enters the next turn's context, so the flag tolerates absence without suppressing a real read.
 - It is a deliberate regression pin (green on first write) per the slice's note that this deliverable needs a test, not code; its discriminating power is the SUCCESS control, which fails if the SKIPPED early-return is removed or the flag is made to suppress a genuine read.
+
+### Deliverable 6 — Documentation notes
+
+- `plan-format.md` gained an `Allow Missing` bullet on READ and an `Allow Missing` parameter on MOVE and DELETE, each modelled on EXECUTE's `Allow Failure` precedent and each naming the guard that stays hard.
+- `plan-format-validation.md` restates the READ local-file, MOVE source, and DELETE target rules as "must exist (unless Allow Missing is true)", naming the `SKIPPED` outcome and the surviving guard.
+- `MRP.md` carries an optional `Allow Missing` bullet on the READ, MOVE, and DELETE action blocks. The Impact's "vision rule" clause is deferred: the rule belongs to the not-yet-implemented `image-inspection` slice, and a grep confirmed MRP carries no vision or image rule today, so referencing it here would be a dangling instruction.
+- As-Built: `action_dispatcher.md` now records the `IFileSystemManager` dependency, the two-argument constructor, the `tolerated_absence` invariant, the `allow_missing` strip in `parameter_normalization`, and the `SKIPPED` short-circuit in `dispatch_and_execute`. `plan_validator.md` records that READ, MOVE, and DELETE tolerate an absent target under `Allow Missing` while every other guard stays hard.
 
 ## Verification
 

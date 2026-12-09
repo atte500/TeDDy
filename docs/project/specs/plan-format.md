@@ -136,6 +136,7 @@ All actions are located under the `## Action Plan` heading. Each action is defin
     - **File Path:** [docs/ARCHITECTURE.md](/docs/ARCHITECTURE.md)
     - **Description:** Read the current architectural conventions.
     ````
+-   **Allow Missing (Optional):** When `true`, an absent local file is an expected outcome: the action reports `SKIPPED` naming the missing path instead of failing validation, and the skip contributes nothing to the next turn's context. A URL keeps its normal fetch-failure path; only a missing local file is tolerated. Defaults to `false`.
 -   **PDF Sources:** A target ending in `.pdf`, matched case-insensitively with any query string or fragment ignored, returns the document's extracted text layer instead of its bytes, for a local path and a URL alike. A `lines` range does not apply: the full text is returned, capped by `read.max_lines`. A payload without the `%PDF` magic bytes, or one that is unparseable, encrypted, or text-less, fails with a `PdfExtractionError` naming the source.
 -   **Parsing Rules:**
   1.  Extract `Resource` or `File Path` and `Description`.
@@ -240,6 +241,7 @@ For all actions, the parser must ignore and clean up unforeseen codeblocks or th
 -   **Parameters:**
     -   `Source`: The root-relative path that must already exist.
     -   `Destination`: The root-relative target path that must not yet exist.
+    -   `Allow Missing` (Optional): When `true`, an absent `Source` is an expected outcome: the action reports `SKIPPED` naming the missing path instead of failing validation. The destination-exists guard stays hard, because replacing a destination silently discards work.
     -   `Description`: A short summary of the action.
 -   **Parsing Rules:**
     1.  Extract `Source`, `Destination`, and `Description` from the metadata list. Each path accepts a plain path or a root-relative link `[text](/destination)`.
@@ -264,6 +266,7 @@ For all actions, the parser must ignore and clean up unforeseen codeblocks or th
 -   **Parameters:**
     -   `Path`: The root-relative path that must already exist.
     -   `Recursive` (Optional): Required to delete a directory that is not empty. Defaults to `false`.
+    -   `Allow Missing` (Optional): When `true`, an absent `Path` is an expected outcome: the action reports `SKIPPED` naming the missing path instead of failing validation. The non-empty-directory guard stays hard, because tolerance is about absence rather than about a populated directory.
     -   `Description`: A short summary of the action.
 -   **Parsing Rules:**
     1.  Extract `Path`, the optional `Recursive` flag, and `Description` from the metadata list. `Path` accepts a plain path or a root-relative link `[text](/destination)`.
