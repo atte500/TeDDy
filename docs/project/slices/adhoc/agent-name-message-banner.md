@@ -1,5 +1,5 @@
 # Slice: Agent Name in the Message Banner
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None (ad-hoc)
 - **Depends On:** None
 - **Specs:** None
@@ -63,7 +63,7 @@ None. The single `[Domain]` decision is resolved with the user: system-initiated
 8. `[MIGRATE]` Component docs — update `console_interactor.md`, `session_orchestrator.md`, `session_lifecycle_manager.md`, and `action_dispatcher.md` to describe the persona banner and the dispatcher forwarding.
 
 ## Deliverables
-- [ ] **Interface** — Extend `_print_message_from_teddy` with a keyword `agent_name` parameter beside `console`; the `IUserInteractor.ask_question` port already accepts `agent_name`, so no port change.
+- [x] **Interface** — Extend `_print_message_from_teddy` with a keyword `agent_name` parameter beside `console`; the `IUserInteractor.ask_question` port already accepts `agent_name`, so no port change.
 - [ ] **Wiring** — Forward `agent_name` through `ActionDispatcher.dispatch_and_execute` into the prepared MESSAGE execution params (MESSAGE type and non-empty name only), and resolve the canonical persona in `SessionOrchestrator.execute`, overriding `plan.metadata["Agent"]` before dispatch.
 - [ ] **Core** — `_print_message_from_teddy` renders the supplied name with a `TeDDy` fallback; `SessionLifecycleManager._consume_awaiting_reply` passes the turn meta name.
 - [ ] **Migration** — Update the banner assertions across the acceptance and unit suites and the demo driver, and refresh the four component docs.
@@ -71,6 +71,8 @@ None. The single `[Domain]` decision is resolved with the user: system-initiated
 
 ## Implementation Notes
 Canonical identity is the turn's `meta.yaml` `agent_name`; the plan's `- **Agent:**` header is used only as a stateless fallback, because the persona prompt can name itself by a role that matches no prompt file or persona overlay.
+
+- **Interface:** `_print_message_from_teddy` now accepts an `agent_name` keyword beside `console`. A supplied non-empty name is canonicalized via `canonical_agent_name` (`developer` → `Developer`, `assistant` → `Assistant`); an absent, empty, or blank name renders the `TeDDy` product name verbatim (never capitalized to `Teddy`). The change is additive — every existing call site omits the keyword, so the banner is unchanged until Wiring/Core forward a persona. Covered by the parametrized `test_banner_names_the_supplied_persona` in `tests/suites/unit/core/services/test_message_rendering_wiring.py`.
 
 ## Verification
 1. **Interactive banner with an explicit persona**:

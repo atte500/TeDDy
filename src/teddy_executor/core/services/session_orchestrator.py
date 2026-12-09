@@ -23,6 +23,7 @@ from teddy_executor.core.utils.io import Tee as _Tee
 from teddy_executor.core.utils.money import resolve_session_cost
 from teddy_executor.core.utils.paths import session_root_from_plan_path
 from teddy_executor.core.utils.session_notices import format_termination_notice
+from teddy_executor.core.utils.string import canonical_agent_name
 from teddy_executor.core.utils.terminal import emit_user_message
 from teddy_executor.core.utils.message_renderer import (
     inline_code_theme,
@@ -112,15 +113,23 @@ def _print_header_bar(plan: Any, is_session: bool) -> None:
         typer.secho(" ".join(parts))
 
 
-def _print_message_from_teddy(content: str, console: Optional[Console] = None) -> None:
-    """Print the agent's MESSAGE under the shared TeDDy framing.
+def _print_message_from_teddy(
+    content: str,
+    console: Optional[Console] = None,
+    agent_name: Optional[str] = None,
+) -> None:
+    """Print the agent's MESSAGE under the shared persona framing.
 
-    Renders a blank separator, the CYAN `--- MESSAGE from TeDDy ---`
-    framing, a blank line, then the message body. This is the single source
-    of truth shared by the pipeline-start MESSAGE print
-    (`SessionOrchestrator.execute`) and the `resume -p` stop-again
-    re-print (`SessionLifecycleManager._consume_awaiting_reply`), so the
-    two presentations stay byte-identical (Bug 54 / defect 4a).
+    Renders a blank separator, the CYAN `--- MESSAGE from <Persona> ---`
+    framing, a blank line, then the message body. ``agent_name`` names the
+    persona that authored the message and is canonicalized for display
+    (``developer`` -> ``Developer``); an absent or blank name falls back to
+    the product name ``TeDDy``, which is rendered verbatim (never capitalized
+    to ``Teddy``). This is the single source of truth shared by the
+    pipeline-start MESSAGE print (`SessionOrchestrator.execute`) and the
+    `resume -p` stop-again re-print
+    (`SessionLifecycleManager._consume_awaiting_reply`), so the two
+    presentations stay byte-identical (Bug 54 / defect 4a).
 
     On a terminal the body is rendered for display; otherwise the raw
     Markdown is emitted unchanged so pipeline and redirected output stay
@@ -128,8 +137,10 @@ def _print_message_from_teddy(content: str, console: Optional[Console] = None) -
     CLI runs under a non-TTY capture and cannot exercise the formatted path
     through the real entry point.
     """
+    supplied_name = agent_name.strip() if agent_name else ""
+    display_name = canonical_agent_name(supplied_name) if supplied_name else "TeDDy"
     typer.secho("")
-    typer.secho("--- MESSAGE from TeDDy ---", fg=typer.colors.CYAN)
+    typer.secho(f"--- MESSAGE from {display_name} ---", fg=typer.colors.CYAN)
     typer.secho("")
     active = console if console is not None else Console(theme=inline_code_theme())
     if active.is_terminal:
