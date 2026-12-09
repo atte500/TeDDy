@@ -57,6 +57,37 @@ def _extract_status_emoji(raw_status: str) -> str:
     return ""
 
 
+def _resolve_canonical_persona(
+    project_context: Optional[Any], plan: Optional[Plan]
+) -> Optional[str]:
+    """Resolve the persona that authored the turn, canonicalized for display.
+
+    The turn's ``meta.yaml`` identity is canonical and authoritative, so
+    ``project_context.agent_name`` wins when it names a real persona. The
+    plan's model-authored ``- **Agent:**`` header is only a stateless
+    fallback: a persona prompt may state a role that resolves no prompt or
+    overlay, so the header is used verbatim and never trusted over the
+    canonical record. An absent, blank, or ``Unknown`` identity falls through
+    the chain, and a non-string identity (an unstubbed double) is ignored so
+    no double ever leaks into ``plan.metadata``.
+    """
+    context_name = (
+        getattr(project_context, "agent_name", None)
+        if project_context is not None
+        else None
+    )
+    if isinstance(context_name, str):
+        candidate = context_name.strip()
+        if candidate and candidate != "Unknown":
+            return canonical_agent_name(candidate)
+    metadata = getattr(plan, "metadata", None) if plan is not None else None
+    if isinstance(metadata, dict):
+        header = metadata.get("Agent")
+        if isinstance(header, str) and header.strip():
+            return header.strip()
+    return None
+
+
 def _print_initial_request(
     message: Optional[str], is_session: bool, plan_path: Optional[str] = None
 ) -> None:
@@ -322,6 +353,14 @@ class SessionOrchestrator(IRunPlanUseCase):
                 plan=plan,
             )
 
+            # Resolve the persona that authored this turn so both the
+            # interactive MESSAGE dispatch and the pipeline MESSAGE print
+            # name it. The canonical session identity wins; the plan's
+            # model-authored header is a stateless fallback.
+            canonical_persona = _resolve_canonical_persona(project_context, plan)
+            if canonical_persona:
+                plan.metadata["Agent"] = canonical_persona
+
             # 3. Validation (passing refined context)
             result = self._validate_plan_with_context(
                 plan, plan_path, is_session, project_context
@@ -432,7 +471,9 @@ class SessionOrchestrator(IRunPlanUseCase):
                         if log_type == "MESSAGE":
                             content = (getattr(log, "details", "") or "").strip()
                             if content:
-                                _print_message_from_teddy(content)
+                                _print_message_from_teddy(
+                                    content, agent_name=canonical_persona
+                                )
                             break
                 else:
                     # Non-pipeline mode (interactive, YOLO): existing behavior unchanged

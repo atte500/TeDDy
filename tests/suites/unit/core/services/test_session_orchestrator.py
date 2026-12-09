@@ -167,6 +167,101 @@ def test_session_orchestrator_passes_status_to_pruning_service(  # noqa: PLR0913
     )
 
 
+def test_execute_overrides_plan_agent_with_canonical_context_persona(  # noqa: PLR0913
+    orchestrator,
+    mock_run_plan,
+    mock_fs,
+    mock_plan_parser,
+    mock_plan_validator,
+    container,
+):
+    """The canonical session identity overrides the plan's model-authored header.
+
+    ``project_context.agent_name`` is the turn's canonical ``meta.yaml``
+    identity, so the interactive dispatch reads the persona from
+    ``plan.metadata["Agent"]`` rather than the unreliable plan header.
+    """
+    from datetime import datetime, timezone
+
+    from teddy_executor.core.domain.models import Plan, ProjectContext
+    from teddy_executor.core.domain.models.execution_report import (
+        ExecutionReport,
+        RunStatus,
+        RunSummary,
+    )
+
+    mock_plan = register_mock(container, Plan)
+    mock_plan.metadata = {}
+    mock_plan.is_session = True
+    mock_plan.is_communication_turn.return_value = False
+    mock_plan_parser.parse.return_value = mock_plan
+    mock_plan_validator.validate.return_value = []
+    mock_fs.path_exists.return_value = True
+    mock_run_plan.execute.return_value = ExecutionReport(
+        run_summary=RunSummary(
+            status=RunStatus.SUCCESS,
+            start_time=datetime.now(timezone.utc),
+            end_time=datetime.now(timezone.utc),
+        ),
+        plan_title="Test",
+        rationale="Test",
+    )
+    orchestrator._pruning_service.prune.side_effect = lambda ctx, **kwargs: ctx
+    context = ProjectContext(header="H", content="C", agent_name="developer")
+
+    orchestrator.execute(
+        plan_content=MarkdownPlanBuilder("Test").build(),
+        plan_path="path/to/01/plan.md",
+        project_context=context,
+        require_approval=False,
+    )
+
+    assert mock_plan.metadata["Agent"] == "Developer"
+
+
+@pytest.mark.parametrize(
+    ("context_name", "header", "expected"),
+    [
+        ("developer", None, "Developer"),
+        ("Assistant", None, "Assistant"),
+        ("Unknown", "Developer", "Developer"),
+        (None, "Developer", "Developer"),
+        (None, None, None),
+    ],
+    ids=["slug", "canonical", "unknown-falls-back", "absent-header", "absent-all"],
+)
+def test_resolve_canonical_persona(context_name, header, expected):
+    """Resolution prefers the canonical context name, then the plan header."""
+    from types import SimpleNamespace
+
+    from teddy_executor.core.domain.models import Plan
+    from teddy_executor.core.services.session_orchestrator import (
+        _resolve_canonical_persona,
+    )
+
+    plan = MagicMock(spec=Plan)
+    plan.metadata = {"Agent": header} if header else {}
+    context = None if context_name is None else SimpleNamespace(agent_name=context_name)
+
+    assert _resolve_canonical_persona(context, plan) == expected
+
+
+def test_resolve_canonical_persona_ignores_non_string_identity():
+    """A non-string identity (an unstubbed Mock) never becomes the persona."""
+    from types import SimpleNamespace
+
+    from teddy_executor.core.domain.models import Plan
+    from teddy_executor.core.services.session_orchestrator import (
+        _resolve_canonical_persona,
+    )
+
+    plan = MagicMock(spec=Plan)
+    plan.metadata = {}
+    context = SimpleNamespace(agent_name=MagicMock())
+
+    assert _resolve_canonical_persona(context, plan) is None
+
+
 def test_session_orchestrator_resolves_context_when_non_interactive(
     orchestrator,
     mock_run_plan,

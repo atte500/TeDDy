@@ -186,6 +186,12 @@ class ActionDispatcher:
 
         try:
             execution_params = self._prepare_execution_params(action_data)
+            if (
+                action_data.type.upper() == "MESSAGE"
+                and isinstance(agent_name, str)
+                and agent_name.strip()
+            ):
+                execution_params["agent_name"] = agent_name
             details, status = self._execute_and_process_result(
                 action_data.type, execution_params, session_root=session_root
             )

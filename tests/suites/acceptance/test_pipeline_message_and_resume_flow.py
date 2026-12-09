@@ -330,10 +330,11 @@ def test_resume_pipeline_without_message_stays_awaiting(tmp_path, monkeypatch):
     )
     assert resume_result.exit_code == 0
 
-    # Bug 54 / defect 4a: the stop-again re-print must present the SAME
-    # status header + `--- MESSAGE from TeDDy ---` framing as the initial
-    # pipeline stop. Both paths route through the shared MESSAGE-rendering
-    # helpers, which write to stdout via `typer.secho`.
+    # Bug 54 / defect 4a: the stop-again re-print must present the same
+    # status header as the initial pipeline stop. Both paths route through
+    # the shared MESSAGE-rendering helpers, which write to stdout via
+    # `typer.secho`. The start names the resolved persona; the stop-again
+    # re-print names it too once the lifecycle forwards the turn identity.
     def _status_header(output: str, title: str = "Greeting") -> str:
         for line in output.splitlines():
             stripped = line.strip()
@@ -355,7 +356,7 @@ def test_resume_pipeline_without_message_stays_awaiting(tmp_path, monkeypatch):
         "The stop-again re-print must present the SAME status header as the "
         "initial pipeline stop (Bug 54 / defect 4a)."
     )
-    assert start_output.count("--- MESSAGE from TeDDy ---") == 1
+    assert start_output.count("--- MESSAGE from Assistant ---") == 1
     assert resume_output.count("--- MESSAGE from TeDDy ---") == 1
     assert "Hi! How are you?" in resume_output
     # No turn 02, no finalization, awaiting flag preserved.
