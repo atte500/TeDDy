@@ -47,7 +47,7 @@ None — concrete service with no inbound port. [`SessionOrchestrator`](./sessio
 
 ### `resume(session_name, orchestrator, require_approval=True, project_context=None, pipeline=False, message=None) -> tuple[str, Optional[ExecutionReport]]`
 - **Preconditions:** `session_name` identifies an existing session directory. `orchestrator` is the run-plan use case this resume will drive.
-- **Postconditions:** Runs the session state machine and returns `(actual_session_name, report)`. The name may differ from the argument when planning renames the session; a session stays in one folder for its lifetime. `report` is `None` when the resume terminates without running a turn. A present-but-blank `message` asks the human for the next instruction when one is reachable, while an awaiting-reply turn keeps its own prompt.
+- **Postconditions:** Runs the session state machine and returns `(actual_session_name, report)`. The name may differ from the argument when planning renames the session; a session stays in one folder for its lifetime. `report` is `None` when the resume terminates without running a turn. A present-but-blank `message` asks the human for the next instruction when one is reachable, while an awaiting-reply turn keeps its own prompt. A pipeline `resume` with no reply re-prints the awaiting turn's agent MESSAGE framed with the turn's canonical persona (read from `meta.yaml`) and leaves the turn flagged awaiting.
 - **Exceptions:**
   - `InvalidPlanError`: The pending plan cannot be parsed; the boundary renders the failure and the turn is finalized as a validation failure.
 

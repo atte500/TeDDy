@@ -191,7 +191,7 @@ def main() -> None:
     child.send("s")
 
     # Turn 3: Conclusion message (summary message output on console)
-    child.expect("--- MESSAGE from TeDDy ---", timeout=40)
+    child.expect("--- MESSAGE from Developer ---", timeout=40)
     child.expect(r"Response \(type 'e' for editor\)", timeout=30)
     sleep_and_drain(1.5)
 
