@@ -7,6 +7,8 @@ from rich.console import Console
 from rich.default_styles import DEFAULT_STYLES
 
 from teddy_executor.core.utils.message_renderer import (
+    TerminalFittedMarkdown,
+    TerminalFittedTableElement,
     inline_code_theme,
     render_message_body,
 )
@@ -180,3 +182,86 @@ def test_prose_and_fence_are_separated_by_a_single_blank_line():
     assert "\n\n```bash" in out
     assert "```\n\n" in out
     assert "\n\n\n" not in out
+
+
+_TABLE_RULE = "\u2500"
+
+_TABLE_BODY = (
+    "| Surface | Behaviour | Owner | Notes |\n"
+    "| --- | --- | --- | --- |\n"
+    "| message-renderer | Lays every prose block out at the pinned width so "
+    "the terminal owns the fold and reflows it on resize | core-utils | "
+    "reflow invariant |\n"
+    "| console-interactor | Prints the interactive ask header for a "
+    "communicating turn and waits for the user reply | adapters-outbound | "
+    "tty gated |\n"
+)
+
+_NESTED_TABLE_BODY = (
+    f"| Surface | Behaviour |\n| --- | --- |\n| message-renderer | {'x' * 60} |\n"
+)
+
+
+def _lines_over_width(out: str, width: int) -> list[str]:
+    return [line for line in out.split("\n") if len(line) > width]
+
+
+def _rule_width(out: str) -> int:
+    rules = [len(line) for line in out.split("\n") if _TABLE_RULE in line]
+    assert rules, "the rendered table is missing its header rule"
+    return max(rules)
+
+
+def test_table_fits_within_the_terminal_width():
+    for width in (40, 80, 100):
+        out = _plain(_render(_TABLE_BODY, width=width))
+
+        assert _lines_over_width(out, width) == []
+
+
+def test_table_tracks_the_terminal_width_rather_than_the_prose_pin():
+    rule_80 = _rule_width(_plain(_render(_TABLE_BODY, width=80)))
+    rule_100 = _rule_width(_plain(_render(_TABLE_BODY, width=100)))
+
+    assert rule_80 < rule_100
+    assert rule_100 <= 100
+
+
+def test_table_keeps_its_cell_text_at_a_terminal_width():
+    out = _plain(_render(_TABLE_BODY, width=80))
+
+    assert "message-renderer" in out
+    assert "console-interactor" in out
+    assert "core-utils" in out
+
+
+def test_blockquoted_table_fits_within_the_terminal_width():
+    body = "".join(f"> {line}\n" for line in _NESTED_TABLE_BODY.splitlines())
+
+    out = _plain(_render(body, width=80))
+
+    assert _lines_over_width(out, 80) == []
+
+
+def test_listed_table_fits_within_the_terminal_width():
+    body = "- item\n\n" + "".join(
+        f"  {line}\n" for line in _NESTED_TABLE_BODY.splitlines()
+    )
+
+    out = _plain(_render(body, width=80))
+
+    assert _lines_over_width(out, 80) == []
+
+
+def test_long_prose_beside_a_table_stays_one_logical_line():
+    body = _WIDTH_PARAGRAPH + "\n\n" + _TABLE_BODY
+
+    wide = _plain(_render(body, width=80))
+    narrow = _plain(_render(body, width=40))
+
+    assert _WIDTH_PARAGRAPH in wide
+    assert _WIDTH_PARAGRAPH in narrow
+
+
+def test_table_element_is_registered_under_its_markdown_it_token():
+    assert TerminalFittedMarkdown.elements["table_open"] is TerminalFittedTableElement

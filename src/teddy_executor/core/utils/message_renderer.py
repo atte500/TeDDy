@@ -1,8 +1,8 @@
 """Render a communicating turn's Message body for a terminal."""
 
-from rich.console import Console
+from rich.console import Console, ConsoleOptions, RenderResult
 from rich.default_styles import DEFAULT_STYLES
-from rich.markdown import Markdown
+from rich.markdown import Markdown, TableElement
 from rich.segment import Segment, Segments
 from rich.style import Style
 from rich.syntax import Syntax
@@ -23,6 +23,45 @@ THEMATIC_BREAK = "---"
 # least half that width. No prose line holds a run anywhere near this long, so
 # this threshold identifies a rule without ever consulting the terminal width.
 THEMATIC_BREAK_RUN = PROSE_RENDER_WIDTH // 2
+
+
+class TerminalFittedTableElement(TableElement):
+    """Render a Markdown table at the terminal width, not the pinned prose width.
+
+    Rich measures every table column against the ``options.max_width`` it is
+    rendered with. Under the prose pin that budget is 10,000 columns, so a table
+    sizes to its content and a narrow terminal soft-wraps the emitted border and
+    cell lines mid-cell. The fit has to happen here, at render time, because a
+    table cannot be reflowed after print the way prose can: its borders and
+    aligned columns carry its meaning.
+
+    A container (blockquote, list item) hands its children a budget reduced by
+    its own gutter, so ``PROSE_RENDER_WIDTH - options.max_width`` is exactly the
+    width already spent in front of the table. Subtracting that from the terminal
+    width keeps the emitted line inside the viewport; taking the bare minimum of
+    the table's budget and the terminal width would ignore the gutter and
+    overflow by it.
+    """
+
+    def __rich_console__(
+        self, console: Console, options: ConsoleOptions
+    ) -> RenderResult:
+        consumed = PROSE_RENDER_WIDTH - options.max_width
+        fitted_width = max(1, console.width - consumed)
+        fitted = options.update_width(min(options.max_width, fitted_width))
+        for renderable in super().__rich_console__(console, fitted):
+            yield from console.render(renderable, fitted)
+
+
+class TerminalFittedMarkdown(Markdown):
+    """Markdown whose tables are fitted to the terminal width.
+
+    Rich dispatches an element by its raw ``markdown_it`` token type, so the
+    table override is keyed as ``table_open``; a ``"table"`` key is silently
+    ignored and the table keeps the pinned prose width.
+    """
+
+    elements = {**Markdown.elements, "table_open": TerminalFittedTableElement}
 
 
 def inline_code_theme() -> Theme:
@@ -48,13 +87,15 @@ def inline_code_theme() -> Theme:
 def render_message_body(body: str, console: Console) -> None:
     """Emit a Message body to ``console`` as prose and copy-pasteable fences.
 
-    Prose renders through ``Markdown`` so its syntax markers disappear, and is
-    laid out at an unbounded width so the terminal owns the fold: resizing the
-    terminal reflows the text instead of leaving it hard-wrapped at its print
-    width. Fenced blocks keep their own delimiter lines, are dimmed at the
-    boundary, and keep their bytes so a copied command runs unchanged. An empty
-    body prints one blank line, matching the newline the raw ``typer.secho``
-    path emits.
+    Prose renders through ``TerminalFittedMarkdown`` so its syntax markers
+    disappear, and is laid out at an unbounded width so the terminal owns the
+    fold: resizing the terminal reflows the text instead of leaving it
+    hard-wrapped at its print width. A table is the one block the terminal
+    cannot repair after print, so the table element fits it to the terminal
+    width at render time. Fenced blocks keep their own delimiter lines, are
+    dimmed at the boundary, and keep their bytes so a copied command runs
+    unchanged. An empty body prints one blank line, matching the newline the raw
+    ``typer.secho`` path emits.
     """
     segments = split_fenced_segments(body)
     if not segments:
@@ -79,7 +120,9 @@ def _emit_prose(content: str, console: Console) -> None:
     owns the fold.
     """
     options = console.options.update(max_width=PROSE_RENDER_WIDTH)
-    lines = console.render_lines(Markdown(content), options=options, pad=False)
+    lines = console.render_lines(
+        TerminalFittedMarkdown(content), options=options, pad=False
+    )
     lines = [_collapse_thematic_break(line) for line in lines]
     # A trailing blank line would double up with a following fence's lead-in.
     while lines and not _trim_trailing_blanks(lines[-1]):
