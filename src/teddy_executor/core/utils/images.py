@@ -68,6 +68,17 @@ def image_request_label(attachment: ImageAttachment) -> str:
     return f"{attachment.path}\n{image_reference_line(attachment)}"
 
 
+def image_unsupported_line(model: str) -> str:
+    """Render the degraded entry stating the model cannot inspect images.
+
+    A provider that rejected the image part degrades the turn instead of ending
+    the session: the entry keeps a one-line shape like the reference line it
+    replaces, and names the model that refused so a later switch to a
+    vision-capable model is a different, re-evaluated answer.
+    """
+    return f"--- IMAGE NOT SHOWN: model '{model}' cannot inspect images ---"
+
+
 def to_data_url(media_type: str, data: bytes) -> str:
     """Encode raw image bytes as a ``data:`` URL carrying ``media_type``."""
     encoded = base64.b64encode(data).decode("ascii")

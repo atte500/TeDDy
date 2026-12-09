@@ -1,0 +1,194 @@
+"""Degradation when the configured model cannot accept images.
+
+A provider that rejects an image part must degrade the turn rather than end the
+session: the rejecting model is recorded on the session, the affected entry is
+rewritten to state the model cannot inspect images, and the generation retries
+once without bytes. A later turn seeing the recorded model skips the image up
+front, and a different model re-evaluates because the fact is keyed by model.
+"""
+
+from __future__ import annotations
+
+import hashlib
+
+import pytest
+
+from teddy_executor.core.domain.models.exceptions import ImageInputUnsupportedError
+from teddy_executor.core.domain.models.planning_ports import PlanningPorts
+from teddy_executor.core.domain.models.project_context import (
+    ImageAttachment,
+    ProjectContext,
+)
+from teddy_executor.core.services.planning_service import PlanningService
+from teddy_executor.core.utils.images import (
+    image_reference_line,
+    image_request_label,
+    image_unsupported_line,
+)
+from tests.harness.setup.content_parts import (
+    ImagePart,
+    TextPart,
+    assert_content_parts,
+)
+from tests.harness.setup.png_fixture import build_minimal_png
+
+TURN_DIR = "turns/01"
+IMAGE_PATH = "artifacts/shop-open.png"
+HEADER = "HEADER"
+MODEL = "text-only-model"
+
+
+def _attachment(png: bytes) -> ImageAttachment:
+    return ImageAttachment(
+        path=IMAGE_PATH,
+        media_type="image/png",
+        width=4,
+        height=3,
+        byte_size=len(png),
+        digest="sha256:" + hashlib.sha256(png).hexdigest(),
+    )
+
+
+def _content(attachment: ImageAttachment) -> str:
+    return f"### [{IMAGE_PATH}](/{IMAGE_PATH})\n{image_reference_line(attachment)}"
+
+
+@pytest.fixture
+def service(  # noqa: PLR0913 - the fixtures are the whole turn's wiring
+    fake_llm_client,
+    mock_context_service,
+    mock_fs,
+    mock_prompt_manager,
+    mock_user_interactor,
+    mock_config,
+    mock_session_manager,
+):
+    ports = PlanningPorts(
+        context=mock_context_service,
+        llm=fake_llm_client,
+        fs=mock_fs,
+        config=mock_config,
+        prompts=mock_prompt_manager,
+        ui=mock_user_interactor,
+        session_manager=mock_session_manager,
+    )
+    return PlanningService(ports=ports)
+
+
+def _arrange(
+    mock_context_service,
+    mock_fs,
+    mock_prompt_manager,
+    meta: dict,
+) -> tuple[bytes, ImageAttachment]:
+    png = build_minimal_png(width=4, height=3)
+    attachment = _attachment(png)
+    mock_context_service.get_context.return_value = ProjectContext(
+        header=HEADER, content=_content(attachment), attachments=[attachment]
+    )
+    mock_fs.read_file_bytes.return_value = png
+    mock_prompt_manager.resolve_message.return_value = "describe it"
+    mock_prompt_manager.resolve_agent_metadata.return_value = (
+        "developer",
+        meta,
+        "meta.yaml",
+    )
+    mock_prompt_manager.fetch_system_prompt.return_value = "system-prompt"
+    mock_prompt_manager.log_telemetry.return_value = 0.0
+    return png, attachment
+
+
+def test_a_rejection_records_the_model_degrades_the_entry_and_retries_once(
+    service,
+    fake_llm_client,
+    mock_context_service,
+    mock_fs,
+    mock_prompt_manager,
+):
+    meta = {"cumulative_cost": 0.0, "model_override": MODEL}
+    png, attachment = _arrange(mock_context_service, mock_fs, mock_prompt_manager, meta)
+    fake_llm_client.enqueue_error(
+        ImageInputUnsupportedError("model rejects image input", model=MODEL)
+    )
+
+    service.generate_plan(
+        user_message="describe it", turn_dir=TURN_DIR, context_files={}
+    )
+
+    # The first request carried the image; the retry carried none.
+    assert len(fake_llm_client.completion_calls) == 2
+    assert_content_parts(
+        fake_llm_client.completion_calls[0]["messages"],
+        [
+            TextPart(f"{HEADER}\n{_content(attachment)}"),
+            TextPart(image_request_label(attachment)),
+            ImagePart(media_type="image/png", data=png),
+        ],
+    )
+    retry_content = fake_llm_client.completion_calls[1]["messages"][1]["content"]
+    assert isinstance(retry_content, str)
+    assert "data:image" not in retry_content
+
+    # The rejecting model is recorded on the session, once.
+    assert meta["images_unsupported"] == [MODEL]
+
+    # The written input.md states the model cannot inspect the image.
+    input_writes = [
+        call for call in mock_fs.write_file.call_args_list if "input.md" in call[0][0]
+    ]
+    assert image_unsupported_line(MODEL) in input_writes[-1][0][1]
+    assert image_reference_line(attachment) not in input_writes[-1][0][1]
+
+
+def test_a_recorded_model_skips_the_image_without_retrying(
+    service,
+    fake_llm_client,
+    mock_context_service,
+    mock_fs,
+    mock_prompt_manager,
+):
+    meta = {
+        "cumulative_cost": 0.0,
+        "model_override": MODEL,
+        "images_unsupported": [MODEL],
+    }
+    _arrange(mock_context_service, mock_fs, mock_prompt_manager, meta)
+
+    service.generate_plan(
+        user_message="describe it", turn_dir=TURN_DIR, context_files={}
+    )
+
+    assert len(fake_llm_client.completion_calls) == 1
+    content = fake_llm_client.completion_calls[0]["messages"][1]["content"]
+    assert isinstance(content, str)
+    assert image_unsupported_line(MODEL) in content
+    assert "data:image" not in content
+
+
+def test_a_different_model_re_evaluates_and_sends_the_image(
+    service,
+    fake_llm_client,
+    mock_context_service,
+    mock_fs,
+    mock_prompt_manager,
+):
+    meta = {
+        "cumulative_cost": 0.0,
+        "model_override": "gpt-4o",
+        "images_unsupported": ["some-other-model"],
+    }
+    png, attachment = _arrange(mock_context_service, mock_fs, mock_prompt_manager, meta)
+
+    service.generate_plan(
+        user_message="describe it", turn_dir=TURN_DIR, context_files={}
+    )
+
+    assert len(fake_llm_client.completion_calls) == 1
+    assert_content_parts(
+        fake_llm_client.completion_calls[0]["messages"],
+        [
+            TextPart(f"{HEADER}\n{_content(attachment)}"),
+            TextPart(image_request_label(attachment)),
+            ImagePart(media_type="image/png", data=png),
+        ],
+    )

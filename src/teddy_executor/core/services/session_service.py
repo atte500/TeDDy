@@ -633,8 +633,16 @@ class SessionService(ISessionManager):
             "creation_timestamp": self._time_service.now_utc().isoformat(),
         }
 
-        # Carry over LLM overrides and actual_model for display continuity
-        for key in ["model", "model_override", "actual_model", "provider"]:
+        # Carry over LLM overrides and actual_model for display continuity, and
+        # the session's recorded image-input rejections so a later turn never
+        # re-sends nor re-bills an image the model already refused.
+        for key in [
+            "model",
+            "model_override",
+            "actual_model",
+            "provider",
+            "images_unsupported",
+        ]:
             if key in current_meta:
                 meta[key] = current_meta[key]
 

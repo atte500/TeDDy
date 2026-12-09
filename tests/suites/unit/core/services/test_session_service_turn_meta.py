@@ -283,3 +283,37 @@ def test_initialize_meta_seeds_zeroed_usage_counters(service):
     assert meta["cached_tokens"] == 0
     assert meta["cumulative_prompt_tokens"] == 0
     assert meta["cumulative_cached_tokens"] == 0
+
+
+# --- image-input degradation fact carry-forward (Core deliverable) ---
+
+
+def test_next_turn_meta_carries_recorded_image_unsupported_models(
+    service, turn_repository
+):
+    """A model recorded as rejecting images stays recorded for the session."""
+    current_meta = {
+        "turn_id": "01",
+        "agent_name": "developer",
+        "cumulative_cost": 0.0,
+        "images_unsupported": ["text-only-model"],
+    }
+
+    service._persist_next_meta(TURN_DIR, "02", current_meta, 0.0)
+
+    persisted = turn_repository.load_meta(TURN_DIR)
+    assert persisted["images_unsupported"] == ["text-only-model"]
+
+
+def test_next_turn_meta_omits_images_unsupported_when_absent(service, turn_repository):
+    """A session that never degraded carries no empty degradation list."""
+    current_meta = {
+        "turn_id": "01",
+        "agent_name": "developer",
+        "cumulative_cost": 0.0,
+    }
+
+    service._persist_next_meta(TURN_DIR, "02", current_meta, 0.0)
+
+    persisted = turn_repository.load_meta(TURN_DIR)
+    assert "images_unsupported" not in persisted

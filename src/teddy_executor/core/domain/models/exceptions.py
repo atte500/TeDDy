@@ -17,6 +17,20 @@ class ImageFormatError(TeddyError):
     """Raised when an image payload cannot be recognized or measured."""
 
 
+class ImageInputUnsupportedError(TeddyError):
+    """Raised when a provider rejects an image content part.
+
+    The error names the rejecting model so the session can record that model as
+    unable to accept images, degrade the affected entry, and retry without
+    bytes. Keying on the model lets a later switch to a vision-capable model be
+    re-evaluated instead of staying sticky.
+    """
+
+    def __init__(self, message: str, model: str):
+        super().__init__(message)
+        self.model = model
+
+
 class SearchTextNotFoundError(ValueError):
     """Exception for when search text is not found during an edit operation."""
 

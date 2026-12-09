@@ -36,9 +36,19 @@ class FakeLlmClient(ILlmClient):
         self._completion_content = completion_content
         self.usage_calls: List[Any] = []
         self.completion_calls: List[Dict[str, Any]] = []
+        self._errors: List[Exception] = []
 
     def enqueue_usage(self, usage: TokenUsage) -> None:
         self._usages.append(usage)
+
+    def enqueue_error(self, error: Exception) -> None:
+        """Queue ``error`` for the next completion call to raise.
+
+        Lets a test drive the ``ImageInputUnsupportedError`` degradation path
+        deterministically through the real double, then observe the retried,
+        text-only request in ``completion_calls``.
+        """
+        self._errors.append(error)
 
     def get_completion(
         self,
@@ -55,6 +65,8 @@ class FakeLlmClient(ILlmClient):
                 "kwargs": kwargs,
             }
         )
+        if self._errors:
+            raise self._errors.pop(0)
         return SimpleNamespace(
             choices=[
                 SimpleNamespace(

@@ -1,8 +1,15 @@
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 from teddy_executor.core.domain.models import ProjectContext
+from teddy_executor.core.domain.models.exceptions import ImageInputUnsupportedError
 from teddy_executor.core.ports.outbound.llm_client import MessageContent
-from teddy_executor.core.utils.images import image_request_label, to_data_url
+from teddy_executor.core.utils.images import (
+    image_reference_line,
+    image_request_label,
+    image_unsupported_line,
+    to_data_url,
+)
 from teddy_executor.core.domain.models.config_schema import (
     resolve_agent_llm_overrides,
     resolve_effective_model,
@@ -144,22 +151,11 @@ class PlanningService(IPlanningUseCase):
         )
 
         # Context is purely project state (including initial_request.md via session.context).
-        full_context = f"{context.header}\n{context.content}"
-        messages = [
-            {"role": "system", "content": system_prompt},
-            {
-                "role": "user",
-                "content": self._build_user_content(full_context, context),
-            },
-        ]
-
-        self._file_system_manager.write_file(
-            (turn_path / "input.md").as_posix(), full_context
-        )
-
-        response, token_count, plan_content, turn_cost = (
-            self._run_interruptible_generation(
-                messages,
+        response, token_count, plan_content, turn_cost, context = (
+            self._run_generation_with_image_fallback(
+                turn_path,
+                system_prompt,
+                context,
                 model,
                 meta,
                 llm_overrides,
@@ -392,6 +388,130 @@ class PlanningService(IPlanningUseCase):
                 }
             )
         return content
+
+    def _build_messages(
+        self, system_prompt: str, full_context: str, context: ProjectContext
+    ) -> list[Dict[str, Any]]:
+        """Assemble the request messages from the system prompt and user content."""
+        return [
+            {"role": "system", "content": system_prompt},
+            {
+                "role": "user",
+                "content": self._build_user_content(full_context, context),
+            },
+        ]
+
+    def _prepare_generation_request(
+        self,
+        turn_path: Path,
+        system_prompt: str,
+        full_context: str,
+        context: ProjectContext,
+    ) -> list[Dict[str, Any]]:
+        """Record the payload as this turn's ``input.md`` and build the messages.
+
+        Writing the file before the call keeps the exact payload the request
+        carried even when generation fails, and building the messages from the
+        same ``full_context`` keeps the recorded file and the sent request
+        identical by construction — so the up-front-degraded path and the
+        catch-and-retry path cannot drift apart.
+        """
+        self._file_system_manager.write_file(
+            (turn_path / "input.md").as_posix(), full_context
+        )
+        return self._build_messages(system_prompt, full_context, context)
+
+    def _run_generation_with_image_fallback(  # noqa: PLR0913 - the call inputs are already resolved in generate_plan; a parameter object would only relocate the same fields
+        self,
+        turn_path: Path,
+        system_prompt: str,
+        context: ProjectContext,
+        model: str,
+        meta: Dict[str, Any],
+        llm_overrides: Optional[Dict[str, Any]],
+        *,
+        agent_name: str,
+        hold_wait: bool = False,
+    ) -> tuple[Any, int, str, float, ProjectContext]:
+        """Generate the turn, degrading image input instead of ending the session.
+
+        A model the session already recorded as rejecting images is degraded
+        before the request is built, so a later turn neither re-sends nor
+        re-bills the bytes. If the provider rejects the image part, the rejecting
+        model is recorded once, each affected entry is rewritten to the degraded
+        statement, the bytes are dropped, and the text-only request is retried
+        exactly once. The returned context is the one actually recorded, so the
+        caller reports the degraded payload rather than the refused one.
+        """
+        full_context = f"{context.header}\n{context.content}"
+
+        if self._model_rejects_images(meta, model) and context.attachments:
+            full_context, context = self._degrade_image_context(
+                full_context, context, model
+            )
+
+        messages = self._prepare_generation_request(
+            turn_path, system_prompt, full_context, context
+        )
+
+        try:
+            response, token_count, plan_content, turn_cost = (
+                self._run_interruptible_generation(
+                    messages,
+                    model,
+                    meta,
+                    llm_overrides,
+                    agent_name=agent_name,
+                    hold_wait=hold_wait,
+                )
+            )
+        except ImageInputUnsupportedError:
+            self._record_images_unsupported(meta, model)
+            full_context, context = self._degrade_image_context(
+                full_context, context, model
+            )
+            messages = self._prepare_generation_request(
+                turn_path, system_prompt, full_context, context
+            )
+            response, token_count, plan_content, turn_cost = (
+                self._run_interruptible_generation(
+                    messages,
+                    model,
+                    meta,
+                    llm_overrides,
+                    agent_name=agent_name,
+                    hold_wait=hold_wait,
+                )
+            )
+
+        return response, token_count, plan_content, turn_cost, context
+
+    def _model_rejects_images(self, meta: Dict[str, Any], model: str) -> bool:
+        """Return True when the session recorded ``model`` as rejecting images."""
+        return model in meta.get("images_unsupported", [])
+
+    def _record_images_unsupported(self, meta: Dict[str, Any], model: str) -> None:
+        """Record ``model`` as unable to accept images, once per session."""
+        recorded = meta.setdefault("images_unsupported", [])
+        if model not in recorded:
+            recorded.append(model)
+
+    def _degrade_image_context(
+        self, full_context: str, context: ProjectContext, model: str
+    ) -> tuple[str, ProjectContext]:
+        """Rewrite each image reference to a degraded line and drop the bytes.
+
+        The agent would otherwise keep seeing the reference line for an image it
+        cannot inspect, so each occurrence is replaced with the statement naming
+        the model that refused, and the attachments are removed so the next
+        ``_build_user_content`` emits a plain text request.
+        """
+        degraded = full_context
+        for attachment in context.attachments:
+            degraded = degraded.replace(
+                image_reference_line(attachment), image_unsupported_line(model)
+            )
+        return degraded, replace(context, attachments=[])
 
     def _display_telemetry(
         self,
