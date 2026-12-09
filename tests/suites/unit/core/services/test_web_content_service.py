@@ -23,6 +23,10 @@ OTHER_URL = "https://example.com/other.pdf"
 SESSION_ROOT = ".teddy/sessions/demo/first"
 TEN_LINE_BODY = "\n".join(f"line {index}" for index in range(1, 11))
 BARRIER_TIMEOUT_SECONDS = 5
+# The exact shape the scraper adapter raises: host first, then the cause.
+ADAPTER_REASON = (
+    "example.com: the proxy refused the request (ProxyError: proxy unavailable)"
+)
 
 
 class _BudgetConfig:
@@ -170,6 +174,45 @@ def test_a_fresh_failure_is_recorded_and_raised_with_its_reason():
     assert cache.merge_calls == [
         (SESSION_ROOT, {PDF_URL: CachedWebContent.of_failure("not a pdf")})
     ]
+
+
+def test_fetch_one_reraises_the_adapter_host_prefixed_reason_verbatim():
+    """The adapter's host-prefixed reason reaches the single-URL READ unchanged.
+
+    The scraper raises ``WebContentFetchError`` whose message leads with the
+    host; the coordinator records and re-raises that same message rather than
+    rewriting it, so a single-URL READ fails loudly naming the host and cause.
+    """
+    failure = WebContentFetchError(ADAPTER_REASON, url=PDF_URL)
+    scraper = FakeWebScraper(failures={PDF_URL: failure})
+    cache = FakeWebContentCache()
+
+    with pytest.raises(WebContentFetchError) as excinfo:
+        _service(scraper, cache).fetch_one(PDF_URL, session_root=SESSION_ROOT)
+
+    assert str(excinfo.value) == ADAPTER_REASON
+    assert excinfo.value.url == PDF_URL
+    assert cache.merge_calls == [
+        (SESSION_ROOT, {PDF_URL: CachedWebContent.of_failure(ADAPTER_REASON)})
+    ]
+
+
+def test_fetch_many_records_the_adapter_host_prefixed_reason_verbatim():
+    """Assembly records the adapter's host-prefixed reason for the payload marker.
+
+    A batch fetch keeps the reason as the failure outcome, so the payload's
+    ``--- FETCH FAILED: <reason> ---`` marker states the host and the cause the
+    adapter reported rather than a generic message, and punctuation plus the
+    parenthesised detail survive the single-line collapse.
+    """
+    failure = WebContentFetchError(ADAPTER_REASON, url=PDF_URL)
+    scraper = FakeWebScraper(failures={PDF_URL: failure})
+    cache = FakeWebContentCache()
+
+    outcomes = _service(scraper, cache).fetch_many([PDF_URL], session_root=SESSION_ROOT)
+
+    assert outcomes == {PDF_URL: CachedWebContent.of_failure(ADAPTER_REASON)}
+    assert scraper.calls == [(PDF_URL, {})]
 
 
 def test_a_blank_extraction_is_recorded_and_raised_as_a_stated_failure():
