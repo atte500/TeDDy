@@ -43,6 +43,9 @@ from tests.harness.setup.mocking import register_mock
 
 AWAITING_TURN = ".teddy/sessions/20260417_120000-feature/01"
 AGENT_MESSAGE = "Hi there! How are you doing today?"
+# The turn's meta.yaml carries `agent_name: assistant`, so the stop-again
+# re-print names the persona that authored the message, not the product.
+PERSONA_FRAME = "--- MESSAGE from Assistant ---"
 PLAN_CONTENT = "# Greet User and Check In\n\n## Action Plan\n\n### MESSAGE\n..."
 META_CONTENT = "agent_name: assistant\nturn_cost: 0.25\n"
 FORMATTED_REPORT = (
@@ -160,19 +163,13 @@ class TestPipelineNoMessageStopAgain:
         manager._user_interactor.display_message.assert_not_called()
         rendered = [call[0] for call in self.secho_calls]
         assert "Greet User and Check In" in rendered, rendered
-        frame_calls = [
-            call for call in self.secho_calls if call[0] == "--- MESSAGE from TeDDy ---"
-        ]
+        frame_calls = [call for call in self.secho_calls if call[0] == PERSONA_FRAME]
         assert len(frame_calls) == 1, rendered
         assert frame_calls[0][1].get("fg") == typer.colors.CYAN, frame_calls
         assert AGENT_MESSAGE in rendered, rendered
         # The status header precedes the framing, which precedes the body.
-        assert rendered.index("Greet User and Check In") < rendered.index(
-            "--- MESSAGE from TeDDy ---"
-        )
-        assert rendered.index("--- MESSAGE from TeDDy ---") < rendered.index(
-            AGENT_MESSAGE
-        )
+        assert rendered.index("Greet User and Check In") < rendered.index(PERSONA_FRAME)
+        assert rendered.index(PERSONA_FRAME) < rendered.index(AGENT_MESSAGE)
         # Assert: no interactive prompt on the pipeline path.
         manager._user_interactor.ask_question.assert_not_called()
         # Assert: the synthesized message-turn report is returned so the

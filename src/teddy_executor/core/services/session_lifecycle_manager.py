@@ -466,7 +466,15 @@ class SessionLifecycleManager:
             )
             content = str(message_logs[0].params.get("content", ""))
             _print_header_bar(plan, True)
-            _print_message_from_teddy(content)
+            turn_agent_name = turn_meta.get("agent_name")
+            _print_message_from_teddy(
+                content,
+                agent_name=(
+                    turn_agent_name
+                    if isinstance(turn_agent_name, str) and turn_agent_name.strip()
+                    else None
+                ),
+            )
             return (session_name, report)
         if not reply:
             self._user_interactor.display_message(

@@ -357,7 +357,7 @@ def test_resume_pipeline_without_message_stays_awaiting(tmp_path, monkeypatch):
         "initial pipeline stop (Bug 54 / defect 4a)."
     )
     assert start_output.count("--- MESSAGE from Assistant ---") == 1
-    assert resume_output.count("--- MESSAGE from TeDDy ---") == 1
+    assert resume_output.count("--- MESSAGE from Assistant ---") == 1
     assert "Hi! How are you?" in resume_output
     # No turn 02, no finalization, awaiting flag preserved.
     assert not (session_dir / "02").exists()
