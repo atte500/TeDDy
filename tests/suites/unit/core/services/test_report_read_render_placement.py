@@ -10,9 +10,11 @@ ONCE in the generated execution report, in both session and non-session
   entry, with no ``## Resource Contents`` section and no note.
 - Failed action with content: rendered under ``## Resource Contents``
   (non-session only).
-- URL READ (any param alias): its body and fetch outcome already reach the
-  agent through ``input.md``, so the report entry is status-only — never a body
-  dump, never a rendered summary, never the "Up-to-date contents" note.
+- URL READ (any param alias): rendered like a full READ — its body renders under
+  ``## Resource Contents`` in non-session mode and is suppressed in session mode
+  (where the body reaches the agent through ``input.md``). A failed URL fetch
+  reports SUCCESS with an error sentence in the body slot; that sentence is not
+  page content, so the entry stays status-only.
 """
 
 from datetime import datetime, timezone
@@ -150,29 +152,30 @@ def test_failed_line_scoped_read_renders_no_cap_hint():
     assert "Omit 'Lines'" not in output
 
 
-def test_url_read_success_renders_status_only_in_session_mode():
-    output = _format([_url_read_log(CONTENT)], is_session=True)
-    assert SENTINEL not in output
-    assert "## Resource Contents" not in output
-    assert "Up-to-date contents" not in output
+def test_url_read_success_renders_in_resource_contents_in_execute_mode():
+    output = _format([_url_read_log(CONTENT)], is_session=False)
+    assert output.count(SENTINEL) == 1
+    assert "## Resource Contents" in output
+    assert "Up-to-date contents are provided under `Resource Contents`" in output
     assert "Fetched:" not in output
     assert "- **Status:** SUCCESS" in output
 
 
-def test_url_read_success_renders_status_only_in_execute_mode():
-    output = _format([_url_read_log(CONTENT)], is_session=False)
+def test_url_read_success_renders_no_body_in_session_mode():
+    output = _format([_url_read_log(CONTENT)], is_session=True)
     assert SENTINEL not in output
     assert "## Resource Contents" not in output
-    assert "Up-to-date contents" not in output
+    # The note is intentional: the body lives in input.md's Resource Contents.
+    assert "Up-to-date contents are provided under `Resource Contents`" in output
     assert "Fetched:" not in output
     assert "- **Status:** SUCCESS" in output
 
 
 @pytest.mark.parametrize("target_key", ["Resource", "resource", "path", "File Path"])
-def test_url_read_target_is_excluded_from_dump_under_every_param_alias(target_key):
+def test_url_read_target_renders_under_every_param_alias_in_execute_mode(target_key):
     output = _format([_url_read_log(CONTENT, target_key)], is_session=False)
-    assert SENTINEL not in output
-    assert "## Resource Contents" not in output
+    assert output.count(SENTINEL) == 1
+    assert "## Resource Contents" in output
 
 
 def test_url_read_failure_renders_status_only_in_session_mode():

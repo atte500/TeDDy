@@ -125,10 +125,14 @@
     {% set is_line_scoped_read = is_read and (log.params or {}).get('lines') %}
     {% set read_target = (log.params or {}).get('File Path') or (log.params or {}).get('Resource') or (log.params or {}).get('resource') or (log.params or {}).get('path') %}
     {% set is_url_read = is_read and read_target and (read_target.startswith('http://') or read_target.startswith('https://')) %}
+    {% set content_text = log.details.content if log.details.content is string else '' %}
+    {% set is_failed_url_read = is_url_read and content_text.startswith('Error: Failed to fetch URL') %}
 
-    {% if is_url_read %}
-      {# A URL read's body and fetch outcome already reach the agent through
-         input.md, so the report never dumps the body nor repeats the outcome. #}
+    {% if is_failed_url_read %}
+      {# A failed URL fetch reports SUCCESS with an error sentence in the body
+         slot (READ status stays SUCCESS by design). That sentence is not page
+         content, so it never enters the dump; the reason already reaches the
+         agent through input.md's FETCH FAILED marker. #}
     {% elif is_failure or (is_read and is_success and not is_line_scoped_read) %}
       {% set report_ns.resource_logs = report_ns.resource_logs + [log] %}
     {% elif is_line_scoped_read and is_success %}
