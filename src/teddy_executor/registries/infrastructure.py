@@ -126,13 +126,21 @@ def register_infrastructure(container: punq.Container) -> None:
         scope=punq.Scope.transient,
     )
 
+    # Documented exception to the transient convention: one process owns one
+    # terminal, so the SAME adapter (and thus the SAME WaitingIndicator) must
+    # serve the whole session funnel. The planner opens the transient wait while
+    # the session orchestrator and lifecycle funnel erase it after the plan
+    # header prints. Under a transient scope each resolve builds a fresh adapter
+    # with its own private indicator, so that erase lands on a closed region and
+    # the held wait leaks under the printed header in production. Mirrors the
+    # InterruptGuard / IQuitKeyListener process-global singleton precedent.
     container.register(
         IUserInteractor,
         factory=lambda: ConsoleInteractorAdapter(
             system_env=container.resolve(ISystemEnvironment),
             config_service=container.resolve(IConfigService),
         ),
-        scope=punq.Scope.transient,
+        scope=punq.Scope.singleton,
     )
 
     container.register(

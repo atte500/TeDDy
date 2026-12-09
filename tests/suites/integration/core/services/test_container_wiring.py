@@ -126,3 +126,27 @@ def test_composition_root_embeds_a_local_pdf_as_extracted_text(monkeypatch, tmp_
 
     assert "Quarterly Report" in context.content
     assert "--- FILE NOT FOUND ---" not in context.content
+
+
+def test_container_shares_one_interactor_across_the_session_funnel(container):
+    """One interactor (and thus one WaitingIndicator) serves the whole funnel.
+
+    The planner opens the transient wait; the session orchestrator erases it
+    after the header. Both must reach the SAME adapter, or the erase lands on a
+    closed indicator and the held region leaks under the printed header in
+    production. A single-instance mock in the harness hides a transient scope,
+    so this pins the real composition graph instead.
+    """
+    from teddy_executor.core.domain.models.planning_ports import (
+        PlanningPorts,
+        SessionPorts,
+    )
+    from teddy_executor.core.ports.outbound.user_interactor import IUserInteractor
+
+    shared = container.resolve(IUserInteractor)
+    planning_ui = container.resolve(PlanningPorts).ui
+    session_ui = container.resolve(SessionPorts).user_interactor
+
+    assert container.resolve(IUserInteractor) is shared
+    assert planning_ui is shared
+    assert session_ui is shared
