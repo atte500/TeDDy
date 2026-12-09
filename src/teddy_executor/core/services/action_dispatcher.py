@@ -76,6 +76,7 @@ class ActionDispatcher:
 
         params.pop("expected_outcome", None)
         params.pop("Description", None)
+        params.pop("allow_missing", None)
 
         # Filter out internal metadata keys (convention: starts with 'metadata_')
         clean_params = {
@@ -123,6 +124,31 @@ class ActionDispatcher:
                 status = ActionStatus.FAILURE
         return result, status
 
+    def _tolerated_absent_target(self, action_data: ActionData) -> Optional[str]:
+        """Returns the target path when an Allow Missing action's target is absent.
+
+        READ, MOVE, and DELETE tolerate an absent target only under the Allow
+        Missing flag. A URL READ is a fetch, not a local path, so it keeps its
+        fetch-failure path and is never treated as an absent local target.
+        """
+        if not action_data.params.get("allow_missing"):
+            return None
+
+        target_key = {"READ": "resource", "MOVE": "source", "DELETE": "path"}.get(
+            action_data.type.upper()
+        )
+        if target_key is None:
+            return None
+
+        target = action_data.params.get(target_key)
+        if not isinstance(target, str) or not target:
+            return None
+        if target_key == "resource" and target.startswith(("http://", "https://")):
+            return None
+        if self._file_system_manager.path_exists(target):
+            return None
+        return target
+
     def dispatch_and_execute(
         self,
         action_data: ActionData,
@@ -149,6 +175,14 @@ class ActionDispatcher:
             "modified": action_data.modified,
             "modified_fields": action_data.modified_fields,
         }
+
+        skipped_target = self._tolerated_absent_target(action_data)
+        if skipped_target is not None:
+            log_data["status"] = ActionStatus.SKIPPED
+            log_data["details"] = f"Target does not exist: {skipped_target}"
+            if not is_message_action:
+                logger.info("SKIPPED")
+            return ActionLog(**log_data)
 
         try:
             execution_params = self._prepare_execution_params(action_data)

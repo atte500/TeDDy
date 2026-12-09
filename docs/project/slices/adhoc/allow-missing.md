@@ -70,7 +70,7 @@ And the report names why the file was absent
 - [x] **Migration** - Inject `IFileSystemManager` into `ActionDispatcher` and update every direct construction site (the container registration plus the four test sites across three files), so the execution seam can test for absence without a behavioural change.
 - [x] **Core** - Parse `Allow Missing` on READ, MOVE, and DELETE and coerce it to a boolean through the shared `coerce_action_params` helper.
 - [x] **Core** - Make `ReadActionValidator`, `MoveActionValidator`, and `DeleteActionValidator` treat an absent target as acceptable when `Allow Missing` is set, while leaving every other guard (directory, destination-exists, non-empty directory, path safety) hard.
-- [ ] **Core** - Make `ActionDispatcher` map an absent target to a `SKIPPED` log carrying the missing path as its reason, pop `Allow Missing` before dispatch so it never reaches an adapter, and leave a URL READ to its fetch-failure path.
+- [x] **Core** - Make `ActionDispatcher` map an absent target to a `SKIPPED` log carrying the missing path as its reason, pop `Allow Missing` before dispatch so it never reaches an adapter, and leave a URL READ to its fetch-failure path.
 - [ ] **Core** - Pin, with a regression test, that a skipped READ's target is excluded from the next turn's context.
 - [ ] **Migration** - Amend `plan-format.md`, `plan-format-validation.md`, and `MRP.md` so the documented contract states the parameter beside the rule it relaxes.
 
@@ -108,6 +108,13 @@ No new Interface or Wiring deliverable exists: the capability reuses `IFileSyste
 - `DeleteActionValidator` returns `[]` for a tolerated absence (there is no directory to inspect), while the non-empty-directory guard still runs whenever the path exists.
 - The required-parameter checks (MOVE `Source`, DELETE `Path`) are untouched, so a malformed action fails regardless of `allow_missing`.
 - New coverage lives in `tests/suites/unit/core/services/test_validator_allow_missing.py`; it constructs each validator directly with the shared `mock_fs` fixture and covers only the tolerance plus the guards that must stay hard while the flag is set, leaving the strict-default failures to their existing files.
+
+### Deliverable 4 — Dispatcher skip notes
+
+- `ActionDispatcher.dispatch_and_execute` now consults `_tolerated_absent_target` before building execution params: when an `allow_missing` action's target is a local path that does not exist, it returns a `SKIPPED` `ActionLog` whose `details` names the missing path (`Target does not exist: <path>`) and the adapter is never reached.
+- A URL READ is exempted from the check and keeps its fetch-failure path; a required target (no flag) still dispatches, so the flag alone gates the skip.
+- `_prepare_execution_params` pops `allow_missing` so it never leaks into an adapter call; the log params still carry it for the report, where the generic parameter render loop shows it.
+- Coverage lives in `tests/suites/unit/core/services/test_action_dispatcher_allow_missing.py`, using a recording factory stub (asserting `create_action` is never called for a skip) and the shared `mock_fs` fixture for existence.
 
 ## Verification
 
