@@ -33,6 +33,13 @@ class MarkdownPlanBuilder:
         dest = path if path.startswith("/") else f"/{path}"
         return f"[{path}]({dest})"
 
+    @staticmethod
+    def _render_flag(value: Union[bool, str]) -> str:
+        """Renders a boolean flag as inline code. A caller-supplied string is
+        preserved verbatim so its capitalisation reaches the parser unchanged."""
+        rendered = value if isinstance(value, str) else str(value).lower()
+        return f"`{rendered}`"
+
     def add_action(
         self,
         action_type: str,
@@ -66,8 +73,11 @@ class MarkdownPlanBuilder:
         resource: str,
         description: str = "Reading resource",
         key: str = "Resource",
+        allow_missing: Optional[Union[bool, str]] = None,
     ):
         params = {key: self._path_link(resource), "Description": description}
+        if allow_missing is not None:
+            params["Allow Missing"] = self._render_flag(allow_missing)
         return self.add_action("READ", params)
 
     def add_edit(
@@ -143,6 +153,7 @@ class MarkdownPlanBuilder:
         source: str,
         destination: str,
         description: str = "Moving path",
+        allow_missing: Optional[Union[bool, str]] = None,
     ):
         """Adds a MOVE action. Both paths render as root-relative links."""
         params = {
@@ -150,6 +161,8 @@ class MarkdownPlanBuilder:
             "Destination": self._path_link(destination),
             "Description": description,
         }
+        if allow_missing is not None:
+            params["Allow Missing"] = self._render_flag(allow_missing)
         return self.add_action("MOVE", params)
 
     def add_delete(
@@ -157,6 +170,7 @@ class MarkdownPlanBuilder:
         path: str,
         recursive: Optional[Union[bool, str]] = None,
         description: str = "Deleting path",
+        allow_missing: Optional[Union[bool, str]] = None,
     ):
         """
         Adds a DELETE action. ``recursive`` is omitted when None so the parser
@@ -167,6 +181,8 @@ class MarkdownPlanBuilder:
         params: Dict[str, Any] = {"Path": self._path_link(path)}
         if recursive is not None:
             params["Recursive"] = f"`{str(recursive).lower()}`"
+        if allow_missing is not None:
+            params["Allow Missing"] = self._render_flag(allow_missing)
         params["Description"] = description
         return self.add_action("DELETE", params)
 

@@ -68,7 +68,7 @@ And the report names why the file was absent
 ## Deliverables
 
 - [x] **Migration** - Inject `IFileSystemManager` into `ActionDispatcher` and update every direct construction site (the container registration plus the four test sites across three files), so the execution seam can test for absence without a behavioural change.
-- [ ] **Core** - Parse `Allow Missing` on READ, MOVE, and DELETE and coerce it to a boolean through the shared `coerce_action_params` helper.
+- [x] **Core** - Parse `Allow Missing` on READ, MOVE, and DELETE and coerce it to a boolean through the shared `coerce_action_params` helper.
 - [ ] **Core** - Make `ReadActionValidator`, `MoveActionValidator`, and `DeleteActionValidator` treat an absent target as acceptable when `Allow Missing` is set, while leaving every other guard (directory, destination-exists, non-empty directory, path safety) hard.
 - [ ] **Core** - Make `ActionDispatcher` map an absent target to a `SKIPPED` log carrying the missing path as its reason, pop `Allow Missing` before dispatch so it never reaches an adapter, and leave a URL READ to its fetch-failure path.
 - [ ] **Core** - Pin, with a regression test, that a skipped READ's target is excluded from the next turn's context.
@@ -95,6 +95,11 @@ No new Interface or Wiring deliverable exists: the capability reuses `IFileSyste
 ### Deliverable 1 — Migration notes
 
 - `ActionDispatcher.__init__` now takes `file_system_manager: IFileSystemManager`, injected but not yet consulted (the absence check lands in the dispatcher deliverable). The container registration auto-wires it because `IFileSystemManager` is already registered, so only the four direct-construction test sites needed edits: `test_action_dispatcher_move_delete.py` (both tests, reusing the existing `mock_fs` fixture), `test_pipeline_message_break.py` (reusing its local `Mock(spec=IFileSystemManager)`), and `test_action_dispatcher_interrupted_status.py` (gaining a hand-rolled `_StubFileSystem`).
+
+### Deliverable 2 — Parse notes
+
+- `parse_resource_action` (serves READ), `parse_move_action`, and `parse_delete_action` now map the `Allow Missing` metadata key to `allow_missing` through each strategy's `text_key_map`, then coerce it with the shared `coerce_action_params(..., {"allow_missing": bool})`. `_coerce_bool` treats any capitalisation of `true` as true, satisfying the boolean-spelling edge case without adding a fourth hand-rolled coercer.
+- The harness `MarkdownPlanBuilder.add_read`/`add_move`/`add_delete` gained an optional `allow_missing` flagged through a shared `_render_flag` helper, so a caller-supplied string (e.g. `TRUE`) reaches the parser verbatim for the capitalisation test.
 
 ## Verification
 
