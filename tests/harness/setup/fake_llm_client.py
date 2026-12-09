@@ -42,7 +42,7 @@ class FakeLlmClient(ILlmClient):
 
     def get_completion(
         self,
-        messages: List[Dict[str, str]],
+        messages: List[Dict[str, Any]],
         model: Optional[str] = None,
         llm_overrides: Optional[Mapping[str, Any]] = None,
         **kwargs: Any,
@@ -66,7 +66,7 @@ class FakeLlmClient(ILlmClient):
         )
 
     def get_token_count(
-        self, messages: List[Dict[str, str]], model: Optional[str] = None
+        self, messages: List[Dict[str, Any]], model: Optional[str] = None
     ) -> int:
         return 0
 
