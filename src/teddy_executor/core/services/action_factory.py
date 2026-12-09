@@ -2,9 +2,17 @@ import logging
 from typing import TYPE_CHECKING, Any, Callable, Dict, Optional
 
 from teddy_executor.core.domain.models.action_ports import ActionPorts
+from teddy_executor.core.domain.models.exceptions import ImageFormatError
 from teddy_executor.core.domain.models.plan import DEFAULT_SIMILARITY_THRESHOLD
 from teddy_executor.core.services.action_dispatcher import IAction, IActionFactory
 from teddy_executor.core.services.parser_infrastructure import coerce_param
+from teddy_executor.core.utils.images import (
+    build_image_attachment,
+    image_reference_line,
+    is_animated_gif,
+    is_image_source,
+    sniff_media_type,
+)
 from teddy_executor.core.utils.pdf import cap_extracted_text, is_pdf_source
 
 if TYPE_CHECKING:
@@ -69,26 +77,38 @@ class ActionFactory(IActionFactory):
         safe_params = params or {}
         resource = safe_params.get("resource", safe_params.get("path", ""))
         if resource.startswith("http"):
-            fetch = self._url_fetcher(session_root)
+            return self._create_web_read_action(session_root)
+        return self._create_local_read_action(resource, safe_params, params)
 
-            # Return a wrapper instead of monkeypatching the adapter
-            class WebReadAction:
-                def __init__(self, fetcher):
-                    self._fetcher = fetcher
+    def _create_web_read_action(self, session_root: Optional[str]) -> IAction:
+        """Builds a READ handler that fetches a remote URL through the cache."""
+        fetch = self._url_fetcher(session_root)
 
-                def execute(self, **kwargs: Any) -> Any:
-                    try:
-                        return self._fetcher(kwargs["path"])
-                    except Exception as e:
-                        logging.getLogger(__name__).debug(
-                            "Failed to fetch URL '%s': %s", kwargs.get("path"), e
-                        )
-                        return f"Error: Failed to fetch URL ({e})"
+        # Return a wrapper instead of monkeypatching the adapter
+        class WebReadAction:
+            def __init__(self, fetcher):
+                self._fetcher = fetcher
 
-            return WebReadAction(fetch)
+            def execute(self, **kwargs: Any) -> Any:
+                try:
+                    return self._fetcher(kwargs["path"])
+                except Exception as e:
+                    logging.getLogger(__name__).debug(
+                        "Failed to fetch URL '%s': %s", kwargs.get("path"), e
+                    )
+                    return f"Error: Failed to fetch URL ({e})"
 
+        return WebReadAction(fetch)
+
+    def _create_local_read_action(
+        self, resource: str, safe_params: dict, params: Optional[dict]
+    ) -> IAction:
+        """Builds a READ handler for a local resource by the kind it names."""
         if is_pdf_source(resource):
             return self._create_pdf_read_action()
+
+        if is_image_source(resource):
+            return self._create_image_read_action()
 
         if safe_params.get("lines"):
             # Lines-aware read: use read_raw_file (bypass truncation) and extract range
@@ -140,6 +160,29 @@ class ActionFactory(IActionFactory):
                 return cap_extracted_text(text, max_lines)
 
         return PdfReadAction()
+
+    def _create_image_read_action(self) -> IAction:
+        """Builds a READ handler that names a local raster image's identity.
+
+        The action's output is the same one-line reference the next turn's
+        contents entry renders, so the execution report states which image was
+        inspected without carrying any image bytes. A multi-frame GIF is
+        rejected because a vision model silently uses only its first frame.
+        """
+        fs = self._file_system_manager
+
+        class ImageReadAction:
+            def execute(self, **kwargs: Any) -> Any:
+                path = kwargs.get("path", kwargs.get("resource", ""))
+                data = fs.read_file_bytes(path=path)
+                if sniff_media_type(data) == "image/gif" and is_animated_gif(data):
+                    raise ImageFormatError(
+                        f"'{path}' is an animated GIF; supply a still frame so "
+                        "the image can be inspected."
+                    )
+                return image_reference_line(build_image_attachment(path, data))
+
+        return ImageReadAction()
 
     def _resolve_read_max_lines(self) -> Optional[int]:
         """Resolves the shared ``read.max_lines`` budget, or ``None`` when unset."""
