@@ -32,7 +32,7 @@ def test_web_scraper_contract_is_implemented_by_adapter():
     assert isinstance(scraper, WebScraper)
 
 
-def test_web_scraper_disables_high_recall_flags():
+def test_web_scraper_first_pass_uses_strict_recall_with_comments():
     # Arrange
     adapter = WebScraperAdapter()
 
@@ -46,15 +46,16 @@ def test_web_scraper_disables_high_recall_flags():
     # Act
     adapter.get_content("http://example.com")
 
-    # Assert
+    # Assert: a successful first pass uses strict recall (favor_recall=False, so
+    # no retry fires) while still requesting comment sections.
     mock_trafilatura.extract.assert_called_once_with(
         "<html>Dummy</html>",
         url="http://example.com",
         output_format="markdown",
         include_links=True,
         include_formatting=True,
-        favor_recall=False,  # Must be False
-        include_comments=False,  # Must be False
+        favor_recall=False,  # Strict first pass; favor_recall=True is the retry only
+        include_comments=True,  # Comment sections reach the model
         include_tables=True,
     )
 

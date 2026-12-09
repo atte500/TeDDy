@@ -384,19 +384,38 @@ class WebScraperAdapter(WebScraper):
             if github_content:
                 return github_content
 
+        return self._extract_markdown(url, html_content) or ""
+
+    def _extract_markdown(self, url: str, html_content: str) -> str | None:
+        """Extracts markdown, retrying once with recall when the strict pass is empty.
+
+        trafilatura's strict heuristics occasionally reject a page that is
+        perfectly extractable, yielding nothing. A single ``favor_recall=True``
+        pass recovers those pages at the cost of one extra extraction; a page
+        still empty after both passes is genuinely unextractable.
+        """
         trafilatura = self._get_trafilatura()
-        markdown_content = trafilatura.extract(
+        content = self._run_trafilatura_extract(
+            trafilatura, url, html_content, favor_recall=False
+        )
+        if content:
+            return content
+        return self._run_trafilatura_extract(
+            trafilatura, url, html_content, favor_recall=True
+        )
+
+    @staticmethod
+    def _run_trafilatura_extract(
+        trafilatura, url: str, html_content: str, *, favor_recall: bool
+    ) -> str | None:
+        """Runs one trafilatura markdown extraction pass with the shared options."""
+        return trafilatura.extract(
             html_content,
             url=url,
             output_format="markdown",
             include_links=True,
             include_formatting=True,
-            favor_recall=False,
-            include_comments=False,
+            favor_recall=favor_recall,
+            include_comments=True,
             include_tables=True,
         )
-
-        if not markdown_content:
-            return ""
-
-        return markdown_content
