@@ -144,3 +144,24 @@ def test_llm_client_get_token_usage_defaults_to_zeroed_usage():
             return False
 
     assert CompleteClient().get_token_usage(object()) == TokenUsage()
+
+
+def test_llm_client_declares_message_content_as_string_or_content_list():
+    """A message body may be an ordered content list, not only a plain string.
+
+    The widening is what lets an image part travel beside its label without
+    abandoning the plain-string form every text caller still uses, so the port
+    declares both shapes as one ``MessageContent`` union.
+    """
+    from typing import Union, get_args, get_origin
+
+    from teddy_executor.core.ports.outbound.llm_client import MessageContent
+
+    assert get_origin(MessageContent) is Union, (
+        "MessageContent must be a Union of string and content list"
+    )
+    args = get_args(MessageContent)
+    assert str in args, "a message body must still accept a plain string"
+    assert any(get_origin(arg) is list for arg in args), (
+        "a message body must accept an ordered list of content parts"
+    )

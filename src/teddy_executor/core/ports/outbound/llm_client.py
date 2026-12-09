@@ -1,7 +1,12 @@
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional, Union
 
 from teddy_executor.core.domain.models.token_usage import TokenUsage
+
+# A message body is either a plain string or an ordered list of content parts
+# (text, image_url). The union keeps every text caller valid while letting an
+# image part travel directly after the label that names it.
+MessageContent = Union[str, List[Dict[str, Any]]]
 
 
 class LlmApiError(Exception):
@@ -18,7 +23,7 @@ class ILlmClient(ABC):
     @abstractmethod
     def get_completion(
         self,
-        messages: List[Dict[str, str]],
+        messages: List[Dict[str, Any]],
         model: Optional[str] = None,
         llm_overrides: Optional[Mapping[str, Any]] = None,
         **kwargs: Any,
@@ -43,7 +48,7 @@ class ILlmClient(ABC):
 
     @abstractmethod
     def get_token_count(
-        self, messages: List[Dict[str, str]], model: Optional[str] = None
+        self, messages: List[Dict[str, Any]], model: Optional[str] = None
     ) -> int:
         """
         Calculates the number of tokens in the payload.

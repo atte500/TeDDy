@@ -1,5 +1,5 @@
 # Slice: Image Inspection Through READ
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None (ad-hoc)
 - **Depends On:** None
 - **Specs:** [Plan Format](/docs/project/specs/plan-format.md), [Context Payload Format](/docs/project/specs/context-payload-format.md)
@@ -96,7 +96,7 @@ And later turns render the degraded entry without retrying the image
 
 ## Deliverables
 
-- [ ] **Interface** - Widen `ILlmClient.get_completion` to accept a content list, add `ImageAttachment`, and add `ProjectContext.attachments`, keeping every existing text caller green.
+- [x] **Interface** - Widen `ILlmClient.get_completion` to accept a content list, add `ImageAttachment`, and add `ProjectContext.attachments`, keeping every existing text caller green.
 - [ ] **Harness** - Add a deterministic PNG builder (mirroring `build_minimal_pdf`'s chunk/CRC construction) and a content-part assertion helper over `FakeLlmClient.completion_calls`, so a test states the interleaved shape (prefix text, label text, image part) by ordered content rather than part types alone, without reading raw base64.
 - [ ] **Wiring** - Drive an acceptance run whose plan reads a `.png`, proving the captured request carries the text prefix, then a label part, then an image part in that order.
 - [ ] **Core** - Render the image reference body, collect attachments in render order, hydrate them at the generation seam, and source the per-item token figure from the counter.
@@ -114,6 +114,8 @@ The Prototyper resolved both Key Unknowns before implementation; the runnable ev
 - **Reproducibility:** Re-run `uv run python spikes/prototypes/image-inspection/fetch_provider_docs.py` to re-verify the WebP quotes if provider docs change; `uv run python spikes/prototypes/image-inspection/probe_image_transport.py` re-proves the PNG builder and the assertion helper against the real double.
 
 The implementing agent records further decisions, deviations, and discoveries here as the slice proceeds.
+
+- **Interface deliverable (as built):** `ImageAttachment` is a frozen dataclass carrying the path, the sniffed media type, dimensions, byte size, and digest, so identical bytes at two paths can share one identity. `ProjectContext.attachments` is a `field(default_factory=list)`, so every existing `ProjectContext(...)` construction stays valid without supplying it. The port declares `MessageContent = Union[str, List[Dict[str, Any]]]` as the documented shape of a message body, but the live `get_completion`/`get_token_count` annotations widen to `List[Dict[str, Any]]` rather than `List[Dict[str, MessageContent]]`: `dict` is invariant in its value type, so the stricter form would fail mypy at every existing plain-`str`-content call site (the single production caller `PlanningService` plus the test doubles bound to the abstract method). `ImageAttachment` is re-exported from `core/domain/models/__init__.py`. The full suite stayed green after the change (3208 passed, 5 skipped), confirming the extension is additive.
 
 ## Verification
 

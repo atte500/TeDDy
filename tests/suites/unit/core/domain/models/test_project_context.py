@@ -1,6 +1,7 @@
 from teddy_executor.core.domain.models.project_context import (
     ProjectContext,
     ContextItem,
+    ImageAttachment,
 )
 
 
@@ -136,3 +137,54 @@ def test_project_context_keeps_a_recorded_zero_cost_apart_from_an_unrecorded_one
 
     assert project_context.model_name == "openrouter/free-model"
     assert project_context.session_cost == 0.0
+
+
+def test_project_context_attachments_default_to_empty():
+    """
+    Verify a context without images carries an empty attachment list rather than
+    requiring every existing caller to supply one.
+    """
+    project_context = ProjectContext(header="H", content="C")
+
+    assert project_context.attachments == []
+
+
+def test_project_context_carries_image_attachments():
+    """
+    Verify a hydrated attachment survives on the context so generation can read
+    structured records instead of re-deriving them from rendered text.
+    """
+    attachment = ImageAttachment(
+        path="artifacts/shop-open.png",
+        media_type="image/png",
+        width=640,
+        height=480,
+        byte_size=12000,
+        digest="sha256:abc123",
+    )
+
+    project_context = ProjectContext(header="H", content="C", attachments=[attachment])
+
+    assert project_context.attachments == [attachment]
+
+
+def test_image_attachment_carries_the_reference_metadata():
+    """
+    Verify the value object names everything a payload reference line states:
+    path, sniffed media type, dimensions, byte size, and digest.
+    """
+    attachment = ImageAttachment(
+        path="artifacts/shop-open.png",
+        media_type="image/png",
+        width=640,
+        height=480,
+        byte_size=12000,
+        digest="sha256:abc123",
+    )
+
+    assert attachment.path == "artifacts/shop-open.png"
+    assert attachment.media_type == "image/png"
+    assert attachment.width == 640
+    assert attachment.height == 480
+    assert attachment.byte_size == 12000
+    assert attachment.digest == "sha256:abc123"

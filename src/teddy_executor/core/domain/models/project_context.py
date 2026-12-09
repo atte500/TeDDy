@@ -29,6 +29,28 @@ class ContextItem:
     auto_prune_reason: Optional[str] = None
 
 
+@dataclass(frozen=True)
+class ImageAttachment:
+    """
+    A local raster image carried alongside the payload as an attachment.
+
+    Attributes:
+        path: The resource path as the agent named it.
+        media_type: The media type sniffed from the payload's magic bytes.
+        width: The image width in pixels.
+        height: The image height in pixels.
+        byte_size: The payload size in bytes.
+        digest: A digest of the raw bytes, so identical images share an identity.
+    """
+
+    path: str
+    media_type: str
+    width: int
+    height: int
+    byte_size: int
+    digest: str
+
+
 @dataclass
 class ProjectContext:
     """
@@ -47,6 +69,7 @@ class ProjectContext:
         model_name: The effective model answering this turn, ``Unknown`` if unresolved.
         session_cost: The session's accumulated cost, ``None`` when unrecorded and
             ``0.0`` when a free provider recorded a real zero.
+        attachments: Local raster images carried this turn, in render order.
     """
 
     header: str
@@ -61,3 +84,4 @@ class ProjectContext:
     session_root: Optional[str] = None
     model_name: str = "Unknown"
     session_cost: Optional[float] = None
+    attachments: List[ImageAttachment] = field(default_factory=list)
