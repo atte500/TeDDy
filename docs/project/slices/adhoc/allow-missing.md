@@ -67,13 +67,30 @@ And the report names why the file was absent
 
 ## Deliverables
 
-- [ ] **Core** - Accept the parameter on READ, MOVE, and DELETE, map an absent target to a `SKIPPED` log carrying the reason, and keep every other validation rule hard.
-- [ ] **Core** - Keep a skipped READ's target out of the next turn's context, so a skip cannot masquerade as an observation.
+- [ ] **Migration** - Inject `IFileSystemManager` into `ActionDispatcher` and update every direct construction site (the container registration plus the four test sites across three files), so the execution seam can test for absence without a behavioural change.
+- [ ] **Core** - Parse `Allow Missing` on READ, MOVE, and DELETE and coerce it to a boolean through the shared `coerce_action_params` helper.
+- [ ] **Core** - Make `ReadActionValidator`, `MoveActionValidator`, and `DeleteActionValidator` treat an absent target as acceptable when `Allow Missing` is set, while leaving every other guard (directory, destination-exists, non-empty directory, path safety) hard.
+- [ ] **Core** - Make `ActionDispatcher` map an absent target to a `SKIPPED` log carrying the missing path as its reason, pop `Allow Missing` before dispatch so it never reaches an adapter, and leave a URL READ to its fetch-failure path.
+- [ ] **Core** - Pin, with a regression test, that a skipped READ's target is excluded from the next turn's context.
 - [ ] **Migration** - Amend `plan-format.md`, `plan-format-validation.md`, and `MRP.md` so the documented contract states the parameter beside the rule it relaxes.
 
 ## Implementation Notes
 
-Nothing recorded yet. The implementing agent records decisions, deviations, and discoveries here as the slice proceeds.
+### Findings that shaped the plan
+
+- The three existence guards live in `validation_rules/filesystem.py`: `ReadActionValidator` (`File to read does not exist`), `MoveActionValidator` (`Source path does not exist`), and `DeleteActionValidator` (`Path to delete does not exist`). Each validator already receives `IFileSystemManager`, so honouring `Allow Missing` needs no new port.
+- `Allow Missing` must be parsed in three strategies: `parse_resource_action` (serves READ), `parse_move_action`, and `parse_delete_action`. Coercion reuses `coerce_action_params(..., {"allow_missing": bool})`, whose `_coerce_bool` accepts any capitalisation of `true` (satisfying the boolean-spelling edge case), instead of adding a fourth hand-rolled coercer.
+- The `SKIPPED` outcome already exists (`ActionExecutor._handle_skipped_action` → `_create_intercepted_log`) and the report assembler already maps an all-skipped plan to `RunStatus.SKIPPED`; the report template renders an unknown parameter generically, so no template change is required.
+- A skipped READ is already excluded from the next turn's context because `session_service._apply_single_log_effect` returns early on `ActionStatus.SKIPPED`/`PENDING`; the context deliverable therefore needs a regression test, not production code.
+- `action_changeset_builder.create_change_set` returns `None` for READ/MOVE/DELETE, so the batch path's pre-dispatch change-set build cannot read a missing target and cannot pre-empt the skip.
+
+### Seam decision
+
+An absent target is tolerated only at execution, but the two execution surfaces differ: the batch path runs through `ActionExecutor.confirm_and_dispatch`, while the TUI hand-execute path calls `ActionDispatcher.dispatch_and_execute` directly. The only common seam is `ActionDispatcher.dispatch_and_execute`, so the absence check and its `SKIPPED` mapping live there. Because that seam needs `path_exists`, `ActionDispatcher.__init__` gains an `IFileSystemManager` dependency. That constructor is a shared seam (the container registration plus four test sites across three files), so the plan opens with a dedicated Migration deliverable that injects the dependency and updates every site without changing behaviour. `Allow Missing` is popped before dispatch so it never reaches an adapter, and a URL READ bypasses the check and keeps its fetch-failure path.
+
+### Deliverable ordering
+
+No new Interface or Wiring deliverable exists: the capability reuses `IFileSystemManager.path_exists`, the existing parser and dispatcher seams, and the existing `SKIPPED` status. The prerequisite seam migration therefore opens the plan, followed by parse, validators, dispatcher, the context regression test, and the spec migration.
 
 ## Verification
 
