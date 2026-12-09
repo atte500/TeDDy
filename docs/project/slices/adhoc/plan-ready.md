@@ -67,11 +67,12 @@ And the interrupt re-raises unchanged
 1. `[EXTEND]` `IPlanningUseCase.generate_plan` — keyword-only `hold_wait: bool = False`; additive, and the two production callers (`SessionPlanner`, `SessionReplanner`) keep their current call shape.
 2. `[EXTEND]` `PlanningService.generate_plan` and its private generation chain — thread the flag; hold the region on success, erase on failure and interrupt.
 3. `[EXTEND]` `ExecutionOrchestrator.execute` — `pre_validated: bool = False`; skip the in-service validation when the caller already validated.
-4. `[MIGRATE]` `SessionPlanner.trigger_new_plan` — request the hold, and erase it on the cancelled and refused arms before returning.
-5. `[MIGRATE]` `SessionOrchestrator.execute` — erase the held region immediately after `_print_header_bar` in session mode and delegate with `pre_validated=True`.
-6. `[MIGRATE]` `SessionLifecycleManager._handle_planning_and_execution` — erase a held region when planning or execution raises, so a CANCELLED return or exception cannot leak the spinner.
-7. `[MIGRATE]` Planning doubles and `SessionPlanner` caller tests — accept the additive keyword while preserving coverage.
-8. `[MIGRATE]` Component docs — record the held-wait seam and the pre-validated delegation on the five changed components.
+4. `[MIGRATE]` `registries/infrastructure.py` — bind `IUserInteractor` at `punq.Scope.singleton` (documented exception: one process owns one terminal) so the planner, session planner, session orchestrator, and lifecycle funnel share one adapter and one `WaitingIndicator`; without it the cross-service `end_waiting()` is a no-op in production and the held region leaks.
+5. `[MIGRATE]` `SessionPlanner.trigger_new_plan` — request the hold, and erase it on the cancelled and refused arms before returning.
+6. `[MIGRATE]` `SessionOrchestrator.execute` — erase the held region immediately after `_print_header_bar` in session mode and delegate with `pre_validated=True`.
+7. `[MIGRATE]` `SessionLifecycleManager._handle_planning_and_execution` — erase a held region when planning or execution raises, so a CANCELLED return or exception cannot leak the spinner.
+8. `[MIGRATE]` Planning doubles and `SessionPlanner` caller tests — accept the additive keyword while preserving coverage.
+9. `[MIGRATE]` Component docs — record the held-wait seam and the pre-validated delegation on the five changed components.
 
 **Excluded from this slice:** `core/ports/outbound/user_interactor.py`, `adapters/outbound/console_waiting_indicator.py`, and `adapters/outbound/console_interactor.py` are unchanged; the hold relies on the existing unbalanced-safe contract and the indicator's relabel/claim behavior.
 
@@ -79,6 +80,7 @@ And the interrupt re-raises unchanged
 - [x] **Interface** — Declare both additive seams: keyword-only `hold_wait: bool = False` on `IPlanningUseCase.generate_plan`, mirrored on `PlanningService.generate_plan` (accepted but ignored, so behavior is unchanged); and `pre_validated: bool = False` on `ExecutionOrchestrator.execute`, accepted but ignored. Every existing caller, double, and suite stays green.
 - [x] **Core** — Honor the hold: a successful held generation leaves the region open for the caller, while a raised failure or an interrupt still erases it; the default still erases exactly once at completion.
 - [x] **Core** — Honor `pre_validated` in `ExecutionOrchestrator.execute`: skip the validator when the caller records a passing verdict; the default validates and raises on errors as today.
+- [ ] **Wiring** — Share the interactor: bind `IUserInteractor` at `punq.Scope.singleton` with a documented exception (one process owns one terminal, mirroring `InterruptGuard` and `IQuitKeyListener`) and add a composition test proving the funnel's consumers resolve one shared instance, so the held region opened during planning is erased after the header by the same indicator instead of a no-op on a closed one.
 - [ ] **Migration** — Request and close the hold across the session funnel: the planner holds while its caller executes and erases on cancel or failure, the session orchestrator erases right after the header and delegates pre-validated, and the lifecycle funnel erases on an escaping exception; migrate doubles and caller tests to the additive keyword.
 - [ ] **Wiring** — Acceptance: a session turn records exactly one begin/end pair spanning generation through the printed header.
 - [ ] **Wiring** — Integration: a port-mediated run observes exactly one validator call, while a directly constructed `ExecutionOrchestrator` still validates.
@@ -91,6 +93,7 @@ And the interrupt re-raises unchanged
 - Deliverable order deviates from Interface → Harness → Wiring → Core to Interface → Core → Core → Migration → Wiring → Wiring → Cleanup because each wiring assertion fails until both honoring cores land (the hold and the pre-validated skip); the deviation keeps every commit green.
 - The lifecycle funnel's leak guard is written as `except BaseException: end_waiting(); raise` rather than an unconditional `finally`, so a successful turn issues exactly one `end_waiting` port call and the one-region regression is distinguishable from a double close on an interactor double.
 - The replan arm relies on the nested generation's own erase; the planner does not close a region a successful replan already closed.
+- **Interactor scope defect (blocked the Migration):** `registries/infrastructure.py` bound `IUserInteractor` at `punq.Scope.transient`, and `container.py` resolves it independently for `PlanningPorts.ui` (:306), `SessionPlanner` (:388), `SessionPorts.user_interactor` (:409), and the `SessionOrchestrator` factory (:435). Each `ConsoleInteractorAdapter` builds its own private `WaitingIndicator`, so a held region opened by the planner (one instance) would never be erased by the orchestrator or funnel (different instances) — a no-op on a closed region that leaks the spinner under the printed header in production. The single-instance harness masked it. A prepended Wiring deliverable binds `IUserInteractor` as a singleton and proves identity before the Migration edits land.
 
 ## Verification
 1. **Wait continuity:**
