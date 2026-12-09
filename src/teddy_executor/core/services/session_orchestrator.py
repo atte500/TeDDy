@@ -318,11 +318,16 @@ class SessionOrchestrator(IRunPlanUseCase):
             if isinstance(result, ExecutionReport):
                 return result
 
-            # Print header bar (emoji + title) before execution logs (only for session mode)
+            # Print header bar (emoji + title) before execution logs (only for session mode).
+            # The held wait region (opened during session planning) is erased the
+            # instant the plan is visible, so the spinner spans generation ->
+            # parse -> validation -> header and never leaves a silent tail.
             if is_session:
                 _print_header_bar(plan, is_session)
+                self._user_interactor.end_waiting()
 
-            # 4. Execution
+            # 4. Execution — the plan was validated above, so record that verdict
+            # and skip the execution orchestrator's identical second pass.
             report = self._execution_orchestrator.execute(
                 plan=plan,
                 plan_content=plan_content,
@@ -331,6 +336,7 @@ class SessionOrchestrator(IRunPlanUseCase):
                 message=message,
                 project_context=project_context,
                 pipeline=pipeline,
+                pre_validated=True,
             )
 
             # 4a. Empty user reply after communication turn → terminate session immediately (no report.md)

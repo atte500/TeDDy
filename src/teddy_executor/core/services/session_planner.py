@@ -40,10 +40,14 @@ class SessionPlanner:
         plan_path, _, gathered_context = self._planning_service.generate_plan(
             user_message=resolved_message,
             turn_dir=turn_dir,
+            hold_wait=True,
         )
 
-        # Handle planning cancellation/empty input
+        # Handle planning cancellation/empty input: the caller executes next, so
+        # the held wait region stays open on success. A cancelled plan has no
+        # execution to close it, so erase it here before signalling CANCELLED.
         if plan_path is None:
+            self._user_interactor.end_waiting()
             return "CANCELLED", None
 
         return Path(turn_dir).parent.name, gathered_context
