@@ -1,6 +1,8 @@
 from pathlib import Path
-from typing import Any, Dict, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 from teddy_executor.core.domain.models import ProjectContext
+from teddy_executor.core.ports.outbound.llm_client import MessageContent
+from teddy_executor.core.utils.images import image_request_label, to_data_url
 from teddy_executor.core.domain.models.config_schema import (
     resolve_agent_llm_overrides,
     resolve_effective_model,
@@ -147,7 +149,7 @@ class PlanningService(IPlanningUseCase):
             {"role": "system", "content": system_prompt},
             {
                 "role": "user",
-                "content": full_context,
+                "content": self._build_user_content(full_context, context),
             },
         ]
 
@@ -197,7 +199,7 @@ class PlanningService(IPlanningUseCase):
 
     def _run_planning_phase(  # noqa: PLR0913  # hold_wait threads the wait seam
         self,
-        messages: list[Dict[str, str]],
+        messages: list[Dict[str, Any]],
         model: str,
         meta: Dict[str, Any],
         llm_overrides: Optional[Dict[str, Any]] = None,
@@ -239,7 +241,7 @@ class PlanningService(IPlanningUseCase):
 
     def _run_interruptible_generation(  # noqa: PLR0913  # forwards hold_wait
         self,
-        messages: list[Dict[str, str]],
+        messages: list[Dict[str, Any]],
         model: str,
         meta: Dict[str, Any],
         llm_overrides: Optional[Dict[str, Any]],
@@ -273,7 +275,7 @@ class PlanningService(IPlanningUseCase):
 
     def _perform_generation_with_retry(
         self,
-        messages: list[Dict[str, str]],
+        messages: list[Dict[str, Any]],
         model: str,
         llm_overrides: Optional[Dict[str, Any]] = None,
         *,
@@ -364,6 +366,32 @@ class PlanningService(IPlanningUseCase):
         if hasattr(response, "choices") and len(response.choices) > 0:
             return getattr(response.choices[0].message, "content", "") or ""
         return ""
+
+    def _build_user_content(
+        self, full_context: str, context: ProjectContext
+    ) -> MessageContent:
+        """Return the user content: a plain string, or a labelled content list.
+
+        A text-only turn keeps the plain string so every existing caller and
+        assertion is untouched. An image-bearing turn returns an ordered list —
+        the text prefix, then per attachment a label naming the file followed by
+        its bytes — so the model sees each image directly after the label that
+        ties it to the file it came from.
+        """
+        if not context.attachments:
+            return full_context
+
+        content: List[Dict[str, Any]] = [{"type": "text", "text": full_context}]
+        for attachment in context.attachments:
+            data = self._file_system_manager.read_file_bytes(attachment.path)
+            content.append({"type": "text", "text": image_request_label(attachment)})
+            content.append(
+                {
+                    "type": "image_url",
+                    "image_url": {"url": to_data_url(attachment.media_type, data)},
+                }
+            )
+        return content
 
     def _display_telemetry(
         self,
