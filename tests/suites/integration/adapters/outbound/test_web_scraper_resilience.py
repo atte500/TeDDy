@@ -17,7 +17,6 @@ class MockResponse:
 def test_get_content_handles_403_with_fallback(monkeypatch):
     """
     Desired behavior: If requests.get returns 403, we should fallback to trafilatura.fetch_url.
-    This test currently fails with HTTPError.
     """
     # Arrange
     adapter = WebScraperAdapter()
@@ -44,7 +43,6 @@ def test_get_content_handles_403_with_fallback(monkeypatch):
 def test_get_content_raw_github_returns_content(monkeypatch):
     """
     Desired behavior: raw.githubusercontent.com should return verbatim content.
-    This test currently fails with an empty string return.
     """
     # Arrange
     adapter = WebScraperAdapter()
