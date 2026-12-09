@@ -56,9 +56,10 @@ class PlanningService(IPlanningUseCase):
     ) -> tuple[str, float, ProjectContext]:
         """Generates a new plan.md file.
 
-        ``hold_wait`` declares the plan-ready wait seam: it is accepted here but
-        has no effect until the hold is honored, so every existing caller keeps
-        its current behavior.
+        ``hold_wait`` keeps the transient wait region open when generation
+        succeeds, so the caller erases it once the plan is visible; a raised
+        failure or interrupt still erases it here. The default erases exactly
+        once at completion.
         """
         import re
 
@@ -156,7 +157,12 @@ class PlanningService(IPlanningUseCase):
 
         response, token_count, plan_content, turn_cost = (
             self._run_interruptible_generation(
-                messages, model, meta, llm_overrides, agent_name=agent_name
+                messages,
+                model,
+                meta,
+                llm_overrides,
+                agent_name=agent_name,
+                hold_wait=hold_wait,
             )
         )
 
@@ -189,7 +195,7 @@ class PlanningService(IPlanningUseCase):
 
         return plan_path, cost_val, context
 
-    def _run_planning_phase(
+    def _run_planning_phase(  # noqa: PLR0913  # hold_wait threads the wait seam
         self,
         messages: list[Dict[str, str]],
         model: str,
@@ -197,6 +203,7 @@ class PlanningService(IPlanningUseCase):
         llm_overrides: Optional[Dict[str, Any]] = None,
         *,
         agent_name: str,
+        hold_wait: bool = False,
     ) -> tuple[Any, int, str, float]:
         """Perform every blocking planning call on the interruptible worker.
 
@@ -226,10 +233,11 @@ class PlanningService(IPlanningUseCase):
             model=model,
             llm_overrides=llm_overrides,
             agent_name=agent_name,
+            hold_wait=hold_wait,
         )
         return response, token_count, plan_content, turn_cost
 
-    def _run_interruptible_generation(
+    def _run_interruptible_generation(  # noqa: PLR0913  # forwards hold_wait
         self,
         messages: list[Dict[str, str]],
         model: str,
@@ -237,6 +245,7 @@ class PlanningService(IPlanningUseCase):
         llm_overrides: Optional[Dict[str, Any]],
         *,
         agent_name: str,
+        hold_wait: bool = False,
     ) -> tuple[Any, int, str, float]:
         """Run the planning phase on the worker, erasing the wait on a quit.
 
@@ -249,7 +258,12 @@ class PlanningService(IPlanningUseCase):
         try:
             return run_interruptible(
                 lambda: self._run_planning_phase(
-                    messages, model, meta, llm_overrides, agent_name=agent_name
+                    messages,
+                    model,
+                    meta,
+                    llm_overrides,
+                    agent_name=agent_name,
+                    hold_wait=hold_wait,
                 )
             )
         except KeyboardInterrupt:
@@ -264,6 +278,7 @@ class PlanningService(IPlanningUseCase):
         llm_overrides: Optional[Dict[str, Any]] = None,
         *,
         agent_name: str,
+        hold_wait: bool = False,
     ) -> tuple[Any, str, float]:
         """Implements retry loop for empty LLM content."""
         max_retries_val = self._config_service.get_setting("llm.max_retries")
@@ -271,11 +286,14 @@ class PlanningService(IPlanningUseCase):
         response = None
         plan_content = ""
         turn_cost = 0.0
+        completed = False
         interactor = self._user_interactor
 
         # One wait spans every attempt, so the indicator neither flickers
         # between the retry notice and the next completion nor survives a
-        # failure: the ``finally`` erases it before the error propagates.
+        # failure: the ``finally`` erases it before the error propagates. A
+        # held generation that succeeds leaves the region open for the caller,
+        # which erases it once the plan is visible.
         if interactor:
             interactor.begin_waiting(waiting_label(agent_name))
         try:
@@ -303,11 +321,24 @@ class PlanningService(IPlanningUseCase):
                     interactor.display_message(
                         f"[yellow]Empty response received (Attempt {attempt + 1}/{max_retries}). Retrying...[/yellow]"
                     )
+            completed = True
         finally:
-            if interactor:
-                interactor.end_waiting()
+            self._close_wait(interactor, hold_wait=hold_wait, completed=completed)
 
         return response, plan_content, turn_cost
+
+    @staticmethod
+    def _close_wait(interactor: Any, *, hold_wait: bool, completed: bool) -> None:
+        """Erase the wait region unless a successful hold leaves it open.
+
+        A held generation that succeeds leaves the region open for the caller to
+        erase once the plan is visible; a raised failure or interrupt leaves
+        ``completed`` false, so the region is erased here before the error
+        propagates.
+        """
+        if interactor is None or (hold_wait and completed):
+            return
+        interactor.end_waiting()
 
     def _run_preflight_check(self) -> None:
         """Ensures system is configured before attempting generation.

@@ -224,3 +224,55 @@ def test_a_retry_stays_inside_one_wait(env: Any) -> None:
     assert mock_llm.get_completion.call_count == 2
     assert order == ["begin", "end"]
     _assert_single_wait(interactor)
+
+
+def _drive_held_turn(service: PlanningService) -> None:
+    """Run one whole turn that asks for the plan-ready wait to be held."""
+    service.generate_plan(
+        user_message="ship it",
+        turn_dir=TURN_DIR,
+        context_files={},
+        hold_wait=True,
+    )
+
+
+def test_a_held_successful_wait_stays_open_for_the_caller(env: Any) -> None:
+    service, _, interactor = _arrange_full_turn(env)
+
+    # Act
+    _drive_held_turn(service)
+
+    # Assert: the region opened, and the successful held generation left it
+    # open so the caller can erase it once the plan is visible.
+    interactor.begin_waiting.assert_called_once_with(EXPECTED_LABEL)
+    interactor.end_waiting.assert_not_called()
+
+
+def test_a_held_failure_erases_the_wait_before_the_error_propagates(env: Any) -> None:
+    service, mock_llm, interactor = _arrange_full_turn(env)
+    mock_llm.get_completion.side_effect = RuntimeError("endpoint unreachable")
+
+    # Act / Assert: a failed turn has no header to wait for, so the region
+    # closes first and the error reaches the caller unchanged.
+    with pytest.raises(RuntimeError):
+        _drive_held_turn(service)
+
+    _assert_single_wait(interactor)
+
+
+def test_a_held_interrupt_is_erased_on_the_thread_that_catches_it(env: Any) -> None:
+    service, mock_llm, interactor = _arrange_full_turn(env)
+    mock_llm.get_completion.side_effect = KeyboardInterrupt
+    calling_thread = threading.current_thread()
+    erased_on: list[threading.Thread] = []
+    interactor.end_waiting.side_effect = lambda: erased_on.append(
+        threading.current_thread()
+    )
+
+    # Act / Assert: a quit still erases the held region before the notice, and
+    # the interrupt reaches the boundary unchanged.
+    with pytest.raises(KeyboardInterrupt):
+        _drive_held_turn(service)
+
+    assert erased_on, "the interrupted held wait must be erased"
+    assert erased_on[-1] is calling_thread
