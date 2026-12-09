@@ -13,6 +13,10 @@ from teddy_executor.core.services.validation_rules.helpers import (
     ValidationResult,
     validate_path_is_safe,
 )
+from teddy_executor.core.utils.images import (
+    ACCEPTED_IMAGE_FORMATS,
+    unsupported_image_suffix,
+)
 
 
 class CreateActionValidator(BaseActionValidator):
@@ -65,6 +69,20 @@ class ReadActionValidator(BaseActionValidator):
             and not src_resource.startswith("http://")
             and not src_resource.startswith("https://")
         ):
+            unsupported = unsupported_image_suffix(src_resource)
+            if unsupported:
+                return [
+                    ValidationError(
+                        message=(
+                            f"Unsupported image format '{unsupported}': "
+                            f"{src_resource}. **Hint:** READ accepts "
+                            f"{ACCEPTED_IMAGE_FORMATS}; convert the image or "
+                            "supply a supported one."
+                        ),
+                        file_path=src_resource,
+                        offending_node=action.node,
+                    )
+                ]
             if not self._file_system_manager.path_exists(src_resource):
                 if not action.params.get("allow_missing"):
                     return [

@@ -5,12 +5,15 @@ from __future__ import annotations
 import base64
 import hashlib
 import struct
+from typing import Optional
 
 from teddy_executor.core.domain.models.exceptions import ImageFormatError
 from teddy_executor.core.domain.models.project_context import ImageAttachment
 
 _BYTES_PER_KILOBYTE = 1024
 _IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".gif")
+_UNSUPPORTED_IMAGE_SUFFIXES = (".bmp", ".tiff", ".heic", ".avif")
+ACCEPTED_IMAGE_FORMATS = "PNG, JPEG, WebP, or a single-frame GIF"
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _JPEG_SIGNATURE = b"\xff\xd8\xff"
 _GIF_SIGNATURES = (b"GIF87a", b"GIF89a")
@@ -101,6 +104,22 @@ def is_image_source(source: str) -> bool:
     """
     without_query = source.split("?", 1)[0].split("#", 1)[0].lower()
     return without_query.endswith(_IMAGE_SUFFIXES)
+
+
+def unsupported_image_suffix(source: str) -> Optional[str]:
+    """Return the known-but-unsupported raster suffix that ``source`` names.
+
+    READ accepts PNG, JPEG, WebP, and single-frame GIF only; a target naming
+    another common raster format (BMP, TIFF, HEIC, AVIF) is rejected pre-flight,
+    because the file name alone decides the format and failing early is cheaper
+    than failing at the provider after transport. Matching ignores a query
+    string or fragment and is case-insensitive, mirroring ``is_image_source``.
+    """
+    without_query = source.split("?", 1)[0].split("#", 1)[0].lower()
+    for suffix in _UNSUPPORTED_IMAGE_SUFFIXES:
+        if without_query.endswith(suffix):
+            return suffix
+    return None
 
 
 def sniff_media_type(data: bytes) -> str:
