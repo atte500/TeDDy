@@ -152,15 +152,105 @@ def test_default_budget_comes_from_the_schema_when_no_config_is_injected():
     assert result == cap_extracted_text(body, ReadConfig.max_lines)
 
 
-def test_failed_fetch_propagates_and_merges_nothing():
+def test_a_fresh_failure_is_recorded_and_raised_with_its_reason():
+    """The coordinator owns failure translation, so the reason is stated once.
+
+    The scraper's own error becomes the recorded reason of a
+    ``WebContentFetchError`` instead of escaping untranslated, and recording it
+    is what stops every later turn from paying for the same dead URL.
+    """
     failure = PdfExtractionError("not a pdf", source=PDF_URL)
     scraper = FakeWebScraper(failures={PDF_URL: failure})
     cache = FakeWebContentCache()
 
-    with pytest.raises(PdfExtractionError):
+    with pytest.raises(WebContentFetchError) as excinfo:
         _service(scraper, cache).fetch_one(PDF_URL, session_root=SESSION_ROOT)
 
-    assert cache.merge_calls == []
+    assert str(excinfo.value) == "not a pdf"
+    assert cache.merge_calls == [
+        (SESSION_ROOT, {PDF_URL: CachedWebContent.of_failure("not a pdf")})
+    ]
+
+
+def test_a_blank_extraction_is_recorded_and_raised_as_a_stated_failure():
+    """An empty extraction is a stated failure, never a successful empty body.
+
+    A stored empty body would be embedded as an empty block for the rest of the
+    session, so the blank return becomes a failure record whose reason reaches
+    the report details and the payload.
+    """
+    scraper = FakeWebScraper(contents={PDF_URL: ""})
+    cache = FakeWebContentCache()
+
+    with pytest.raises(WebContentFetchError) as excinfo:
+        _service(scraper, cache).fetch_one(PDF_URL, session_root=SESSION_ROOT)
+
+    assert "no extractable text" in str(excinfo.value)
+    assert scraper.calls == [(PDF_URL, {})]
+    assert cache.merge_calls == [
+        (
+            SESSION_ROOT,
+            {
+                PDF_URL: CachedWebContent.of_failure(
+                    "the page yielded no extractable text"
+                )
+            },
+        )
+    ]
+
+
+def test_a_cached_blank_body_is_refetched_and_heals():
+    """A session poisoned before the fix recovers on the next read."""
+    scraper = FakeWebScraper(contents={PDF_URL: "fresh body"})
+    cache = FakeWebContentCache(entries={PDF_URL: CachedWebContent.of_body("")})
+
+    result = _service(scraper, cache).fetch_one(PDF_URL, session_root=SESSION_ROOT)
+
+    assert result == "fresh body"
+    assert scraper.calls == [(PDF_URL, {})]
+    assert cache.merge_calls == [
+        (SESSION_ROOT, {PDF_URL: CachedWebContent.of_body("fresh body")})
+    ]
+
+
+def test_a_persistently_blank_page_is_fetched_once_and_then_reported():
+    """A blank page becomes a recorded failure instead of costing every turn."""
+    scraper = FakeWebScraper(contents={PDF_URL: ""})
+    cache = FakeWebContentCache(entries={PDF_URL: CachedWebContent.of_body("")})
+    service = _service(scraper, cache)
+
+    for _ in range(2):
+        with pytest.raises(WebContentFetchError) as excinfo:
+            service.fetch_one(PDF_URL, session_root=SESSION_ROOT)
+        assert "no extractable text" in str(excinfo.value)
+
+    assert scraper.calls == [(PDF_URL, {})], (
+        "a recorded blank failure must be served from the session cache"
+    )
+
+
+def test_batch_records_a_blank_extraction_as_a_failure():
+    """Assembly records the reason instead of embedding an empty block."""
+    scraper = FakeWebScraper(contents={PDF_URL: "   \n"})
+    cache = FakeWebContentCache()
+
+    bodies = _service(scraper, cache).fetch_many([PDF_URL], session_root=SESSION_ROOT)
+
+    assert bodies == {
+        PDF_URL: CachedWebContent.of_failure("the page yielded no extractable text")
+    }
+    assert scraper.calls == [(PDF_URL, {})]
+
+
+def test_batch_refetches_a_cached_blank_body():
+    """A stored blank body is a miss for assembly too, so it heals once."""
+    scraper = FakeWebScraper(contents={PDF_URL: "alpha"})
+    cache = FakeWebContentCache(entries={PDF_URL: CachedWebContent.of_body("")})
+
+    bodies = _service(scraper, cache).fetch_many([PDF_URL], session_root=SESSION_ROOT)
+
+    assert bodies == {PDF_URL: CachedWebContent.of_body("alpha")}
+    assert scraper.calls == [(PDF_URL, {})]
 
 
 def test_cache_write_failure_still_returns_the_fetched_body():

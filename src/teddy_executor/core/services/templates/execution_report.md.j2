@@ -123,8 +123,13 @@
     {% set is_success = log.status.value == 'SUCCESS' %}
     {% set is_failure = log.status.value == 'FAILURE' %}
     {% set is_line_scoped_read = is_read and (log.params or {}).get('lines') %}
+    {% set read_target = (log.params or {}).get('File Path') or (log.params or {}).get('Resource') or (log.params or {}).get('resource') or (log.params or {}).get('path') %}
+    {% set is_url_read = is_read and read_target and (read_target.startswith('http://') or read_target.startswith('https://')) %}
 
-    {% if is_failure or (is_read and is_success and not is_line_scoped_read) %}
+    {% if is_url_read %}
+      {# A URL read's body and fetch outcome already reach the agent through
+         input.md, so the report never dumps the body nor repeats the outcome. #}
+    {% elif is_failure or (is_read and is_success and not is_line_scoped_read) %}
       {% set report_ns.resource_logs = report_ns.resource_logs + [log] %}
     {% elif is_line_scoped_read and is_success %}
       {% set report_ns.inline_logs = report_ns.inline_logs + [log] %}

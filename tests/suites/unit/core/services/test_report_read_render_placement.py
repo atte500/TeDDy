@@ -10,9 +10,14 @@ ONCE in the generated execution report, in both session and non-session
   entry, with no ``## Resource Contents`` section and no note.
 - Failed action with content: rendered under ``## Resource Contents``
   (non-session only).
+- URL READ (any param alias): its body and fetch outcome already reach the
+  agent through ``input.md``, so the report entry is status-only — never a body
+  dump, never a rendered summary, never the "Up-to-date contents" note.
 """
 
 from datetime import datetime, timezone
+
+import pytest
 
 from teddy_executor.core.domain.models import (
     ActionLog,
@@ -65,6 +70,19 @@ def _full_read_log() -> ActionLog:
         action_type="READ",
         params={"File Path": "docs/spec.md"},
         details={"content": CONTENT},
+    )
+
+
+URL = "https://platform.claude.com/docs/en/build-with-claude/vision"
+URL_ERROR = "Error: Failed to fetch URL (the page yielded no extractable text)"
+
+
+def _url_read_log(content: str, target_key: str = "path") -> ActionLog:
+    return ActionLog(
+        status=ActionStatus.SUCCESS,
+        action_type="READ",
+        params={target_key: URL},
+        details={"content": content},
     )
 
 
@@ -130,3 +148,46 @@ def test_failed_line_scoped_read_renders_no_cap_hint():
     )
     output = _format([failed_log], is_session=False)
     assert "Omit 'Lines'" not in output
+
+
+def test_url_read_success_renders_status_only_in_session_mode():
+    output = _format([_url_read_log(CONTENT)], is_session=True)
+    assert SENTINEL not in output
+    assert "## Resource Contents" not in output
+    assert "Up-to-date contents" not in output
+    assert "Fetched:" not in output
+    assert "- **Status:** SUCCESS" in output
+
+
+def test_url_read_success_renders_status_only_in_execute_mode():
+    output = _format([_url_read_log(CONTENT)], is_session=False)
+    assert SENTINEL not in output
+    assert "## Resource Contents" not in output
+    assert "Up-to-date contents" not in output
+    assert "Fetched:" not in output
+    assert "- **Status:** SUCCESS" in output
+
+
+@pytest.mark.parametrize("target_key", ["Resource", "resource", "path", "File Path"])
+def test_url_read_target_is_excluded_from_dump_under_every_param_alias(target_key):
+    output = _format([_url_read_log(CONTENT, target_key)], is_session=False)
+    assert SENTINEL not in output
+    assert "## Resource Contents" not in output
+
+
+def test_url_read_failure_renders_status_only_in_session_mode():
+    output = _format([_url_read_log(URL_ERROR)], is_session=True)
+    assert "Failed to fetch URL" not in output
+    assert "- **Error:**" not in output
+    assert "## Resource Contents" not in output
+    assert "Up-to-date contents" not in output
+    assert "- **Status:** SUCCESS" in output
+
+
+def test_url_read_failure_renders_status_only_in_execute_mode():
+    output = _format([_url_read_log(URL_ERROR)], is_session=False)
+    assert "Failed to fetch URL" not in output
+    assert "- **Error:**" not in output
+    assert "## Resource Contents" not in output
+    assert "Up-to-date contents" not in output
+    assert "- **Status:** SUCCESS" in output
