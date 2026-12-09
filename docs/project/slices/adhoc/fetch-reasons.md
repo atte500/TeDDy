@@ -1,5 +1,5 @@
 # Slice: Web Fetch Failure Reasons
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None (ad-hoc slice; closes an unowned debt line recorded in [07-runtime-reliability](/docs/project/milestones/07-runtime-reliability.md))
 - **Depends On:** None
 - **Specs:** None
