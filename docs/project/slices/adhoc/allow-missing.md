@@ -1,5 +1,5 @@
 # Slice: Allow Missing for READ, MOVE, and DELETE
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None (ad-hoc)
 - **Depends On:** None
 - **Specs:** [Plan Format](/docs/project/specs/plan-format.md), [Plan Validation](/docs/project/specs/plan-format-validation.md)
@@ -143,3 +143,10 @@ No new Interface or Wiring deliverable exists: the capability reuses `IFileSyste
 4. **Context growth:**
    Inspect the following turn's payload after a skipped READ.
    Confirm the skipped path is absent from its resource sections.
+
+## Completion
+
+- All six deliverables implemented and committed: `7b2c8c27`, `195076a9`, `fe996068`, `9b71f16b`, `f6b06ed3`, `4c7f07b1`.
+- Quality Audit passed: no skeleton/mock/stub markers in the touched core files, `allow_missing` surfaces confined to the dispatcher, the three parser strategies, and the three filesystem validators, every `ActionDispatcher(` site passes `file_system_manager`, and both validation entry points reach the tolerance through the shared `PlanValidator`.
+- Full suite: 3227 passed, 5 skipped.
+- Out-of-scope debt — `parse_execute_action` still hand-rolls boolean coercion for `Allow Failure` and `Background` with `value.lower() == "true"` instead of the shared `coerce_action_params` / `_coerce_bool` helper; `Overwrite`, `Allow Missing`, and `Recursive` already route through that helper. Scheduled as Requirement 16 of the Cross-Cutting Consolidation milestone rather than in this ad-hoc slice.
