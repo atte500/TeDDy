@@ -26,6 +26,7 @@ Implements the `ILlmClient` outbound port using the `litellm` library. It provid
 - `window_bounded`: The loop is bounded by a ``RetryBudget`` window of elapsed monotonic time, never by an attempt count and never by `llm.max_retries`, so a run that wakes from an idle suspend keeps its whole recovery budget instead of burning an attempt ceiling while the interface reassociates.
 - `params_forwarded_untouched`: The merged completion parameters are assembled once and forwarded to `litellm.completion` byte-identically on every attempt. The budget reads and derives no completion parameter, so no key is added, removed, or overridden.
 - `error_translation`: Provider failures surface as `LlmApiError` or `ConfigurationError`, never as a raw provider exception.
+- `image_rejection_translated`: A provider refusal that names image support, on a request that actually carried an `image_url` part, surfaces as `ImageInputUnsupportedError(model=...)` rather than a generic `LlmApiError`, so core can degrade the turn. Detection requires both facts — an image part in the request and a capability hint in the provider's prose — so a text-only turn never degrades and a malformed non-image 400 is never mislabelled as a vision limitation.
 - `stream_rejected`: No completion request is issued with a truthy `stream`, whether it arrives in the global `llm` block, a persona overlay, or a runtime kwarg.
 - `cost_never_raises`: `get_completion_cost` returns `0.0` on any failure and never raises.
 - `reported_cost_precedence`: `get_completion_cost` prefers the cost the response itself reports before any registry recompute, because it reflects the vendor that actually served the request. On an OpenRouter BYOK response the real spend is `usage.cost_details.upstream_inference_cost`, which outranks the waived `usage.cost` fee.
@@ -44,6 +45,7 @@ None — this is an outbound (driven) adapter.
 - **`llm.*` config keys:** The `llm` section passes through to `litellm.completion()`, except `stream`, whether global or persona-level, which preflight and the parameter-merge point reject (see Proxy timeouts and the rejected `llm.stream`). The adapter reads `llm.model`, `llm.api_key`, `llm.max_retries` (default 3), and `llm.timeout` (default 300 seconds). A per-persona `llm_overrides` mapping layers over that block.
 - **Model registry cache:** JSON at `.teddy/.model_registry_cache.json`, payload `{"version": 1, "fetched_at_epoch": <int>, "models": [...]}`, with a 7-day TTL.
 - **`LlmApiError`** (`teddy_executor.core.ports.outbound.llm_client`): Raised after retry exhaustion on downstream provider failure.
+- **`ImageInputUnsupportedError`** (`teddy_executor.core.domain.models.exceptions`): A `TeddyError` raised when the provider refuses image input on a request that carried an image part, carrying the rejecting `model`.
 - **`ConfigurationError`** (`teddy_executor.core.domain.models.exceptions`): Raised for invalid configuration, missing keys, or authentication errors.
 - **`TokenUsage`** (`teddy_executor.core.domain.models.token_usage`): Returned by `get_token_usage`; both counters are `int` and absent provider data reads as `0`.
 
@@ -55,6 +57,7 @@ None — this is an outbound (driven) adapter.
 - **Exceptions:**
   - `ConfigurationError`: Model missing, required API key missing, authentication failure detected, or a truthy `stream` in the merged parameters, whether global or persona-level.
   - `LlmApiError`: A transient provider failure persisting until the retry window is exhausted; the message names the attempts made and the window used.
+  - `ImageInputUnsupportedError`: The provider refused image input on a request that carried an `image_url` part; the model actually sent is carried on the error.
 
 ### `get_token_count(messages, model=None) -> int`
 - **Postconditions:** Returns the token count from `litellm.token_counter`.

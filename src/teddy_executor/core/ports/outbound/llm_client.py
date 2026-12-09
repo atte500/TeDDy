@@ -32,14 +32,17 @@ class ILlmClient(ABC):
         Sends a request to an LLM and returns the completed response object.
 
         Args:
-            messages: A list of message dictionaries (role/content).
+            messages: A list of message dictionaries (role/content), where each
+                ``content`` is either a plain string or an ordered list of content
+                parts (``text``, ``image_url``) so an image travels directly after
+                the label naming it.
             model: Optional identifier for the target model (overrides config).
             llm_overrides: Optional per-persona overlay merged over the global
                 ``llm`` block, with ``model`` still applied last.
             **kwargs: Additional parameters for the LLM provider.
 
         Returns:
-            The string content of the LLM's response.
+            The provider completion object.
 
         Raises:
             LlmApiError: For any failures during the API call.

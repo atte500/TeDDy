@@ -23,6 +23,7 @@ Implements the `IFileSystemManager` outbound port for the local disk. It resolve
 - `newline_deterministic_writes`: `write_file`, `create_file`, `edit_file`, and `open_file_for_append` use `newline=""`, so content is emitted verbatim on every OS.
 - `head_truncation`: `read_file` truncates at the head to `max_read_lines` (default `1000`); `read_raw_file` and `read_files_in_vault` bypass the cap.
 - `binary_passthrough`: `read_file_bytes` neither decodes nor truncates, so a binary payload reaches its caller byte-for-byte.
+- `binary_text_read_translated`: A non-UTF-8 payload on the text path raises `BinaryFileError` naming the path rather than leaking a raw `UnicodeDecodeError`, so a binary read through `read_file`/`read_raw_file` surfaces as a task-level `TeddyError`.
 - `lazy_ignore_spec`: The ignore specification and the resolved root are computed once and cached on the instance.
 
 ## Inbound Ports
@@ -36,6 +37,7 @@ None — this is an outbound (driven) adapter.
 - **`edit_file` return:** `list[float]` — the per-edit similarity scores.
 - **`read_files_in_vault` return:** `dict[str, str | None]`, where `None` marks a missing file.
 - **`read_file_bytes` return:** the file's exact bytes, undecoded and uncapped.
+- **`BinaryFileError`** (`teddy_executor.core.domain.models.exceptions`): A `TeddyError` raised when a text read meets a non-UTF-8 payload, carrying the offending `path`.
 - **`FileAlreadyExistsError`** (`teddy_executor.core.domain.models.exceptions`): Raised on file collision when overwrite is unset.
 - **`SearchTextNotFoundError`** (`teddy_executor.core.domain.models.exceptions`): Propagated from simulator on missing edit find block.
 - **`MultipleMatchesFoundError`** (`teddy_executor.core.domain.models.exceptions`): Propagated from simulator on ambiguous edit match.
@@ -55,6 +57,7 @@ None — this is an outbound (driven) adapter.
 - **Postconditions:** `read_file` returns head-truncated content; `read_raw_file` returns the full content.
 - **Exceptions:**
   - `FileNotFoundError`: No file exists at `path`.
+  - `BinaryFileError`: The payload is not valid UTF-8; the error names the path rather than leaking a `UnicodeDecodeError`.
 
 ### `read_file_bytes(path) -> bytes`
 - **Preconditions:** `path` resolves inside the project root.
