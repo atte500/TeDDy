@@ -71,7 +71,7 @@ And the report names why the file was absent
 - [x] **Core** - Parse `Allow Missing` on READ, MOVE, and DELETE and coerce it to a boolean through the shared `coerce_action_params` helper.
 - [x] **Core** - Make `ReadActionValidator`, `MoveActionValidator`, and `DeleteActionValidator` treat an absent target as acceptable when `Allow Missing` is set, while leaving every other guard (directory, destination-exists, non-empty directory, path safety) hard.
 - [x] **Core** - Make `ActionDispatcher` map an absent target to a `SKIPPED` log carrying the missing path as its reason, pop `Allow Missing` before dispatch so it never reaches an adapter, and leave a URL READ to its fetch-failure path.
-- [ ] **Core** - Pin, with a regression test, that a skipped READ's target is excluded from the next turn's context.
+- [x] **Core** - Pin, with a regression test, that a skipped READ's target is excluded from the next turn's context.
 - [ ] **Migration** - Amend `plan-format.md`, `plan-format-validation.md`, and `MRP.md` so the documented contract states the parameter beside the rule it relaxes.
 
 ## Implementation Notes
@@ -115,6 +115,12 @@ No new Interface or Wiring deliverable exists: the capability reuses `IFileSyste
 - A URL READ is exempted from the check and keeps its fetch-failure path; a required target (no flag) still dispatches, so the flag alone gates the skip.
 - `_prepare_execution_params` pops `allow_missing` so it never leaks into an adapter call; the log params still carry it for the report, where the generic parameter render loop shows it.
 - Coverage lives in `tests/suites/unit/core/services/test_action_dispatcher_allow_missing.py`, using a recording factory stub (asserting `create_action` is never called for a skip) and the shared `mock_fs` fixture for existence.
+
+### Deliverable 5 — Context regression pin notes
+
+- No production change: the exclusion already exists because `_apply_single_log_effect` returns early on `ActionStatus.SKIPPED`/`PENDING`. Discovery also found `test_transition_to_next_turn_prevents_context_leakage_on_failure` already pins plain SKIPPED exclusion at the `transition_to_next_turn` seam.
+- The new pin lives in `tests/suites/unit/core/services/test_session_service.py` beside that sibling and carries the real Allow Missing log shape (`params={"resource": ..., "allow_missing": True}`). It adds the invariant the existing test does not cover: an Allow Missing READ that genuinely succeeded still enters the next turn's context, so the flag tolerates absence without suppressing a real read.
+- It is a deliberate regression pin (green on first write) per the slice's note that this deliverable needs a test, not code; its discriminating power is the SUCCESS control, which fails if the SKIPPED early-return is removed or the flag is made to suppress a genuine read.
 
 ## Verification
 

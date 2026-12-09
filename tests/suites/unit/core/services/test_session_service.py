@@ -254,6 +254,71 @@ def test_transition_to_next_turn_prevents_context_leakage_on_failure(env):
     )
 
 
+def test_transition_excludes_absent_allow_missing_probe_but_keeps_present_one(env):
+    """
+    Given an Allow Missing READ that skipped because its probe target was absent,
+    and an Allow Missing READ that succeeded because its target was present,
+    When the turn transitions,
+    Then the absent probe is excluded from the next turn's context
+    And the present probe is included, because tolerance governs the absence only
+    and a genuine read still feeds the next turn.
+    """
+    from datetime import datetime
+
+    from teddy_executor.core.domain.models import (
+        ActionLog,
+        ActionStatus,
+        ExecutionReport,
+        RunStatus,
+        RunSummary,
+    )
+    from teddy_executor.core.ports.outbound.session_manager import ISessionManager
+    from teddy_executor.core.ports.outbound.session_repository import (
+        ISessionRepository,
+    )
+
+    service = env.get_service(ISessionManager)
+    repo = env.mock_port(ISessionRepository)
+    fs = env.get_mock_filesystem()
+
+    plan_path = ".teddy/sessions/probe-session/01/plan.md"
+    repo.load_meta.return_value = {"turn_id": "01", "agent_name": "developer"}
+    repo.read_context_file.return_value = set()
+    repo.to_root_relative.side_effect = lambda _dir, name: name
+    repo.is_valid_path.return_value = True
+
+    present_log = ActionLog(
+        status=ActionStatus.SUCCESS,
+        action_type="READ",
+        params={"resource": "justfile", "allow_missing": True},
+    )
+    absent_log = ActionLog(
+        status=ActionStatus.SKIPPED,
+        action_type="READ",
+        params={"resource": "Makefile", "allow_missing": True},
+    )
+    report = ExecutionReport(
+        run_summary=RunSummary(
+            status=RunStatus.SUCCESS,
+            start_time=datetime.now(),
+            end_time=datetime.now(),
+        ),
+        action_logs=[present_log, absent_log],
+    )
+
+    service.transition_to_next_turn(plan_path=plan_path, execution_report=report)
+
+    context_write_call = [
+        call for call in fs.write_file.call_args_list if "turn.context" in str(call)
+    ][0]
+    context_lines = context_write_call.args[1].splitlines()
+
+    assert "justfile" in context_lines
+    assert "Makefile" not in context_lines, (
+        "A skipped Allow Missing probe must not enter the next turn's context"
+    )
+
+
 def test_apply_execution_effects_adds_create_and_edit_targets(env):
     """
     Ensures that successful CREATE and EDIT actions are added to the context.
