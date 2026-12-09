@@ -15,7 +15,7 @@ Implements the `IRunPlanUseCase` inbound port as a decorator-style service that 
 - [`ExecutionOrchestrator`](./execution_orchestrator.md): The wrapped stateless executor that runs the plan.
 - [`ISessionManager`](../ports/outbound/session_manager.md): Loads and saves turn metadata during transitions.
 - [`IFileSystemManager`](../ports/outbound/file_system_manager.md): Reads the plan file and persists the report.
-- [`IPlanValidator`](../ports/inbound/plan_validator.md): Runs pre-flight validation.
+- [`IPlanValidator`](../ports/inbound/plan_validator.md): Runs pre-flight validation, then records the passing verdict so the wrapped executor skips its identical second pass.
 - [`IPlanParser`](../ports/inbound/plan_parser.md): Parses raw plan content.
 - [`IUserInteractor`](../ports/outbound/user_interactor.md): Prompts the user when a plan is interrupted.
 - [SessionLifecycleManager](/src/teddy_executor/core/services/session_lifecycle_manager.py): Owns the resume funnel, the tee guard, finalization, and replan triggers.
@@ -39,6 +39,8 @@ Implements the `IRunPlanUseCase` inbound port as a decorator-style service that 
 - `interrupt_marker_clear_unconditional`: The marker clear runs on both interrupted arms, because a surviving `execution.started` outranks a pending plan: `resume` would route into hard-kill recovery and finalize exactly the turn the gate left open. An unattended drain has already written the marker, so the unconditional clear is what keeps its gated turn pending.
 - `reply_recorded_once`: The reply is written once, into `report.metadata["user_request"]`, which the assembler binds to the plan's own dict. One write therefore feeds both the rendered `## User Request` section and the console echo, so a second write to the plan is redundant rather than load-bearing.
 - `fallback_model_precedence`: `_gather_fallback_context` resolves the effective model exactly as the planner does (`model_override`, then the persona entry, then `llm.model`) and threads it into the context window, the system-prompt token count, and the context gathering. The carried `model` key is display data only.
+- `pre_validated_delegation`: `execute` validates the plan once and then delegates to the wrapped executor with `pre_validated=True`, so the identical second pass is skipped and a clean plan passes a single time; a genuinely failing plan is rejected by this pass and never reaches the executor.
+- `wait_erased_after_header`: In session mode the held planning wait region is erased immediately after `_print_header_bar`, so the plan is visible the instant the transient line clears and the region is never leaked on the success path.
 
 ## Inbound Ports
 - **`IRunPlanUseCase`**: Exposes `execute(...)` and `resume(...)`.
@@ -57,7 +59,7 @@ Implements the `IRunPlanUseCase` inbound port as a decorator-style service that 
 
 ### `execute(plan=None, plan_content=None, plan_path=None, require_approval=True, message=None, project_context=None, pipeline=False) -> ExecutionReport`
 - **Preconditions:** At most one of `plan`, `plan_content`, or `plan_path` supplies the plan; an empty `message` signals termination.
-- **Postconditions:** Returns the `ExecutionReport` for the turn. In session mode it harvests pruned context, persists `report.md`, and finalizes the turn. A pipeline turn ending with a non-empty MESSAGE sets `awaiting_reply` and skips finalization. An empty communication reply returns `None` and prints a termination notice. A declined interrupt resolves on `ExecutionReport.has_executed_action`: an action that ran with an outcome persists `report.md` before returning `None`, while a quit that executed nothing clears the in-flight marker and leaves the turn pending, so `resume` re-presents the reviewed plan instead of consuming the turn with an empty report.
+- **Postconditions:** Returns the `ExecutionReport` for the turn. It validates the plan once and delegates to the wrapped executor with `pre_validated=True`, so the identical second validation pass is skipped; in session mode it erases the held planning wait region right after printing the header, harvests pruned context, persists `report.md`, and finalizes the turn. A pipeline turn ending with a non-empty MESSAGE sets `awaiting_reply` and skips finalization. An empty communication reply returns `None` and prints a termination notice. A declined interrupt resolves on `ExecutionReport.has_executed_action`: an action that ran with an outcome persists `report.md` before returning `None`, while a quit that executed nothing clears the in-flight marker and leaves the turn pending, so `resume` re-presents the reviewed plan instead of consuming the turn with an empty report.
 - **Exceptions:** Propagates a parse error when not in session mode; a session-mode parse error triggers a replan instead.
 
 ### `resume(session_name, require_approval=True, project_context=None, pipeline=False, message=None)`

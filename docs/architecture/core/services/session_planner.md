@@ -20,7 +20,7 @@ Handles interactive turn planning. It triggers the `PlanningService` to generate
 ## Class Invariants
 - `delegated_resolution`: The planner passes `context_files=None` to `PlanningService.generate_plan` and never builds a context manifest itself.
 - `single_planning_call`: `trigger_new_plan` issues exactly one `generate_plan` call per invocation.
-- `cancel_sentinel`: A `None` plan path yields the `("CANCELLED", None)` result.
+- `cancel_sentinel`: A `None` plan path erases the held wait region — there is no execution to close it — and yields the `("CANCELLED", None)` result.
 
 ## Inbound Ports
 None — the planner is a concrete service consumed through the session ports bundle.
@@ -37,5 +37,5 @@ None — the planner is a concrete service consumed through the session ports bu
 
 ### `trigger_new_plan(turn_dir, message=None) -> tuple[str, Optional[ProjectContext]]`
 - **Preconditions:** `turn_dir` is the current turn directory.
-- **Postconditions:** Returns `(session_name, gathered_context)`. The `ProjectContext` gathered by `PlanningService.generate_plan` is threaded to the caller instead of being discarded, enforcing the single-gather-per-turn contract.
+- **Postconditions:** Returns `(session_name, gathered_context)`. The `ProjectContext` gathered by `PlanningService.generate_plan` is threaded to the caller instead of being discarded, enforcing the single-gather-per-turn contract. It requests the hold (`hold_wait=True`) so a successful generation leaves the transient wait region open for the caller to erase once the plan is visible; a cancelled plan closes it here.
 - **Exceptions:** None raised by the planner itself.

@@ -13,7 +13,7 @@ Implements the `IRunPlanUseCase` inbound port. It runs a parsed `Plan` atomicall
 
 ## Dependencies
 - [`IPlanParser`](../ports/inbound/plan_parser.md): Parses raw plan content into a `Plan`.
-- [`IPlanValidator`](../ports/inbound/plan_validator.md): Runs pre-flight validation.
+- [`IPlanValidator`](../ports/inbound/plan_validator.md): Runs pre-flight validation, skipped when the caller records a passing verdict via `pre_validated`.
 - [`ActionExecutor`](/src/teddy_executor/core/services/action_executor.py): Confirms and dispatches each action, receiving the plan-level facts this orchestrator forwards. It holds no component design doc, so its role in that pass-through is documented here and in the dispatcher's contract.
 - [`IFileSystemManager`](../ports/outbound/file_system_manager.md): Reads plan files and writes temporary plans.
 - [`IExecutionReportAssembler`](../ports/outbound/execution_report_assembler.md): Builds the final report.
@@ -27,6 +27,7 @@ Implements the `IRunPlanUseCase` inbound port. It runs a parsed `Plan` atomicall
 - `halt_on_failure`: A `FAILURE` action without `allow_failure` halts the remaining actions.
 - `communication_turn_bypass`: A communication turn bypasses the reviewer and step-by-step confirmation.
 - `interrupt_drain`: When the interrupt guard is set, every remaining action is skipped with the interrupt reason and the loop exits normally.
+- `single_validation_pass`: A port-mediated run validates the plan exactly once. `SessionOrchestrator` validates, prints the header, then delegates with `pre_validated=True`, so `execute` skips its own identical pass and its `InvalidPlanError` never fires on an already-passed plan. The flag defaults to `False`, so a direct or stateless caller still validates and raises. Both call shapes return byte-identical verdicts, so the skip cannot change an outcome: a clean plan passes once, and a genuinely failing plan is still rejected by the orchestrator's own pass.
 
 - `execution_order_is_recorded`: Every action the loop resolves records an `execution_sequence` at the single append site, and the assembled log list is returned ordered by that stamp, so the console and the report describe the order actions actually ran rather than the order they sit in the plan. `_stamp_action` assigns `plan.next_execution_sequence()` only when the field is `None`, because a hand-executed action was already numbered by the reviewer and re-stamping it would collapse the interleaving between it and the batch that followed. `_order_logs_by_sequence` is a stable sort, so equally numbered entries keep their append order. `_emit_preexecuted_console_prelude` announces reused actions before the loop dispatches, so the console's first lines belong to work that happened before the batch. `_handle_interrupted_execution` builds its logs outside the loop and never calls the ordering helper, so an interrupted report keeps document order by construction.
 - `session_marker`: A session turn writes an empty `execution.started` marker into its turn directory after validation and review succeed and immediately before the first dispatch; a stateless run and an interrupted review write none. The marker outlives dispatch only until the turn is finalized, which clears it once the report exists.
@@ -50,9 +51,9 @@ None declared directly — the service consumes the concrete services and ports 
 
 ## Operations
 
-### `execute(plan=None, plan_content=None, plan_path=None, require_approval=True, message=None, project_context=None, pipeline=False) -> ExecutionReport`
+### `execute(plan=None, plan_content=None, plan_path=None, require_approval=True, message=None, project_context=None, pipeline=False, *, pre_validated=False) -> ExecutionReport`
 - **Preconditions:** Exactly one of `plan`, `plan_content`, or `plan_path` supplies the plan.
-- **Postconditions:** Returns the assembled `ExecutionReport`. The method resolves the plan, validates it, performs the batch plan review, then — for a session plan — writes an empty `execution.started` marker into the turn directory immediately before the first dispatch, dispatches the actions, and assembles the report. Every dispatch carries the session root derived from the plan's path, so an action that reads a remote resource reaches it through the session cache. A user interrupt returns an `INTERRUPTED` report and writes no marker, and a plan that fails pre-flight validation raises before any marker write. The report's action logs are ordered by each action's `execution_sequence`, so a plan whose middle action was run by hand and then submitted reports that action first.
+- **Postconditions:** Returns the assembled `ExecutionReport`. The method resolves the plan, validates it (unless the caller recorded a passing verdict via `pre_validated`, in which case the pass is skipped), performs the batch plan review, then — for a session plan — writes an empty `execution.started` marker into the turn directory immediately before the first dispatch, dispatches the actions, and assembles the report. Every dispatch carries the session root derived from the plan's path, so an action that reads a remote resource reaches it through the session cache. A user interrupt returns an `INTERRUPTED` report and writes no marker, and a plan that fails pre-flight validation raises before any marker write. The report's action logs are ordered by each action's `execution_sequence`, so a plan whose middle action was run by hand and then submitted reports that action first.
 - **Exceptions:**
   - `InvalidPlanError`: Plan pre-flight validation fails.
   - `ValueError`: No plan source (`plan`, `plan_content`, or `plan_path`) provided.
