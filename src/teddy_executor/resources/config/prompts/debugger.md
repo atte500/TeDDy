@@ -54,6 +54,8 @@ Follow these phases and steps in order to systematically deliver verified progre
    For UI bugs, capture runtime snapshots of the rendered tree or DOM:
    - **Headless state or rendering:**
      inspect rendered trees and state machines autonomously.
+   - **Rendered appearance:**
+     screenshot the surface and `READ` the image to inspect what actually renders, so the diagnosis rests on observed pixels.
    - **Visual or perceptual:**
      CREATE an interactive script in the debug spikes directory for user confirmation.
 

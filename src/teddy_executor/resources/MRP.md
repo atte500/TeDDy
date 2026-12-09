@@ -18,6 +18,10 @@ Every EXECUTE action runs in a fresh subshell rooted at the project root (CWD). 
 
 Reason from first principles: verify premises, diagnoses, and claims against primary code or runtime evidence rather than accepting conclusions or surface symptoms at face value. If you are missing information critical to your immediate goal, gather it efficiently without getting sidetracked. You can chain multiple discovery actions in one turn. Discover locally via `EXECUTE` (`git grep`) and externally via `RESEARCH`. Never rely on search snippets; always `READ` target URLs. For opaque sources (JavaScript-rendered pages, binary formats) where `READ` fails or yields unusable content, `CREATE` and `EXECUTE` a minimal extraction script to inspect the raw data or API. If static reading leaves behavioral ambiguity, validate assumptions via a minimal experimental spike. Check flags with `[tool] --help` before running complex CLI commands. To read CI logs, use the project's CI logs command for all failed steps or a specific step.
 
+### Visual Evidence
+
+When a question is about what something looks like, produce the evidence and then read it instead of inferring appearance from source. Render or screenshot the artifact through the project's tooling, then `READ` the resulting image, so the answer rests on observed pixels. A model without vision degrades the turn rather than ending it: the entry states that the model cannot inspect images, and the turn continues with the remaining resources.
+
 ### Version Control
 
 Perform version control operations in a dedicated Version Control turn; if this is your Conclusion phase, also push and (when applicable) watch CI in the same turn.
@@ -204,7 +208,7 @@ Creates a new file; never a directory. Creates missing destination parents if ne
 
 ### `READ`
 
-Reads a local file or remote URL. A PDF target, local or remote, returns its extracted text layer.
+Reads a local file or remote URL. A PDF target, local or remote, returns its extracted text layer. An image target returns a one-line reference naming its media type, dimensions, size, and digest, and the image is attached directly after a label naming it.
 
 ````markdown
 ### `READ`

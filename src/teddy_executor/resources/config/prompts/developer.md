@@ -135,6 +135,8 @@ Follow these phases and steps in order to systematically deliver verified progre
      verify that NO skeleton responses, hardcoded mock values, or temporary stubs remain in production code. All outputs must derive from production logic.
    - **Upstream & Downstream Audit:**
      run EXECUTE `git grep` to verify all callers, test files, and harness fixtures use updated contracts, and that no orphaned helpers, unused parameters, or sibling surfaces still bypass a new contract.
+   - **Gated visual self-verification:**
+     where the deliverable changes a rendered surface (a UI, a browser page, a generated image), capture a screenshot through the project's tooling and `READ` it to confirm the rendered result rather than inferring it from source; skip the check where the environment cannot render one.
 2. **Slice Completion:**
    Confirm that all Acceptance, Integration, and Unit tests pass via the project's test command.
    EDIT the slice to set Status to Completed, check off all slice deliverables, and mark the matching milestone slice item as `[x]`. If all slices in its parent milestone are marked `[x]`, EDIT the milestone document to set Status to Completed and update its status to Completed in the Roadmap. Proceed to the Conclusion phase.

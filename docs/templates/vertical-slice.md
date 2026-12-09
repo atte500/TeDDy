@@ -95,7 +95,7 @@ Map affected components using non-breaking steps (extend -> migrate -> prune) to
 Free-form notes recording decisions, deviations, or discoveries during implementation.
 
 ## Verification
-Manual verification steps for user execution at slice conclusion. Provide clear instructions with copy-pasteable commands or interactive UI steps. Do not include automated test commands.
+Manual verification steps for user execution at slice conclusion. Provide clear instructions with copy-pasteable commands or interactive UI steps. Do not include automated test commands. The implementing agent runs these steps where the environment permits before concluding the slice; a step the environment cannot run stays manual for the user.
 
 **Format:**
 1. **Title:**
