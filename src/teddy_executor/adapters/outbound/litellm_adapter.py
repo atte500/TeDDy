@@ -1,10 +1,13 @@
 import logging
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, Dict, List, Mapping, Optional, Protocol
 from teddy_executor.core.ports.outbound.config_service import IConfigService
-from teddy_executor.core.domain.models.exceptions import ConfigurationError
+from teddy_executor.core.domain.models.exceptions import (
+    ConfigurationError,
+    ImageInputUnsupportedError,
+)
 from teddy_executor.core.domain.models.token_usage import TokenUsage
 from teddy_executor.core.ports.outbound.llm_client import ILlmClient, LlmApiError
 from teddy_executor.core.ports.outbound.time_service import ITimeService
@@ -181,7 +184,9 @@ class LiteLLMAdapter(ILlmClient):
                     else None
                 )
                 if retry_delay is None:
-                    self._raise_specific_completion_errors(e)
+                    self._raise_specific_completion_errors(
+                        e, final_params.get("model"), messages
+                    )
                     break
                 self._sleep_before_retry(retry_delay)
 
@@ -314,16 +319,69 @@ class LiteLLMAdapter(ILlmClient):
         else:
             time.sleep(delay)
 
-    def _raise_specific_completion_errors(self, error: Exception) -> None:
+    def _raise_specific_completion_errors(
+        self,
+        error: Exception,
+        model: Optional[str] = None,
+        messages: Optional[Sequence[Mapping[str, Any]]] = None,
+    ) -> None:
         """Raises a specific error based on the exception signature.
 
-        Auth errors (by hint OR type) become a ``ConfigurationError`` with the
-        original message preserved for a clear, actionable CLI message.
+        An image-capability rejection becomes an ``ImageInputUnsupportedError``
+        naming the model, so the core can record the refused model, degrade the
+        entry, and retry once without bytes. Auth errors (by hint OR type)
+        become a ``ConfigurationError`` with the original message preserved for
+        a clear, actionable CLI message.
         """
+        if self._is_image_support_rejection(error, messages):
+            raise ImageInputUnsupportedError(
+                f"Model '{model}' cannot inspect images: {error}",
+                model=str(model or self._resolve_model()),
+            ) from error
         if self._is_auth_error(error):
             msg = str(error)
             clean_msg = msg.split(" - ")[-1] if " - " in msg else msg
             raise ConfigurationError(clean_msg) from error
+
+    # A provider states an image-capability rejection only in prose, so
+    # detection requires the request to have actually carried an image part AND
+    # the message to name that the model will not take one. Both together mean
+    # a text-only turn never degrades and a malformed non-image request is
+    # never mislabelled as a vision limitation.
+    _IMAGE_REJECTION_MESSAGE_HINTS = (
+        "does not support image",
+        "does not support images",
+        "image input is not supported",
+        "images are not supported",
+        "image content is not supported",
+        "image_url is only supported by certain models",
+        "does not accept image",
+        "not a vision model",
+        "unsupported image input",
+    )
+
+    def _is_image_support_rejection(
+        self, error: Exception, messages: Optional[Sequence[Mapping[str, Any]]]
+    ) -> bool:
+        """Report whether a provider rejected the request for carrying an image."""
+        if not self._request_includes_image(messages):
+            return False
+        message = str(error).lower()
+        return any(hint in message for hint in self._IMAGE_REJECTION_MESSAGE_HINTS)
+
+    @staticmethod
+    def _request_includes_image(
+        messages: Optional[Sequence[Mapping[str, Any]]],
+    ) -> bool:
+        """Report whether any message carries an ``image_url`` content part."""
+        for message in messages or ():
+            content = message.get("content")
+            if isinstance(content, list) and any(
+                isinstance(part, dict) and part.get("type") == "image_url"
+                for part in content
+            ):
+                return True
+        return False
 
     def get_token_count(
         self, messages: List[Dict[str, str]], model: Optional[str] = None
