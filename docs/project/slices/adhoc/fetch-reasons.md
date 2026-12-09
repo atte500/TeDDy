@@ -1,5 +1,5 @@
 # Slice: Web Fetch Failure Reasons
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None (ad-hoc slice; closes an unowned debt line recorded in [07-runtime-reliability](/docs/project/milestones/07-runtime-reliability.md))
 - **Depends On:** None
 - **Specs:** None
@@ -90,13 +90,20 @@ None. The failing control flow was read at the current revision, the raise targe
 
 ## Deliverables
 
-- [ ] **Adapter** — thread the outcome through the user-agent rotation as a small private value that distinguishes an unanswered attempt from an answered one: an unanswered attempt carries a cause category (origin status, proxy refusal, timeout, connection failure) plus the optional status and exception, while an answered attempt stops the rotation even when its body is empty. Prefer the most informative cause when attempts disagree, and raise `WebContentFetchError` with a host-prefixed reason when the primary fetch and the trafilatura fallback both leave the URL unanswered.
+- [x] **Adapter** — thread the outcome through the user-agent rotation as a small private value that distinguishes an unanswered attempt from an answered one: an unanswered attempt carries a cause category (origin status, proxy refusal, timeout, connection failure) plus the optional status and exception, while an answered attempt stops the rotation even when its body is empty. Prefer the most informative cause when attempts disagree, and raise `WebContentFetchError` with a host-prefixed reason when the primary fetch and the trafilatura fallback both leave the URL unanswered. This deliverable also carries its own per-cause Red tests (connection refusal, proxy refusal, timeout, origin-status 503, mixed causes, fallback recovery, the answered-empty-2xx stop, and the unchanged empty-extraction return), so the adapter is never implemented ahead of its failing cases.
 - [ ] **Contract** — the `WebScraper` port already declares this raise surface ("Any exception related to network errors or HTTP status codes"), so the adapter is non-conformant rather than the port being silent. Narrow the docstring to name `WebContentFetchError` and the four causes it covers, and state that an empty string means only a fetched page whose extraction produced no text, so `WebContentService._resolve_fresh` and the adapter agree on one split.
-- [ ] **Tests** — cover connection refusal, timeout, origin status, mixed causes, fallback recovery, and the unchanged empty-extraction return; then one coordinator case per read entry point asserting the reason reaches the record.
+- [ ] **Coordinator Wiring** — one coordinator case per read entry point asserting the new reason reaches the record: `fetch_many` records it as the failure reason the payload renders, and `fetch_one` raises it. A characterization guard, because the coordinator already records a caught fetch error; it proves the adapter's host-prefixed message survives the coordinator unchanged rather than re-asserting the coordinator's own branches.
 - [ ] **Migration** — record the reason vocabulary in the adapter component doc and prune the stale resilience-test docstring.
 
 ## Implementation Notes
-None recorded.
+
+### Adapter — typed fetch outcomes, host-prefixed reasons (2026-12-09)
+- `WebScraperAdapter` threads a private `_FetchOutcome` through `_fetch_with_ua`/`_fetch_with_rotation`: `_Answered(body)` stops the rotation at once, even on an empty body, and `_Unanswered(cause, status, exception)` records why one User-Agent attempt stayed unanswered.
+- Causes are a `_FetchCause` enum (`ORIGIN_STATUS`, `PROXY_REFUSAL`, `TIMEOUT`, `CONNECTION_FAILURE`, `REQUEST_REJECTED`). `_more_informative` keeps the most informative cause when attempts disagree (origin status > proxy refusal > timeout > connection failure > request rejected).
+- `_classify_transport_failure` maps a connection-layer exception to its cause via `isinstance`, collapsing the previously triplicated retry blocks; `ProxyError` is classified before its `ConnectionError` superclass so a proxy refusal is named distinctly. A request that fails before connecting (`MissingSchema`, `InvalidURL`, or any other non-transport fault) is `REQUEST_REJECTED`, whose reason names the exception type rather than claiming a network refusal.
+- The fallback is gated by cause: a 403/406 origin answer and every connection-layer cause permit `trafilatura.fetch_url`; any other origin status and a `REQUEST_REJECTED` suppress it, keeping the request count unchanged from before.
+- `_unanswered_reason` prefixes the host (`urlsplit(url).hostname`) and `_sanitized_detail`/`_strip_url_secrets` scrub the exception text of the URL's userinfo and query string, so a failure marker never echoes a credential into the session payload.
+- Tests live in `tests/suites/unit/adapters/outbound/test_web_scraper_fetch_reasons.py`: connection refusal, proxy refusal, timeout, origin-status 503, mixed causes, fallback recovery, answered-empty-2xx stop, empty-extraction guard, pre-connection (malformed URL) type naming, and credential scrubbing. Hermetic — function fakes on `requests.get`, an injected trafilatura fake, and a one-attempt retry config so no backoff sleeps are ever reached.
 
 ## Verification
 
