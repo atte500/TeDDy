@@ -1,0 +1,103 @@
+# Slice: Plan-Ready Wait and Single Validation Pass
+- **Status:** Planned
+- **Milestone:** None (ad-hoc)
+- **Depends On:** None
+- **Specs:** None
+- **Prototype:** [`04-plan-ready-wait-handoff-proof.py`](../../../../spikes/debug/spinner-plan-gap/04-plan-ready-wait-handoff-proof.py)
+- **Component Docs:** [PlanningService](../../../architecture/core/services/planning_service.md), [ExecutionOrchestrator](../../../architecture/core/services/execution_orchestrator.md), [SessionOrchestrator](../../../architecture/core/services/session_orchestrator.md), [SessionPlanner](../../../architecture/core/services/session_planner.md), [SessionLifecycleManager](../../../architecture/core/services/session_lifecycle_manager.md)
+- **Scope Slug:** `plan-ready`
+
+## Goal
+A user waiting on a slow model sees the single transient wait line keep running until the plan header appears, and the plan is validated exactly once per turn instead of twice, removing the silent pause between the last spinner frame and the reviewer.
+
+## Context
+- `docs/project/debugging/spinner-stops-before-plan-ready.md` (Resolved) is the specification: the wait is owned by `PlanningService._perform_generation_with_retry`, whose `finally` erases it the instant the completion returns, so parsing, validation, and the header render unspinnered; EDIT validation dominates that window and scales with file size and repeated structural lines.
+- `PlanningService._run_interruptible_generation` runs the planning phase on the `interruptible-call` daemon worker and erases the region on the thread that catches `KeyboardInterrupt` before re-raising.
+- `IUserInteractor.begin_waiting`/`end_waiting` are display-only and unbalanced-safe: `end_waiting` must never raise and is a no-op without an open region, so closing a held region from the main thread is legal. `WaitingIndicator.begin` on a live region replaces the label and returns before resetting the elapsed anchor, and `WaitingIndicator._claim_live` claims a region under one lock.
+- `container.py` binds `IRunPlanUseCase` to a `SessionOrchestrator` factory. `SessionOrchestrator._validate_plan_with_context` validates the plan, `_print_header_bar` renders the status line, and only then does the concrete `ExecutionOrchestrator.execute` validate the same pre-review plan again at full cost.
+- `SessionReplanner.trigger_replan_turn` re-enters `generate_plan` from the validation-failure arm while an outer held region may still be open; the nested `begin` only relabels the live region and the nested completion's own erase closes it.
+- `tests/suites/unit/core/services/test_planning_service_waiting.py` already pins the single bracket across a retry, the erase on completion failure, the quit-thread erase, and the contracted turn header.
+
+## Scenarios
+
+> As a user waiting on a slow model, I want the wait line to keep running until the plan is ready so that a long generation is distinguishable from a hung process.
+
+```gherkin
+Given a terminal session and a model whose plan touches a large file
+When the plan is generated, parsed, and validated
+Then the transient line keeps running through parsing and validation
+And it disappears only when the plan header is printed
+```
+
+> As a user, I want the plan validated once per turn so that the reviewer opens as soon as the header appears.
+
+```gherkin
+Given a session turn whose plan passed the session orchestrator's validation
+When the execution orchestrator receives it
+Then it executes the plan without re-running the validator
+And the header-to-reviewer pause collapses to one silent window instead of two
+```
+
+> As a user who quits during planning, I want the interrupt notice on a clean line.
+
+```gherkin
+Given a generation in flight that holds the wait region
+When I press q or Ctrl+C
+Then the transient line is erased before the notice prints
+And the interrupt re-raises unchanged
+```
+
+## Edge Cases
+- **Held completion**: If a held generation succeeds, then the region stays open for the caller, because the caller prints the plan before it may end.
+- **Held failure**: If a held generation raises, then the region is erased before the error propagates, because a failed turn has no header to wait for.
+- **Held interrupt**: If a quit lands during a held generation, then the catching thread erases the region and re-raises, and the funnel guard is a no-op.
+- **Cancelled hold**: If planning yields no plan path, then the held region is erased before `CANCELLED` returns, because no execution follows to close it.
+- **Planning exception**: If generation raises after the region opened, then the planner erases it and re-raises, because the funnel cannot distinguish a closed region from a leaked one.
+- **Replan while held**: If validation fails while the region is held, then the replan's generation relabels the live region and its own completion closes it, so the elapsed clock does not restart and no region leaks.
+- **Default callers**: If a caller omits the hold (the replanner and stateless/test callers), then the region erases exactly once at completion as today.
+- **Pre-validated skip**: If `ExecutionOrchestrator.execute` is called with `pre_validated=True`, then the validator is not called; with the default it validates and raises on errors.
+- **Reviewer edits**: If the reviewer returns a modified plan, then the skip remains safe because validation always runs before review, so the skipped pass would have derived the same verdict.
+- **Stateless execute**: If no planning ran, then no held region exists and the header-time erase is a session-mode no-op.
+- **Interrupted execute**: If the reviewer interrupts after the header, then the funnel guard sees an already-closed region and issues a no-op.
+
+## Key Unknowns
+- None. The case file proves the ordering, the timer continuity, the nested-replan relabel, and the verdict equality in `spikes/debug/spinner-plan-gap/04-plan-ready-wait-handoff-proof.py`.
+
+## Impact
+1. `[EXTEND]` `IPlanningUseCase.generate_plan` — keyword-only `hold_wait: bool = False`; additive, and the two production callers (`SessionPlanner`, `SessionReplanner`) keep their current call shape.
+2. `[EXTEND]` `PlanningService.generate_plan` and its private generation chain — thread the flag; hold the region on success, erase on failure and interrupt.
+3. `[EXTEND]` `ExecutionOrchestrator.execute` — `pre_validated: bool = False`; skip the in-service validation when the caller already validated.
+4. `[MIGRATE]` `SessionPlanner.trigger_new_plan` — request the hold, and erase it on the cancelled and refused arms before returning.
+5. `[MIGRATE]` `SessionOrchestrator.execute` — erase the held region immediately after `_print_header_bar` in session mode and delegate with `pre_validated=True`.
+6. `[MIGRATE]` `SessionLifecycleManager._handle_planning_and_execution` — erase a held region when planning or execution raises, so a CANCELLED return or exception cannot leak the spinner.
+7. `[MIGRATE]` Planning doubles and `SessionPlanner` caller tests — accept the additive keyword while preserving coverage.
+8. `[MIGRATE]` Component docs — record the held-wait seam and the pre-validated delegation on the five changed components.
+
+**Excluded from this slice:** `core/ports/outbound/user_interactor.py`, `adapters/outbound/console_waiting_indicator.py`, and `adapters/outbound/console_interactor.py` are unchanged; the hold relies on the existing unbalanced-safe contract and the indicator's relabel/claim behavior.
+
+## Deliverables
+- [ ] **Interface** — Declare both additive seams: keyword-only `hold_wait: bool = False` on `IPlanningUseCase.generate_plan`, mirrored on `PlanningService.generate_plan` (accepted but ignored, so behavior is unchanged); and `pre_validated: bool = False` on `ExecutionOrchestrator.execute`, accepted but ignored. Every existing caller, double, and suite stays green.
+- [ ] **Core** — Honor the hold: a successful held generation leaves the region open for the caller, while a raised failure or an interrupt still erases it; the default still erases exactly once at completion.
+- [ ] **Core** — Honor `pre_validated` in `ExecutionOrchestrator.execute`: skip the validator when the caller records a passing verdict; the default validates and raises on errors as today.
+- [ ] **Migration** — Request and close the hold across the session funnel: the planner holds while its caller executes and erases on cancel or failure, the session orchestrator erases right after the header and delegates pre-validated, and the lifecycle funnel erases on an escaping exception; migrate doubles and caller tests to the additive keyword.
+- [ ] **Wiring** — Acceptance: a session turn records exactly one begin/end pair spanning generation through the printed header.
+- [ ] **Wiring** — Integration: a port-mediated run observes exactly one validator call, while a directly constructed `ExecutionOrchestrator` still validates.
+- [ ] **Cleanup** — As-built component docs for the five changed components and a sweep for stale references to the old close-at-completion and double-validation behavior.
+
+## Implementation Notes
+- Deliverable order deviates from Interface → Harness → Wiring → Core to Interface → Core → Core → Migration → Wiring → Wiring → Cleanup because each wiring assertion fails until both honoring cores land (the hold and the pre-validated skip); the deviation keeps every commit green.
+- The lifecycle funnel's leak guard is written as `except BaseException: end_waiting(); raise` rather than an unconditional `finally`, so a successful turn issues exactly one `end_waiting` port call and the one-region regression is distinguishable from a double close on an interactor double.
+- The replan arm relies on the nested generation's own erase; the planner does not close a region a successful replan already closed.
+
+## Verification
+1. **Wait continuity:**
+   Run `uv run teddy start -m "plan a small refactor"` against a slow or local model.
+   Confirm the transient line keeps running through parsing and validation and disappears exactly when the `🟢 <title>` header prints.
+2. **Single validation pass:**
+   Run a session turn whose plan contains an EDIT on a large file.
+   Confirm the reviewer opens immediately after the header with no second silent pause.
+3. **Interrupt teardown:**
+   Start a long generation and press `q`, then `Ctrl+C` on a second run.
+   Confirm the interrupt notice starts on its own line and no spinner frame survives.
+4. **Elapsed continuity:**
+   Confirm the elapsed field keeps counting across the hold and is not reset when the header prints.
