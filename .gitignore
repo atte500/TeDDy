@@ -89,8 +89,6 @@ dmypy.json
 .DS_Store
 Thumbs.db
 debug_page.html
-debug_screenshot.png
-error_screenshot.png
 
 # Do not ignore critical project configuration files
 !/.pre-commit-config.yaml

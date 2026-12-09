@@ -1,0 +1,91 @@
+# Slice: Allow Missing for READ, MOVE, and DELETE
+- **Status:** Planned
+- **Milestone:** None (ad-hoc)
+- **Depends On:** None
+- **Specs:** [Plan Format](/docs/project/specs/plan-format.md), [Plan Validation](/docs/project/specs/plan-format-validation.md)
+- **Prototype:** None
+- **Component Docs:** [PlanValidator](/docs/architecture/core/services/plan_validator.md), [ExecutionOrchestrator](/docs/architecture/core/services/execution_orchestrator.md)
+- **Scope Slug:** `allow-missing`
+
+## Goal
+
+Give a plan a way to say that an absent target is an expected outcome rather than a defect. A READ probing whether a repository uses a `justfile` or a `Makefile`, a DELETE cleaning a directory that may already be clean, and a MOVE of an artifact that may never have been produced all share one shape: the absence is informative. Today each of them fails validation before a single action runs, so a plan cannot express the question at all.
+
+## Context
+
+- `IPlanValidator.validate(plan)` runs over the whole parsed plan before dispatch, at `execution_orchestrator.py:389` and `session_orchestrator.py:673`, so a missing target is rejected before the action that would have created it can run.
+- The existence rules live in dedicated validators: `ReadActionValidator` returns `File to read does not exist`, `MoveActionValidator` requires the source, `DeleteActionValidator` requires the target, and `EditActionValidator` returns `File to edit does not exist`. `plan-format-validation.md` documents all four, at lines 58, 86, 92, and 99.
+- `ActionStatus.SKIPPED` is already produced at execution time by `action_executor.py:80` through `_create_intercepted_log`, and `execution_report_assembler.py:66` maps an all-skipped plan to `RunStatus.SKIPPED`, so the outcome needs no new status type.
+- `EXECUTE` already carries `Allow Failure` as the naming precedent for an optional parameter that permits an expected non-success, so this parameter is its structural analogue rather than a new vocabulary.
+- The report renders any new parameter for free, because `execution_report.md.j2` loops `params.items()` under its generic parameter block.
+- The READ handlers resolve their bytes inside `execute` rather than at parse time, so a file written by an earlier EXECUTE in the same plan is present when the READ finally runs. That is what makes a capture-then-read plan validatable, and it is why this parameter composes with the vision slice's MRP rule.
+- Both this slice and [image-inspection](/docs/project/slices/adhoc/image-inspection.md) amend `MRP.md`, because that slice's vision rule names this parameter. The engineering work is independent, but the two would collide on that single file, so either dispatch them in sequence or let the second merge the other's MRP edits.
+
+## Scenarios
+
+> As an agent, I want to probe for an optional file so that I can adapt to whichever convention a project actually uses.
+
+```gherkin
+Given a project may use a justfile or a Makefile
+When I read one path with Allow Missing set and it is absent
+Then that action reports SKIPPED with the missing path as its reason
+And the remaining actions run normally
+```
+
+> As an agent, I want to capture a screenshot and inspect it inside one plan so that I do not spend a whole turn discovering that the capture produced nothing.
+
+```gherkin
+Given a capture action writes artifacts/shot.png
+When the following READ declares Allow Missing and the capture failed
+Then the READ reports SKIPPED rather than failing validation beforehand
+And the report names why the file was absent
+```
+
+## Edge Cases
+
+- **Skipped READ and context growth**: If a READ skips, then its target must not be added to the next turn's context, because the auto-add rule is conditioned on a successful read and a skipped one inspected nothing.
+- **MOVE destination exists**: If a MOVE destination already exists, then validation still fails, because that guard is deliberate and the action carries no overwrite escape hatch.
+- **DELETE on a non-empty directory**: If a directory still holds entries and `Recursive` is absent, then validation still fails, because tolerance is about absence rather than about scope.
+- **Missing required parameter**: If the path parameter itself is absent or empty, then validation still fails, because that is a malformed action rather than an absent target.
+- **URL target**: If a READ of a URL returns not-found, then it stays a fetch failure recorded in the web content cache rather than a missing-path skip, because a remote 404 is a different fact from an absent local file.
+- **EDIT deliberately excluded**: If a file to edit is absent, then validation still fails, because an edit of a nonexistent file is a mistaken CREATE and silently skipping it would hide the real mistake.
+- **FIND block not matched**: If an EDIT's file exists but its FIND block does not match, then the failure stays hard, because that is a different condition from a missing file and silently skipping it would hide a wrong edit.
+- **Boolean spelling**: If the parameter is written `TRUE`, then it reads as true, because the parser accepts any capitalisation of `true` and treats every other value as false.
+- **All actions skipped**: If every action in the plan skips, then the run resolves to `RunStatus.SKIPPED` rather than success, because a plan that observed nothing must not look like one that did.
+
+## Key Unknowns
+
+- None. Every rule this parameter relaxes is already documented in `plan-format-validation.md`, the `SKIPPED` outcome already exists at execution time, the report renders new parameters without code, and the boundaries above follow from decisions already taken. The Developer therefore receives no open `[Domain]`, `[Technical]`, `[Functional]`, or `[Harness]` question.
+
+## Impact
+
+1. `[EXTEND]` `plan-format.md` — an `Allow Missing` bullet on READ, MOVE, and DELETE, modelled on the `Allow Failure` bullet `EXECUTE` already carries.
+2. `[MIGRATE]` `plan-format-validation.md` — each of the three existence rules states how the parameter changes it, so the documented contract matches the implemented one.
+3. `[MIGRATE]` `ReadActionValidator`, `MoveActionValidator`, `DeleteActionValidator` — accept the parameter and stop reporting absence when it is set, while every other check they perform stays untouched.
+4. `[MIGRATE]` The READ, MOVE, and DELETE handlers — map an absent target to a `SKIPPED` log carrying the missing path as its reason, and leave the target out of the next turn's context.
+5. `[MIGRATE]` `MRP.md` — the `Allow Missing` bullet on the three action sections, and the clause on the vision rule that names it where an artifact may not exist yet.
+
+## Deliverables
+
+- [ ] **Core** - Accept the parameter on READ, MOVE, and DELETE, map an absent target to a `SKIPPED` log carrying the reason, and keep every other validation rule hard.
+- [ ] **Core** - Keep a skipped READ's target out of the next turn's context, so a skip cannot masquerade as an observation.
+- [ ] **Migration** - Amend `plan-format.md`, `plan-format-validation.md`, and `MRP.md` so the documented contract states the parameter beside the rule it relaxes.
+
+## Implementation Notes
+
+Nothing recorded yet. The implementing agent records decisions, deviations, and discoveries here as the slice proceeds.
+
+## Verification
+
+1. **Tolerated absence:**
+   Run a plan containing a READ of `does-not-exist.txt` with `Allow Missing: true`.
+   Confirm validation passes, the action reports SKIPPED, and the report names the missing path as the reason.
+2. **No silent success:**
+   Run the same plan without the parameter.
+   Confirm validation fails with `File to read does not exist` before any action runs.
+3. **Preserved guards:**
+   Run a MOVE whose destination already exists, with `Allow Missing: true`.
+   Confirm validation still fails, because only the source tolerates absence.
+4. **Context growth:**
+   Inspect the following turn's payload after a skipped READ.
+   Confirm the skipped path is absent from its resource sections.
