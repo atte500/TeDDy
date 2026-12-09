@@ -7,6 +7,7 @@ from .execution_report import (
 )
 from .plan import ActionData, ActionType, Plan
 from .exceptions import (
+    BinaryFileError,
     FileAlreadyExistsError,
     MultipleMatchesFoundError,
     SearchTextNotFoundError,
@@ -40,6 +41,7 @@ __all__ = [
     "RunSummary",
     "RunStatus",
     "ActionStatus",
+    "BinaryFileError",
     "FileAlreadyExistsError",
     "MultipleMatchesFoundError",
     "SearchTextNotFoundError",

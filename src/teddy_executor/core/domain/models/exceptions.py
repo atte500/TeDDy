@@ -31,6 +31,18 @@ class ImageInputUnsupportedError(TeddyError):
         self.model = model
 
 
+class BinaryFileError(TeddyError):
+    """Raised when a text read encounters non-UTF-8 binary content.
+
+    The error names the path so the adapter reports a task-level failure
+    instead of letting a raw ``UnicodeDecodeError`` escape the boundary.
+    """
+
+    def __init__(self, path: str):
+        super().__init__(f"Cannot read '{path}' as text: it is binary, not UTF-8 text.")
+        self.path = path
+
+
 class SearchTextNotFoundError(ValueError):
     """Exception for when search text is not found during an edit operation."""
 

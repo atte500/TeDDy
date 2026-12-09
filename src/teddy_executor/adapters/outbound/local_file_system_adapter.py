@@ -14,6 +14,7 @@ else:
     logging.basicConfig(level=logging.INFO)
 
 from teddy_executor.core.domain.models import (
+    BinaryFileError,
     FileAlreadyExistsError,
 )
 
@@ -98,7 +99,7 @@ class LocalFileSystemAdapter(IFileSystemManager):
                         if any(c in stripped_line for c in '*?"<>|'):
                             continue
                         all_paths.add(stripped_line)
-            except (FileNotFoundError, OSError, ValueError):
+            except (FileNotFoundError, OSError, ValueError, BinaryFileError):
                 continue
 
         return sorted(list(all_paths))
@@ -307,6 +308,8 @@ class LocalFileSystemAdapter(IFileSystemManager):
             return self._resolve_path(path).read_text(encoding="utf-8")
         except FileNotFoundError:
             raise
+        except UnicodeDecodeError as e:
+            raise BinaryFileError(path=path) from e
         except IOError as e:
             raise IOError(f"Failed to read raw file at {path}: {e}") from e
 
