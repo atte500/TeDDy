@@ -14,6 +14,13 @@ _IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _JPEG_SIGNATURE = b"\xff\xd8\xff"
 _GIF_SIGNATURES = (b"GIF87a", b"GIF89a")
+_GIF_IMAGE_SEPARATOR = 0x2C
+_GIF_EXTENSION_INTRODUCER = 0x21
+_GIF_TRAILER = 0x3B
+_GIF_COLOUR_TABLE_FLAG = 0x80
+_GIF_COLOUR_TABLE_SIZE_MASK = 0x07
+_GIF_BLOCK_TERMINATOR = 0
+_GIF_STILL_FRAME_COUNT = 1
 
 _JPEG_MARKER = 0xFF
 _JPEG_START_OF_IMAGE = 0xD8
@@ -138,6 +145,56 @@ def build_image_attachment(path: str, data: bytes) -> ImageAttachment:
         byte_size=len(data),
         digest="sha256:" + hashlib.sha256(data).hexdigest(),
     )
+
+
+def is_animated_gif(data: bytes) -> bool:
+    """Return True when a GIF payload carries more than one frame.
+
+    A vision model silently uses only the first frame of an animated GIF, so a
+    caller rejects a multi-frame payload and asks for a still rather than let an
+    agent believe it observed an animation. The payload is walked block by
+    block, skipping colour tables and data sub-blocks by their length bytes,
+    because a byte scan for the image separator would also match it inside LZW
+    data.
+    """
+    if data[:6] not in _GIF_SIGNATURES:
+        raise ImageFormatError("Payload is not a GIF")
+    packed = data[10]
+    # Past the 6-byte signature and 7-byte logical screen descriptor.
+    pos = 13
+    if packed & _GIF_COLOUR_TABLE_FLAG:
+        pos += 3 * (2 ** ((packed & _GIF_COLOUR_TABLE_SIZE_MASK) + 1))
+    frames = 0
+    while pos < len(data):
+        block = data[pos]
+        if block == _GIF_TRAILER:
+            break
+        if block == _GIF_IMAGE_SEPARATOR:
+            frames += 1
+            if frames > _GIF_STILL_FRAME_COUNT:
+                return True
+            local_packed = data[pos + 9]
+            pos += 10
+            if local_packed & _GIF_COLOUR_TABLE_FLAG:
+                pos += 3 * (2 ** ((local_packed & _GIF_COLOUR_TABLE_SIZE_MASK) + 1))
+            pos += 1  # LZW minimum code size
+            pos = _skip_gif_sub_blocks(data, pos)
+        elif block == _GIF_EXTENSION_INTRODUCER:
+            pos += 2  # introducer byte + extension label
+            pos = _skip_gif_sub_blocks(data, pos)
+        else:
+            raise ImageFormatError(f"Unexpected GIF block 0x{block:02x}")
+    return False
+
+
+def _skip_gif_sub_blocks(data: bytes, pos: int) -> int:
+    """Advance past a chain of length-prefixed sub-blocks to its terminator."""
+    while True:
+        size = data[pos]
+        pos += 1
+        if size == _GIF_BLOCK_TERMINATOR:
+            return pos
+        pos += size
 
 
 def _jpeg_dimensions(data: bytes) -> tuple[int, int]:
