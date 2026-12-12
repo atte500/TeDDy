@@ -1,0 +1,136 @@
+# Slice: Read Failure Tolerance and Cache Retry
+- **Status:** Planned
+- **Milestone:** None (ad-hoc)
+- **Depends On:** [allow-missing](allow-missing.md)
+- **Specs:** [plan-format](../../specs/plan-format.md), [plan-format-validation](../../specs/plan-format-validation.md), [report-format](../../specs/report-format.md)
+- **Prototype:** None
+- **Component Docs:** [action_dispatcher](../../../architecture/core/services/action_dispatcher.md), [action_factory](../../../architecture/core/services/action_factory.md), [web_content_service](../../../architecture/core/services/web_content_service.md), [execution_orchestrator](../../../architecture/core/services/execution_orchestrator.md), [session_service](../../../architecture/core/services/session_service.md)
+- **Scope Slug:** `read-tolerance`
+
+## Goal
+A `READ` that cannot deliver its resource reports the failure honestly, and a plan author who marked it optional keeps the run going. The recorded reason survives into the next turn's payload, and an explicit re-READ of a recorded failure makes one fresh attempt so a transient failure can heal.
+
+## Context
+- `ActionFactory._create_web_read_action`: wraps the coordinator's fetch in `try/except` and returns the string `Error: Failed to fetch URL (<reason>)`. `ActionDispatcher._execute_and_process_result` wraps a READ string result as `{"content": ...}` under `ActionStatus.SUCCESS`, so a failed fetch is currently reported as a success carrying an error sentence.
+- `ActionDispatcher._execute_and_process_result`: assigns `FAILURE` only for a dict result carrying a non-zero `return_code` (an EXECUTE result) or when the handler raises. `_tolerated_absent_target` short-circuits an absent local READ/MOVE/DELETE target to `SKIPPED` under `allow_missing` and explicitly excludes URLs. `_prepare_execution_params` pops `allow_missing` so it never reaches the adapter call.
+- `ExecutionOrchestrator._handle_action_in_loop`: halts on any `FAILURE` whose params lack `allow_failure`, and reports the skipped remainder with a hint naming EXECUTE. The check is already generic over the key, so it starts working for a READ the moment the parser extracts the flag.
+- `ActionParserStrategies`: `parse_resource_action`, `parse_move_action`, and `parse_delete_action` map `Allow Missing` through `text_key_map` plus `coerce_action_params`. `Allow Failure` is extracted only by the EXECUTE strategy in `action_parser_complex`, so a `Allow Failure` written on READ/MOVE/DELETE is silently discarded today.
+- `ValidationRules` (`filesystem.py`, three sites): waive the existence check when `allow_missing` is set — READ resource, MOVE source, DELETE path. The hard guards (MOVE destination exists, non-empty directory delete) stay hard.
+- `SessionService._apply_single_log_effect`: admits a READ's resource path to turn context only on `SUCCESS`; `SKIPPED` and `PENDING` contribute nothing; `FAILURE` contributes only for `EDIT`.
+- `WebContentService.fetch_one`: raises `WebContentFetchError` when the session map holds a failure record, without any new attempt. `fetch_many` serves a recorded failure verbatim. `_serves_no_content` (a blank body reads as a miss) is shared by both.
+- `IWebContentCache` / `WebContentCacheAdapter`: one outcome per URL — `{"body": ...}` or `{"failure": ...}` — merged atomically, with no TTL.
+- `ContextService._format_file_section`: renders `--- FETCH FAILED: <reason> ---` from a failure record, so the reason reaches `input.md` whenever the URL stays in the turn's scope.
+- `ExecutionReport`: `ActionStatus` carries `SUCCESS`, `FAILURE`, `SKIPPED`, `PENDING`, `INTERRUPTED`; `ExecutionReportAssembler` returns `RunStatus.FAILURE` whenever any log failed, so a tolerated failure still paints the turn red, exactly as `EXECUTE` `Allow Failure` does.
+
+## Scenarios
+
+> As a plan author, I want to mark a `READ` as optional so that an unreachable page does not halt the rest of my plan.
+
+```gherkin
+Given a plan whose first action is a READ of an unreachable URL with no Allow Failure flag
+When the plan executes
+Then the READ reports FAILURE and its details state the fetch reason
+And every remaining action reports SKIPPED naming the failed READ
+And the turn's run status is FAILURE
+```
+
+> As a plan author, I want the rest of the plan to run when I declared the resource optional.
+
+```gherkin
+Given a plan whose first action is a READ of an unreachable URL with Allow Failure: true
+And a following action that writes a file
+When the plan executes
+Then the READ reports FAILURE and its details state the fetch reason
+And the following action executes instead of being skipped
+And the turn's run status is FAILURE
+```
+
+> As an agent on the next turn, I want to know why the resource was unavailable.
+
+```gherkin
+Given a turn whose READ of an unreachable URL reported FAILURE under Allow Failure
+When the next turn's payload is assembled
+Then input.md renders that URL's section with --- FETCH FAILED: <reason> ---
+And no new network attempt was made for that URL
+```
+
+> As an agent retrying a page that was down earlier, I want my explicit READ to try again.
+
+```gherkin
+Given the session recorded a URL as unfetchable on an earlier turn
+When a later plan explicitly READs that URL
+Then the coordinator makes exactly one fresh attempt
+And a successful attempt replaces the recorded failure with the fetched body
+And a failed attempt records the new reason and raises it
+```
+
+> As an operator, I want a tolerant local target absence to stay a skip.
+
+```gherkin
+Given a plan whose READ target is a local path that does not exist with Allow Missing: true
+When the plan executes
+Then the READ reports SKIPPED naming the missing path
+And the following action executes
+```
+
+## Edge Cases
+- **Blank extraction under a retry**: A page that yields no extractable text is recorded as a failure with the reason "the page yielded no extractable text", so `fetch_one` retries it like any other recorded failure, because the page may extract correctly now.
+- **Both flags on one local READ**: An absent target still short-circuits to `SKIPPED` before dispatch; a present-but-unreadable target (corrupt PDF, animated GIF) reports `FAILURE` and the plan continues.
+- **`Allow Missing` on a URL**: It stays a no-op, because a URL is never existence-checked; only `Allow Failure` tolerates a fetch failure.
+- **Retry ceiling**: `fetch_one` makes exactly one fresh attempt per call — no loop, no backoff. A second consecutive failure records the new reason, so the marker never shows a stale cause.
+- **No session root**: Nothing is cached, so every `fetch_one` was already a fresh attempt and the retry changes nothing observable.
+- **Cache write failure during a retry**: The existing tolerance holds — the failure is logged and the fresh outcome is still returned or raised.
+- **Turn-context admission for a URL**: A failed READ's resource must enter turn context exactly as a successful one does today; the local-path validity gate must not reject a URL.
+- **`Allow Failure` on MOVE/DELETE**: A runtime failure (permission denied, non-empty directory) reports `FAILURE` and the plan continues; the hard pre-flight guards are unchanged.
+- **`Allow Failure` on CREATE/EDIT**: It stays unparsed and therefore ignored, unchanged from today, because those verbs are outside this slice.
+- **Report of a failed READ**: The reason must be visible in that turn's report. The template's `Error: Failed to fetch URL` classification branch is dead once the swallow is gone and must be pruned either way.
+- **Tolerated failure and run status**: One tolerated failure still yields `RunStatus.FAILURE`, matching `EXECUTE` `Allow Failure` today; softening the rollup is out of scope.
+
+## Key Unknowns
+- [x] [Domain] One merged tolerance flag versus two: The user chose two flags, so each name states one fact — `Allow Missing` for an absent target, `Allow Failure` for a runtime failure.
+- [x] [Domain] Status of an attempted-but-failed `READ`: `FAILURE`. `SKIPPED` is reserved for "nothing to attempt" and would also drop the URL from turn context, losing the reason.
+- [x] [Domain] Default continuation on a failed `READ`: halt, because a plan that depended on that resource should re-plan.
+- [x] [Technical] Whether the session cache can retry a recorded failure without disturbing turn-to-turn assembly: Yes, by scoping the retry to `fetch_one` and leaving `fetch_many` untouched.
+- [x] [Harness] How the suite drives a fetch failure deterministically: The existing `FakeWebContentCache` and the scraper double already serve recorded failures and raise fetch errors, so no new harness primitive is needed beyond the plan builder gaining the flag.
+
+## Impact
+1. `[EXTEND]` `ActionParserStrategies.parse_resource_action` / `parse_move_action` / `parse_delete_action` — extract `Allow Failure` into `allow_failure` with bool coercion, alongside the existing `Allow Missing`.
+2. `[EXTEND]` `ActionDispatcher._prepare_execution_params` — also pop `allow_failure` so it never reaches an adapter call, mirroring the existing `allow_missing` pop.
+3. `[MIGRATE]` `ActionFactory._create_web_read_action` — drop the `try/except` so a fetch error propagates and the dispatcher records `FAILURE` with the reason, instead of returning a success-shaped error string.
+4. `[EXTEND]` `WebContentService.fetch_one` — treat a recorded failure as a miss so it makes one fresh attempt and re-records the outcome; `fetch_many` and `_serves_no_content` keep their current behavior.
+5. `[EXTEND]` `SessionService._apply_single_log_effect` — admit a READ's resource path on `FAILURE` as well as `SUCCESS`, so the URL survives into the next payload.
+6. `[MIGRATE]` `execution_report.md.j2` — prune the now-dead `Error: Failed to fetch URL` classification branch; a failed READ's reason already renders as its **Details:** line.
+7. `[MIGRATE]` `ExecutionOrchestrator` skip hint — drop the EXECUTE-only wording, since the flag now applies to four verbs.
+8. `[MIGRATE]` Teaching surfaces — `plan-format.md`, `plan-format-validation.md`, `report-format.md`, `resources/MRP.md`, and the agent prompt resources that describe `Allow Missing`.
+
+## Deliverables
+- [ ] **Harness** - Extend the plan builder driver to emit `Allow Failure` on READ/MOVE/DELETE and confirm the cache/scraper doubles can drive a recorded failure and a fresh failure.
+- [ ] **Core** - Parser extracts `Allow Failure` for READ/MOVE/DELETE; the dispatcher pops it; a URL READ's fetch error surfaces as `FAILURE` carrying the reason; the halt check honors either flag and the skip hint names all tolerated verbs.
+- [ ] **Core** - `fetch_one` retries a recorded failure exactly once and re-records the outcome, while `fetch_many` continues to serve recorded failures with no network attempt.
+- [ ] **Core** - A failed READ's resource enters turn context so the next payload renders the `--- FETCH FAILED: ---` marker.
+- [ ] **Adapter** - The report template no longer carries the dead `Error: Failed to fetch URL` branch; a failed READ's reason already renders as its **Details:** line.
+- [ ] **Migration** - Update the two plan-format specs, `report-format.md`, `MRP.md`, the agent prompt resources, and the five component docs to describe both flags and the honest failure status.
+
+## Implementation Notes
+- **Report rendering needs no new branch.** `render_action_summary` renders a non-mapping `details` as a `- **Details:**` bullet carrying the raw value, and the dispatcher records a raised handler error as a plain string in `details`. So once `WebReadAction` stops swallowing, a failed READ's reason appears on its **Details:** line for free; the only template change is pruning the now-dead `Error: Failed to fetch URL` classification branch.
+- **A URL survives the context gate.** `_apply_single_log_effect` extracts the resource via `normalize_resource_path` (which returns a bare URL or a link's target unchanged) and admits it through `is_valid_path`, whose guard lets any `http:`/`https:` string through. Relaxing READ admission from `SUCCESS`-only to also allow `FAILURE` is therefore sufficient; the URL then reaches the next payload and renders its `--- FETCH FAILED: ---` marker.
+- **The two flags stay separate.** `Allow Missing` keeps its name and meaning. It is not renamed, merged, or overloaded, because each flag states one fact and they compose.
+- **Retry belongs to the single read.** `_serves_no_content` is shared by both operations, so branching on a recorded failure inside `fetch_one` (rather than inside that helper) is what keeps assembly from re-fetching dead URLs.
+
+## Verification
+1. **A failed READ halts by default:**
+   Create a plan file with a `### \`READ\`` action targeting `https://example.invalid/` (a host that cannot resolve) and a following `EXECUTE`.
+   Run `uv run teddy execute <plan_file>`.
+   Confirm the console prints `READ` then `FAILURE`, the following action prints `SKIPPED` with the halt hint, and the report's Overall Status is `FAILURE`.
+2. **Allow Failure keeps the plan going:**
+   Add `- **Allow Failure:** true` to the same READ.
+   Run `uv run teddy execute <plan_file>` again.
+   Confirm the following action prints its own status line instead of `SKIPPED`, and the report still shows the READ as `FAILURE` with the fetch reason in its details.
+3. **The reason reaches the next turn:**
+   Run `uv run teddy start`, submit the tolerant plan above, then inspect the turn directory that follows it under `.teddy/sessions/<name>/`.
+   Confirm `input.md` contains `--- FETCH FAILED: ` followed by the failure reason for that URL.
+4. **An explicit re-READ heals:**
+   With `http://127.0.0.1:8000/page` unreachable, submit a turn that READs it with `Allow Failure: true`, and confirm `.teddy/sessions/<name>/.web_cache.json` stores a `{"failure": ...}` record for it.
+   Start `python -m http.server 8000` in a directory containing a `page` file, submit a turn that READs the same URL, and confirm the READ reports `SUCCESS` and the cache record for that URL is now `{"body": ...}`.
+5. **Turn assembly does not retry:**
+   Stop the local server, submit a turn whose context includes the now-dead URL without an explicit READ, and confirm `input.md` renders the `--- FETCH FAILED: ---` marker while the console shows no new fetch attempt for it.
