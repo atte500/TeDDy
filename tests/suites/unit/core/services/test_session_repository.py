@@ -153,3 +153,30 @@ def test_resolve_session_from_slug_raises_when_no_sessions():
     # Act / Assert
     with pytest.raises(ValueError, match="No sessions found."):
         repo.resolve_session_from_slug("add-user-auth")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://example.com/page",
+        "https://example.com/page?x=1#frag",
+    ],
+)
+def test_is_valid_path_accepts_a_url(url):
+    """A URL is a fetchable resource, not a malformed path, so it passes the gate.
+
+    The colon in a scheme would otherwise read as a metadata separator; the
+    http/https exemption keeps a remote READ's resource admissible to context.
+    """
+    mock_fs = create_autospec(IFileSystemManager, instance=True)
+    repo = SessionRepository(mock_fs)
+
+    assert repo.is_valid_path(url) is True
+
+
+def test_is_valid_path_rejects_a_local_path_with_a_colon():
+    """A local path carrying a colon is not a URL, so it stays rejected."""
+    mock_fs = create_autospec(IFileSystemManager, instance=True)
+    repo = SessionRepository(mock_fs)
+
+    assert repo.is_valid_path("docs/note: draft.md") is False

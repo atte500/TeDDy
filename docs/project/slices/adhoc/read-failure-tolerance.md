@@ -107,7 +107,7 @@ And the following action executes
 - [x] **Harness** - Extend the plan builder driver to emit `Allow Failure` on READ/MOVE/DELETE and confirm the cache/scraper doubles can drive a recorded failure and a fresh failure.
 - [x] **Core** - Parser extracts `Allow Failure` for READ/MOVE/DELETE; the dispatcher pops it; a URL READ's fetch error surfaces as `FAILURE` carrying the reason; the halt check honors either flag and the skip hint names all tolerated verbs.
 - [x] **Core** - `fetch_one` retries a recorded failure exactly once and re-records the outcome, while `fetch_many` continues to serve recorded failures with no network attempt.
-- [ ] **Core** - A failed READ's resource enters turn context so the next payload renders the `--- FETCH FAILED: ---` marker.
+- [x] **Core** - A failed READ's resource enters turn context so the next payload renders the `--- FETCH FAILED: ---` marker.
 - [ ] **Adapter** - The report template no longer carries the dead `Error: Failed to fetch URL` branch; a failed READ's reason already renders as its **Details:** line.
 - [ ] **Migration** - Update the two plan-format specs, `report-format.md`, `MRP.md`, the agent prompt resources, and the five component docs to describe both flags and the honest failure status.
 
@@ -142,6 +142,13 @@ And the following action executes
 - **A blank stored body retries like a failure.** `_serves_no_content` still classifies a blank body as a miss for both surfaces, so a persistently blank page re-records "the page yielded no extractable text" on each single read.
 - **Docstrings refreshed.** `fetch_one` now describes the retry and the "no attempt for assembly" split; `_serves_no_content` states only its classification, leaving the retry decision to the fetch surfaces.
 - **Coverage.** `test_a_cached_failure_is_retried_once_and_heals` and `test_a_cached_failure_retry_records_the_new_reason_when_it_fails_again` (the two branches of the retry scenario), `test_a_persistently_blank_page_is_retried_on_each_single_read` (the blank-under-retry edge case), and the flipped factory-level `test_a_read_on_a_recorded_failure_retries_once_and_heals`. Batch invariants stay green through the unchanged `test_batch_costs_one_attempt_per_session_for_a_failed_url` and `test_batch_returns_a_cached_failure_record_verbatim`.
+
+### Deliverable 4 — Core notes
+
+- **The admission rule is URL-scoped, not READ-wide.** The first Green relaxed the FAILURE gate to admit *any* failed READ, and the full suite caught the over-reach: `test_transition_to_next_turn_prevents_context_leakage_on_failure` asserts a failed local `failed.py` never leaks into context. Re-admitting a failed local path is pure pollution — a corrupt PDF or binary would only fail again at assembly (local reads are not cached) and its reason already lives in the always-carried `report.md`. So the rule admits a failed READ's resource only when it is a remote `http:`/`https:` URL, where the session cache holds the failure and the payload renders `--- FETCH FAILED: <reason> ---` at no network cost.
+- **`_apply_single_log_effect` extracts the resource before the status check** and delegates the failed-action decision to `_admits_failed_target(action_type, path)`: a failed EDIT target is admitted so the next plan can re-apply the change, a failed READ resource is admitted only for a remote URL, and a failed CREATE contributes nothing (no file was written to inspect). The SKIPPED/PENDING guard and the `lines` line-range guard stay intact and separate, so a partial view never names the whole resource.
+- **The URL gate is real and now pinned.** `SessionRepository.is_valid_path` already let a URL through via its `":" in path_str and not path_str.startswith(("http:", "https:"))` guard, but no test covered it. `test_is_valid_path_accepts_a_url` (parametrized over http/https with query and fragment) and `test_is_valid_path_rejects_a_local_path_with_a_colon` now lock that gate, so the failed-READ admission cannot be silently dropped by a later change.
+- **Coverage.** `test_path_added_when_read_fails_at_runtime` (a failed URL READ enters the set), `test_path_not_added_for_failed_local_read` (a failed local read stays out), and `test_path_not_added_for_failed_line_scoped_url_read` (the line-range guard wins even for a URL) in `test_execution_failure_context.py`. The full suite is green at 3419 passed, 5 skipped, with the pre-existing leak-prevention guard passing unchanged.
 
 ## Verification
 1. **A failed READ halts by default:**

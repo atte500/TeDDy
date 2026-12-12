@@ -135,3 +135,62 @@ class TestBug19ExecutionFailureContext:
         paths = set()
         session_service._apply_execution_effects(paths, report)
         assert "src/success_file.py" in paths
+
+    def test_path_added_when_read_fails_at_runtime(self, session_service):
+        """A failed READ contributes its resource so the next payload states why.
+
+        The reason reaches the next turn only if the resource stays in context;
+        dropping it would lose the ``--- FETCH FAILED: ---`` marker.
+        """
+        action_logs = [
+            ActionLog(
+                status=ActionStatus.FAILURE,
+                action_type=ActionType.READ.value,
+                params={"resource": "https://example.com/unreachable"},
+                details="the server returned 503",
+            ),
+        ]
+        report = make_report_with_action_logs(action_logs)
+        paths = set()
+        session_service._apply_execution_effects(paths, report)
+        assert "https://example.com/unreachable" in paths, (
+            "a failed READ must add its resource so the reason reaches the next payload"
+        )
+
+    def test_path_not_added_for_failed_local_read(self, session_service):
+        """A failed local read admits nothing; its reason already lives in the report.
+
+        Re-admitting a path that could not be read as text would only fail again
+        at assembly, so context stays clean of it.
+        """
+        action_logs = [
+            ActionLog(
+                status=ActionStatus.FAILURE,
+                action_type=ActionType.READ.value,
+                params={"resource": "docs/corrupt.pdf"},
+                details="the PDF could not be parsed",
+            ),
+        ]
+        report = make_report_with_action_logs(action_logs)
+        paths = set()
+        session_service._apply_execution_effects(paths, report)
+        assert "docs/corrupt.pdf" not in paths
+
+    def test_path_not_added_for_failed_line_scoped_url_read(self, session_service):
+        """A line-scoped read names a partial view, so even a failed URL admits nothing.
+
+        Without the line-range guard a failed URL READ would be admitted like a
+        whole-resource failure; the guard keeps the partial view out of context.
+        """
+        action_logs = [
+            ActionLog(
+                status=ActionStatus.FAILURE,
+                action_type=ActionType.READ.value,
+                params={"resource": "https://example.com/page", "lines": "1-3"},
+                details="the server returned 503",
+            ),
+        ]
+        report = make_report_with_action_logs(action_logs)
+        paths = set()
+        session_service._apply_execution_effects(paths, report)
+        assert "https://example.com/page" not in paths

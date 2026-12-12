@@ -528,18 +528,11 @@ class SessionService(ISessionManager):
         if log.status in (ActionStatus.SKIPPED, ActionStatus.PENDING):
             return
 
-        # FAILURE status only contributes paths for EDIT actions (per user requirement).
-        # For READ and CREATE actions, only SUCCESS status contributes.
-        if (
-            log.status != ActionStatus.SUCCESS
-            and log.action_type != ActionType.EDIT.value
-        ):
-            return
-
         # Determine path based on action type
         resource_val = None
         if log.action_type == ActionType.READ.value:
-            # Skip adding READ path to context when Lines parameter is specified (line-range read)
+            # A line-range read names a partial view, never the whole resource,
+            # so it contributes nothing to the next payload.
             if log.params.get("lines") or log.params.get("Lines"):
                 return
             resource_val = log.params.get("resource") or log.params.get("Resource")
@@ -554,8 +547,31 @@ class SessionService(ISessionManager):
             return
 
         path = self._extract_resource_path(resource_val)
+
+        if log.status != ActionStatus.SUCCESS and not self._admits_failed_target(
+            log.action_type, path
+        ):
+            return
+
         if self._repository.is_valid_path(path):
             paths.add(path)
+
+    @staticmethod
+    def _admits_failed_target(action_type: str, path: str) -> bool:
+        """Whether a failed action's resource still belongs in the next payload.
+
+        A failed EDIT target is admitted so the next plan can re-apply the
+        change. A failed READ resource is admitted only for a remote URL, where
+        the session cache holds the failure and the payload renders
+        ``--- FETCH FAILED: ---`` at no network cost. A failed local read stays
+        out: re-admitting a path that could not be read as text would only fail
+        again at assembly, and its reason already lives in ``report.md``.
+        """
+        if action_type == ActionType.EDIT.value:
+            return True
+        if action_type == ActionType.READ.value:
+            return path.startswith(("http://", "https://"))
+        return False
 
     def _apply_execution_effects(
         self, paths: set[str], report: Optional[ExecutionReport]
