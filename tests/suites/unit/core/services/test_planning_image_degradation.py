@@ -13,12 +13,16 @@ import hashlib
 
 import pytest
 
-from teddy_executor.core.domain.models.exceptions import ImageInputUnsupportedError
+from teddy_executor.core.domain.models.exceptions import (
+    ImageInputUnsupportedError,
+    ImageRejectionCandidateError,
+)
 from teddy_executor.core.domain.models.planning_ports import PlanningPorts
 from teddy_executor.core.domain.models.project_context import (
     ImageAttachment,
     ProjectContext,
 )
+from teddy_executor.core.ports.outbound.llm_client import LlmApiError
 from teddy_executor.core.services.planning_service import PlanningService
 from teddy_executor.core.utils.images import (
     image_reference_line,
@@ -129,8 +133,8 @@ def test_a_rejection_records_the_model_degrades_the_entry_and_retries_once(
     assert isinstance(retry_content, str)
     assert "data:image" not in retry_content
 
-    # The rejecting model is recorded on the session, once.
-    assert meta["images_unsupported"] == [MODEL]
+    # The rejecting model is recorded with the refused digest, once.
+    assert meta["images_unsupported"] == {MODEL: [attachment.digest]}
 
     # The written input.md states the model cannot inspect the image.
     input_writes = [
@@ -147,12 +151,9 @@ def test_a_recorded_model_skips_the_image_without_retrying(
     mock_fs,
     mock_prompt_manager,
 ):
-    meta = {
-        "cumulative_cost": 0.0,
-        "model_override": MODEL,
-        "images_unsupported": [MODEL],
-    }
-    _arrange(mock_context_service, mock_fs, mock_prompt_manager, meta)
+    meta = {"cumulative_cost": 0.0, "model_override": MODEL}
+    _, attachment = _arrange(mock_context_service, mock_fs, mock_prompt_manager, meta)
+    meta["images_unsupported"] = {MODEL: [attachment.digest]}
 
     service.generate_plan(
         user_message="describe it", turn_dir=TURN_DIR, context_files={}
@@ -175,7 +176,7 @@ def test_a_different_model_re_evaluates_and_sends_the_image(
     meta = {
         "cumulative_cost": 0.0,
         "model_override": "gpt-4o",
-        "images_unsupported": ["some-other-model"],
+        "images_unsupported": {"some-other-model": ["sha256:another-image"]},
     }
     png, attachment = _arrange(mock_context_service, mock_fs, mock_prompt_manager, meta)
 
@@ -192,3 +193,127 @@ def test_a_different_model_re_evaluates_and_sends_the_image(
             ImagePart(media_type="image/png", data=png),
         ],
     )
+
+
+def test_a_candidate_strips_the_image_retries_and_records_the_digest(
+    service,
+    fake_llm_client,
+    mock_context_service,
+    mock_fs,
+    mock_prompt_manager,
+):
+    meta = {"cumulative_cost": 0.0, "model_override": MODEL}
+    png, attachment = _arrange(mock_context_service, mock_fs, mock_prompt_manager, meta)
+    cause = RuntimeError("No endpoints found that support image input")
+    fake_llm_client.enqueue_error(
+        ImageRejectionCandidateError(MODEL, [attachment.digest], cause)
+    )
+
+    service.generate_plan(
+        user_message="describe it", turn_dir=TURN_DIR, context_files={}
+    )
+
+    # The first request carried the image; the confirmation stripped it.
+    assert len(fake_llm_client.completion_calls) == 2
+    assert_content_parts(
+        fake_llm_client.completion_calls[0]["messages"],
+        [
+            TextPart(f"{HEADER}\n{_content(attachment)}"),
+            TextPart(image_request_label(attachment)),
+            ImagePart(media_type="image/png", data=png),
+        ],
+    )
+    retry_content = fake_llm_client.completion_calls[1]["messages"][1]["content"]
+    assert isinstance(retry_content, str)
+    assert "data:image" not in retry_content
+
+    # Only a passing confirmation records the refused digest.
+    assert meta["images_unsupported"] == {MODEL: [attachment.digest]}
+
+
+def test_a_failed_confirmation_re_raises_the_translated_original(
+    service,
+    fake_llm_client,
+    mock_context_service,
+    mock_fs,
+    mock_prompt_manager,
+):
+    meta = {"cumulative_cost": 0.0, "model_override": MODEL}
+    _, attachment = _arrange(mock_context_service, mock_fs, mock_prompt_manager, meta)
+    cause = RuntimeError("No endpoints found that support image input")
+    fake_llm_client.enqueue_error(
+        ImageRejectionCandidateError(MODEL, [attachment.digest], cause)
+    )
+    fake_llm_client.enqueue_error(LlmApiError("confirmation still failed"))
+
+    with pytest.raises(LlmApiError) as excinfo:
+        service.generate_plan(
+            user_message="describe it", turn_dir=TURN_DIR, context_files={}
+        )
+
+    # The image was innocent, so the original failure is translated and re-raised.
+    assert excinfo.value.__cause__ is cause
+    assert MODEL not in meta.get("images_unsupported", {})
+    assert len(fake_llm_client.completion_calls) == 2
+
+
+def test_only_the_recorded_digest_is_degraded_leaving_a_different_image(
+    service,
+    fake_llm_client,
+    mock_context_service,
+    mock_fs,
+    mock_prompt_manager,
+):
+    png = build_minimal_png(width=4, height=3)
+    recorded = ImageAttachment(
+        path="artifacts/recorded.png",
+        media_type="image/png",
+        width=4,
+        height=3,
+        byte_size=len(png),
+        digest="sha256:" + hashlib.sha256(b"recorded").hexdigest(),
+    )
+    fresh = ImageAttachment(
+        path="artifacts/fresh.png",
+        media_type="image/png",
+        width=4,
+        height=3,
+        byte_size=len(png),
+        digest="sha256:" + hashlib.sha256(b"fresh").hexdigest(),
+    )
+    content = (
+        f"### [recorded.png](/artifacts/recorded.png)\n{image_reference_line(recorded)}\n"
+        f"### [fresh.png](/artifacts/fresh.png)\n{image_reference_line(fresh)}"
+    )
+    mock_context_service.get_context.return_value = ProjectContext(
+        header=HEADER, content=content, attachments=[recorded, fresh]
+    )
+    mock_fs.read_file_bytes.return_value = png
+    meta = {
+        "cumulative_cost": 0.0,
+        "model_override": MODEL,
+        "images_unsupported": {MODEL: [recorded.digest]},
+    }
+    mock_prompt_manager.resolve_message.return_value = "describe them"
+    mock_prompt_manager.resolve_agent_metadata.return_value = (
+        "developer",
+        meta,
+        "meta.yaml",
+    )
+    mock_prompt_manager.fetch_system_prompt.return_value = "system-prompt"
+    mock_prompt_manager.log_telemetry.return_value = 0.0
+
+    service.generate_plan(
+        user_message="describe them", turn_dir=TURN_DIR, context_files={}
+    )
+
+    # Exactly one request: the recorded digest is degraded up front; the fresh
+    # image is still carried so a good image is inspected.
+    assert len(fake_llm_client.completion_calls) == 1
+    parts = fake_llm_client.completion_calls[0]["messages"][1]["content"]
+    assert isinstance(parts, list)
+    sent_text = parts[0]["text"]
+    assert image_unsupported_line(MODEL) in sent_text
+    assert image_reference_line(recorded) not in sent_text
+    assert image_reference_line(fresh) in sent_text
+    assert len([part for part in parts if part.get("type") == "image_url"]) == 1

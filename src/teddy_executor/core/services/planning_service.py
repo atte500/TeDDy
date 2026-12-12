@@ -2,8 +2,13 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 from teddy_executor.core.domain.models import ProjectContext
-from teddy_executor.core.domain.models.exceptions import ImageInputUnsupportedError
-from teddy_executor.core.ports.outbound.llm_client import MessageContent
+from teddy_executor.core.domain.models.exceptions import (
+    ConfigurationError,
+    ImageInputUnsupportedError,
+    ImageRejectionCandidateError,
+)
+from teddy_executor.core.domain.models.project_context import ImageAttachment
+from teddy_executor.core.ports.outbound.llm_client import LlmApiError, MessageContent
 from teddy_executor.core.utils.images import (
     image_reference_line,
     image_request_label,
@@ -435,19 +440,24 @@ class PlanningService(IPlanningUseCase):
     ) -> tuple[Any, int, str, float, ProjectContext]:
         """Generate the turn, degrading image input instead of ending the session.
 
-        A model the session already recorded as rejecting images is degraded
-        before the request is built, so a later turn neither re-sends nor
-        re-bills the bytes. If the provider rejects the image part, the rejecting
-        model is recorded once, each affected entry is rewritten to the degraded
-        statement, the bytes are dropped, and the text-only request is retried
-        exactly once. The returned context is the one actually recorded, so the
-        caller reports the degraded payload rather than the refused one.
+        Images this model already refused are degraded before the request is
+        built, so a later turn neither re-sends nor re-bills them while a
+        different image is still sent. When the provider signals a rejection
+        candidate — the request carried an image and failed permanently for a
+        reason that is not authentication — the named digests are stripped and
+        the request retried once. Only a passing confirmation records the image
+        as refused, because the retry clearing the failure proves the image was
+        the cause; a still-failing retry proves it was innocent and re-raises the
+        original, translated failure. A legacy ``ImageInputUnsupportedError``
+        records every sent digest for the model, degrades all of them, and
+        retries once. The returned context is the one actually sent.
         """
         full_context = f"{context.header}\n{context.content}"
 
-        if self._model_rejects_images(meta, model) and context.attachments:
+        recorded = self._recorded_rejected_digests(meta, model, context.attachments)
+        if recorded and context.attachments:
             full_context, context = self._degrade_image_context(
-                full_context, context, model
+                full_context, context, model, recorded
             )
 
         messages = self._prepare_generation_request(
@@ -465,10 +475,36 @@ class PlanningService(IPlanningUseCase):
                     hold_wait=hold_wait,
                 )
             )
-        except ImageInputUnsupportedError:
-            self._record_images_unsupported(meta, model)
+        except ImageRejectionCandidateError as candidate:
             full_context, context = self._degrade_image_context(
-                full_context, context, model
+                full_context, context, model, candidate.digests
+            )
+            messages = self._prepare_generation_request(
+                turn_path, system_prompt, full_context, context
+            )
+            try:
+                response, token_count, plan_content, turn_cost = (
+                    self._run_interruptible_generation(
+                        messages,
+                        model,
+                        meta,
+                        llm_overrides,
+                        agent_name=agent_name,
+                        hold_wait=hold_wait,
+                    )
+                )
+            except (ImageRejectionCandidateError, LlmApiError, ConfigurationError):
+                # The image was innocent: surface the original provider failure,
+                # translated to a domain-level error, never a raw library type.
+                raise LlmApiError(
+                    f"LLM Completion failed: {candidate.cause}"
+                ) from candidate.cause
+            self._record_rejected_digests(meta, model, candidate.digests)
+        except ImageInputUnsupportedError:
+            sent = [attachment.digest for attachment in context.attachments]
+            self._record_rejected_digests(meta, model, sent)
+            full_context, context = self._degrade_image_context(
+                full_context, context, model, sent
             )
             messages = self._prepare_generation_request(
                 turn_path, system_prompt, full_context, context
@@ -486,32 +522,63 @@ class PlanningService(IPlanningUseCase):
 
         return response, token_count, plan_content, turn_cost, context
 
-    def _model_rejects_images(self, meta: Dict[str, Any], model: str) -> bool:
-        """Return True when the session recorded ``model`` as rejecting images."""
-        return model in meta.get("images_unsupported", [])
+    def _recorded_rejected_digests(
+        self,
+        meta: Dict[str, Any],
+        model: str,
+        attachments: Sequence[ImageAttachment],
+    ) -> List[str]:
+        """Return the digests ``model`` already refused, so only they are skipped.
 
-    def _record_images_unsupported(self, meta: Dict[str, Any], model: str) -> None:
-        """Record ``model`` as unable to accept images, once per session."""
-        recorded = meta.setdefault("images_unsupported", [])
-        if model not in recorded:
-            recorded.append(model)
+        The record maps a model to the digests it refused, so a different image
+        in the same turn is still sent and inspected. A legacy record that stored
+        a bare list of model strings means that model refused every image it was
+        sent, so every current attachment counts as recorded.
+        """
+        record = meta.get("images_unsupported")
+        if isinstance(record, dict):
+            return list(record.get(model, []))
+        if isinstance(record, list) and model in record:
+            return [attachment.digest for attachment in attachments]
+        return []
+
+    def _record_rejected_digests(
+        self, meta: Dict[str, Any], model: str, digests: Sequence[str]
+    ) -> None:
+        """Record each ``digest`` as refused by ``model``, deduplicated."""
+        record = meta.get("images_unsupported")
+        if not isinstance(record, dict):
+            record = {}
+            meta["images_unsupported"] = record
+        recorded = record.setdefault(model, [])
+        for digest in digests:
+            if digest not in recorded:
+                recorded.append(digest)
 
     def _degrade_image_context(
-        self, full_context: str, context: ProjectContext, model: str
+        self,
+        full_context: str,
+        context: ProjectContext,
+        model: str,
+        digests: Sequence[str],
     ) -> tuple[str, ProjectContext]:
-        """Rewrite each image reference to a degraded line and drop the bytes.
+        """Rewrite the named image references and drop only those bytes.
 
-        The agent would otherwise keep seeing the reference line for an image it
-        cannot inspect, so each occurrence is replaced with the statement naming
-        the model that refused, and the attachments are removed so the next
-        ``_build_user_content`` emits a plain text request.
+        Each listed digest has its reference line replaced with the statement
+        naming the refusing model, and only those attachments are removed, so an
+        unrecorded image carried in the same turn is still inspected.
         """
+        targets = set(digests)
         degraded = full_context
+        remaining: List[ImageAttachment] = []
         for attachment in context.attachments:
-            degraded = degraded.replace(
-                image_reference_line(attachment), image_unsupported_line(model)
-            )
-        return degraded, replace(context, attachments=[])
+            if attachment.digest in targets:
+                degraded = degraded.replace(
+                    image_reference_line(attachment), image_unsupported_line(model)
+                )
+            else:
+                remaining.append(attachment)
+        return degraded, replace(context, attachments=remaining)
 
     def _display_telemetry(
         self,
