@@ -753,8 +753,9 @@ class SessionLifecycleManager:
             return (new_name, report)
         except BaseException:
             # A held wait region opened during planning must never leak if
-            # planning or execution raises before the orchestrator erases it
-            # after the header. Idempotent: an already-closed region is a no-op.
+            # planning or execution raises before the orchestrator erases it at
+            # the start of execute. Idempotent: an already-closed region is a
+            # no-op.
             self._user_interactor.end_waiting()
             raise
         finally:

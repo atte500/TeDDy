@@ -42,11 +42,20 @@ def test_one_session_turn_records_one_wait_pair_spanning_the_header(
     )
 
     from teddy_executor.core.ports.outbound import ILlmClient, IUserInteractor
+    from teddy_executor.core.services import session_orchestrator
 
     interactor = env.get_service(IUserInteractor)
     events: list[str] = []
     interactor.begin_waiting.side_effect = lambda message: events.append("begin")
     interactor.end_waiting.side_effect = lambda: events.append("end")
+
+    original_header = session_orchestrator._print_header_bar
+
+    def _record_header(plan, is_session):
+        events.append("header")
+        original_header(plan, is_session)
+
+    monkeypatch.setattr(session_orchestrator, "_print_header_bar", _record_header)
 
     mock_llm = env.get_service(ILlmClient)
 
@@ -61,7 +70,7 @@ def test_one_session_turn_records_one_wait_pair_spanning_the_header(
     assert result.exit_code == 0, result.stdout + (result.stderr or "")
 
     # Exactly one region opens and closes across the whole turn. The only erase
-    # on a successful session turn is the post-header close in the session
+    # on a successful session turn is the pre-header close in the session
     # orchestrator, so a single end proves that header-adjacent teardown ran.
     interactor.begin_waiting.assert_called_once()
     interactor.end_waiting.assert_called_once()
@@ -69,7 +78,12 @@ def test_one_session_turn_records_one_wait_pair_spanning_the_header(
     begin_at = events.index("begin")
     generate_at = events.index("generate")
     end_at = events.index("end")
+    header_at = events.index("header")
     assert begin_at < generate_at < end_at, events
+    # The erase must precede the header: rich's transient erase is
+    # cursor-relative, so a header written first advances the cursor past the
+    # region and leaves the spinner line merged under the title.
+    assert end_at < header_at, events
 
     combined = result.stdout + (result.stderr or "")
     assert "🟢" in combined

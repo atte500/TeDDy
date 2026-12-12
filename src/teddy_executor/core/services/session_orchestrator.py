@@ -324,6 +324,17 @@ class SessionOrchestrator(IRunPlanUseCase):
                 _tee = None
 
         try:
+            # Erase the held wait region at the single point ahead of every
+            # terminal write this turn: the plan header on success and the replan
+            # notice on a parse or validation failure. rich erases a transient
+            # line with a cursor-relative control, so a header or notice written
+            # while the region still owns the current row fuses with the spinner;
+            # closing the region once here keeps every later write on a clean
+            # line. The region (opened during session planning) spans generation
+            # -> erase; parse and validation emit nothing, so no silent tail.
+            if is_session:
+                self._user_interactor.end_waiting()
+
             # 1. Resolve Plan (Parse only)
             result = self._prepare_plan_parsing(
                 plan, plan_content, plan_path, is_session
@@ -368,13 +379,11 @@ class SessionOrchestrator(IRunPlanUseCase):
             if isinstance(result, ExecutionReport):
                 return result
 
-            # Print header bar (emoji + title) before execution logs (only for session mode).
-            # The held wait region (opened during session planning) is erased the
-            # instant the plan is visible, so the spinner spans generation ->
-            # parse -> validation -> header and never leaves a silent tail.
+            # Print the header bar (emoji + title) before execution logs (only
+            # for session mode). The held wait region was already erased at the
+            # top of this method, so the header lands on a clean line.
             if is_session:
                 _print_header_bar(plan, is_session)
-                self._user_interactor.end_waiting()
 
             # 4. Execution — the plan was validated above, so record that verdict
             # and skip the execution orchestrator's identical second pass.

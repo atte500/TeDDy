@@ -415,6 +415,65 @@ def test_session_orchestrator_passes_plan_to_trigger_replan_on_validation_failur
     )
 
 
+def test_end_waiting_closes_the_region_before_the_replan_notice(
+    orchestrator,
+    mock_fs,
+    mock_plan_parser,
+    mock_plan_validator,
+    container,
+):
+    """The held wait must be erased before the replan notice is written.
+
+    rich erases a transient line with a cursor-relative control, so a notice
+    written while the region still owns the current row fuses with the spinner
+    (``⠦ (0s) Waiting for ...Validation failed... replanning``). The erase at
+    the top of ``execute`` must run before ``trigger_replan`` prints that
+    notice, which is the ordering this test pins.
+    """
+    from teddy_executor.core.domain.models import Plan
+
+    mock_plan = register_mock(container, Plan)
+    mock_plan.title = "Test Plan"
+    mock_plan.rationale = "Test Rationale"
+    mock_plan.actions = []
+    mock_plan.source_doc = None
+    mock_plan.is_session = True
+    mock_plan.metadata = {}
+
+    mock_plan_parser.parse.return_value = mock_plan
+    error = MagicMock()
+    error.message = "Invalid action"
+    mock_plan_validator.validate.return_value = [error]
+    mock_fs.path_exists.return_value = True
+    mock_fs.read_file.return_value = "plan content"
+    mock_fs.read_raw_file.return_value = "plan content"
+
+    failure = ExecutionReport(
+        run_summary=RunSummary(
+            status=RunStatus.VALIDATION_FAILED,
+            start_time=datetime.now(timezone.utc),
+            end_time=datetime.now(timezone.utc),
+            error="Plan validation failed.",
+        ),
+        plan_title="Test Plan",
+        rationale="Test Rationale",
+    )
+
+    order: list[str] = []
+
+    def _replan(**_kwargs):
+        order.append("replan")
+        return failure
+
+    orchestrator._user_interactor.end_waiting.side_effect = lambda: order.append("end")
+    orchestrator._lifecycle_manager.trigger_replan.side_effect = _replan
+
+    report = orchestrator.execute(plan_path="path/to/01/plan.md")
+
+    assert report is failure
+    assert order == ["end", "replan"], order
+
+
 def test_session_orchestrator_harvests_context_in_interactive_mode(  # noqa: PLR0913
     orchestrator,
     mock_run_plan,
