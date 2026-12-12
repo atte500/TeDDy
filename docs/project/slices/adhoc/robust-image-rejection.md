@@ -1,5 +1,5 @@
 # Slice: Robust Image-Rejection Handling
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None (ad-hoc)
 - **Depends On:** None
 - **Specs:** [Context Payload Format](/docs/project/specs/context-payload-format.md)
@@ -80,7 +80,7 @@ No unresolved unknowns. Both defects are reproduced against source and a live ru
 
 Ordered extend → migrate → prune so every commit stays green for a cross-boundary behavior replacement. The Interface adds the new signal while the legacy exception stays untouched; Core and Adapter migrate their own consumers; Cleanup owns the single prune. The tracer bullet (Wiring) follows Core and Adapter because it drives the real adapter and the real planning service together, and cannot pass until both raise and handle the candidate.
 
-- [ ] **Interface** - Add `ImageRejectionCandidateError(model, digests, cause)` as a `TeddyError`; keep `ImageInputUnsupportedError` untouched so every existing caller stays green.
+- [x] **Interface** - Add `ImageRejectionCandidateError(model, digests, cause)` as a `TeddyError`; keep `ImageInputUnsupportedError` untouched so every existing caller stays green.
 - [ ] **Harness** - Add a scripted provider that rejects OpenRouter's exact image 404 while any `image_url` part is present and succeeds once it is gone, plus a helper asserting the confirmation request carries no `image_url` part.
 - [ ] **Core** - Handle the candidate in `PlanningService`: strip the unrecorded image attachments, resend once, and on success record each stripped digest for the model; re-raise the translated error on failure. Degrade only recorded digests before sending. Switch the record to `(model → digests)` while still accepting the legacy signal.
 - [ ] **Adapter** - Raise the candidate from the structural gate (image part + permanent + non-auth) before hydration, deriving each digest from its data URL; wrap the hydration re-issue so its failure is translated and never escapes raw.
@@ -93,6 +93,8 @@ Ordered extend → migrate → prune so every commit stays green for a cross-bou
 Not started. All Key Unknowns are resolved, so this slice is ready for the Developer.
 
 **Re-partition (Orientation audit):** The first draft put the `ImageInputUnsupportedError` prune inside the Interface deliverable, which would delete a shared seam (imported by the adapter, the planning service, and their tests) before the replacement exists — a breaking change. The deliverables are now ordered extend → migrate → prune: Interface adds `ImageRejectionCandidateError` only; Core and Adapter migrate their own consumers; Cleanup prunes the legacy exception and the prose hint table. Wiring follows Core and Adapter because its acceptance run drives the real adapter and the real planning service together and cannot pass until both raise and handle the candidate. The `(model → digests)` record needs no `_persist_next_meta` change (the key is carried verbatim), so the session work reduces to the resume-clear plus documentation.
+
+**Interface (as built):** `ImageRejectionCandidateError(TeddyError)` lives in `core/domain/models/exceptions.py`, carrying `model`, `digests` (stored as an immutable tuple so a caller cannot mutate the record key set), and `cause` (the original provider exception, so a failed confirmation is re-raised translated rather than raw). Its message names the model so a caught boundary report is actionable. The contract test `tests/suites/unit/core/domain/models/test_image_rejection_candidate_error.py` (4 cases) pins the `TeddyError` inheritance, the carried model/digests/cause, and the model in the message, mirroring the existing per-exception contract files. `ImageInputUnsupportedError` is untouched, so the adapter, the planning service, and both image tests stay green. Full suite at this deliverable: 3425 passed, 5 skipped.
 
 ## Verification
 

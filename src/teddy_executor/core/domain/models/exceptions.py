@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, Sequence
 
 
 class TeddyError(Exception):
@@ -29,6 +29,26 @@ class ImageInputUnsupportedError(TeddyError):
     def __init__(self, message: str, model: str):
         super().__init__(message)
         self.model = model
+
+
+class ImageRejectionCandidateError(TeddyError):
+    """Raised when a provider may have rejected a request for carrying images.
+
+    The provider's prose is not trustworthy enough to name a capability
+    refusal, so the adapter raises this candidate signal instead: the caller
+    strips the named image digests and retries once, recording them only if the
+    retry clears the failure. ``cause`` preserves the original provider error so
+    a failed confirmation can be re-raised translated rather than raw, and
+    ``digests`` names every image present in the failed request.
+    """
+
+    def __init__(self, model: str, digests: Sequence[str], cause: Exception):
+        super().__init__(
+            f"Model '{model}' may have rejected a request carrying image input."
+        )
+        self.model = model
+        self.digests = tuple(digests)
+        self.cause = cause
 
 
 class BinaryFileError(TeddyError):
