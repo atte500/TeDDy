@@ -13,8 +13,8 @@ ONCE in the generated execution report, in both session and non-session
 - URL READ (any param alias): rendered like a full READ — its body renders under
   ``## Resource Contents`` in non-session mode and is suppressed in session mode
   (where the body reaches the agent through ``input.md``). A failed URL fetch
-  reports SUCCESS with an error sentence in the body slot; that sentence is not
-  page content, so the entry stays status-only.
+  reports FAILURE with the reason as a plain-string detail; that reason renders
+  as the entry's **Details:** line, never as page content.
 """
 
 from datetime import datetime, timezone
@@ -76,7 +76,7 @@ def _full_read_log() -> ActionLog:
 
 
 URL = "https://platform.claude.com/docs/en/build-with-claude/vision"
-URL_ERROR = "Error: Failed to fetch URL (the page yielded no extractable text)"
+FAILURE_REASON = "the page yielded no extractable text"
 
 
 def _url_read_log(content: str, target_key: str = "path") -> ActionLog:
@@ -85,6 +85,15 @@ def _url_read_log(content: str, target_key: str = "path") -> ActionLog:
         action_type="READ",
         params={target_key: URL},
         details={"content": content},
+    )
+
+
+def _failed_url_read_log(reason: str) -> ActionLog:
+    return ActionLog(
+        status=ActionStatus.FAILURE,
+        action_type="READ",
+        params={"path": URL},
+        details=reason,
     )
 
 
@@ -178,19 +187,30 @@ def test_url_read_target_renders_under_every_param_alias_in_execute_mode(target_
     assert "## Resource Contents" in output
 
 
-def test_url_read_failure_renders_status_only_in_session_mode():
-    output = _format([_url_read_log(URL_ERROR)], is_session=True)
-    assert "Failed to fetch URL" not in output
-    assert "- **Error:**" not in output
+def test_failed_url_read_renders_reason_without_dumping_content_in_session_mode():
+    output = _format([_failed_url_read_log(FAILURE_REASON)], is_session=True)
+    assert f"- **Details:** `{FAILURE_REASON}`" in output
+    assert "- **Status:** FAILURE" in output
     assert "## Resource Contents" not in output
     assert "Up-to-date contents" not in output
-    assert "- **Status:** SUCCESS" in output
 
 
-def test_url_read_failure_renders_status_only_in_execute_mode():
-    output = _format([_url_read_log(URL_ERROR)], is_session=False)
-    assert "Failed to fetch URL" not in output
-    assert "- **Error:**" not in output
+def test_failed_url_read_renders_reason_without_dumping_content_in_execute_mode():
+    output = _format([_failed_url_read_log(FAILURE_REASON)], is_session=False)
+    assert f"- **Details:** `{FAILURE_REASON}`" in output
+    assert "- **Status:** FAILURE" in output
     assert "## Resource Contents" not in output
     assert "Up-to-date contents" not in output
-    assert "- **Status:** SUCCESS" in output
+
+
+def test_url_read_body_starting_with_legacy_error_sentinel_still_renders():
+    """A body is content, whatever its opening characters happen to say.
+
+    The removed fetch-error sentinel carried no meaning once a failed READ
+    reported FAILURE with a string reason, so a successful page whose extracted
+    text begins with those words must still render under Resource Contents.
+    """
+    body = f"Error: Failed to fetch URL\n{SENTINEL}\nbody"
+    output = _format([_url_read_log(body)], is_session=False)
+    assert output.count(SENTINEL) == 1
+    assert "## Resource Contents" in output
