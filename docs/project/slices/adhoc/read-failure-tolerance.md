@@ -105,7 +105,7 @@ And the following action executes
 
 ## Deliverables
 - [x] **Harness** - Extend the plan builder driver to emit `Allow Failure` on READ/MOVE/DELETE and confirm the cache/scraper doubles can drive a recorded failure and a fresh failure.
-- [ ] **Core** - Parser extracts `Allow Failure` for READ/MOVE/DELETE; the dispatcher pops it; a URL READ's fetch error surfaces as `FAILURE` carrying the reason; the halt check honors either flag and the skip hint names all tolerated verbs.
+- [x] **Core** - Parser extracts `Allow Failure` for READ/MOVE/DELETE; the dispatcher pops it; a URL READ's fetch error surfaces as `FAILURE` carrying the reason; the halt check honors either flag and the skip hint names all tolerated verbs.
 - [ ] **Core** - `fetch_one` retries a recorded failure exactly once and re-records the outcome, while `fetch_many` continues to serve recorded failures with no network attempt.
 - [ ] **Core** - A failed READ's resource enters turn context so the next payload renders the `--- FETCH FAILED: ---` marker.
 - [ ] **Adapter** - The report template no longer carries the dead `Error: Failed to fetch URL` branch; a failed READ's reason already renders as its **Details:** line.
@@ -123,6 +123,17 @@ And the following action executes
 - The six near-identical `if <flag> is not None: params[...] = self._render_flag(...)` blocks across the three verbs were consolidated into one `_set_flag(params, key, value)` helper. The rendered bullets and their insertion order are unchanged, proven by the builder, allow-missing parser, and parser-metadata suites staying green (40 passed).
 - No new harness primitive was needed for the doubles. `FakeWebContentCache(entries={url: CachedWebContent.of_failure(...)})` drives a recorded failure and `FakeWebScraper(failures={url: exc})` drives a fresh failure; both are already exercised by `test_web_content_service.py`, matching this slice's checked Harness Key Unknown.
 - Coverage lives in `tests/suites/unit/test_plan_builder.py::test_builder_renders_allow_failure_for_tolerated_verbs`, parametrized over the three verbs and both the bool and raw-string flag spellings.
+
+### Deliverable 2 — Core notes
+
+- **The parser mirrors `Allow Missing`.** Each verb strategy (`parse_resource_action`, `parse_move_action`, `parse_delete_action`) gained `"Allow Failure": "allow_failure"` in its `text_key_map` plus `"allow_failure": bool` coercion, so the flag arrives as a real boolean and any capitalisation of `true` reads as `True`. The absent-flag guard proves no key is produced when the bullet is missing.
+- **The dispatcher strips the flag.** `_prepare_execution_params` now pops `allow_failure` alongside `allow_missing`, because the filesystem adapter methods declare only named parameters and would raise on a leaked keyword.
+- **A URL READ fails honestly.** `ActionFactory._create_web_read_action` no longer wraps the fetch in a `try/except` that returned a success-shaped `Error: Failed to fetch URL (...)` string. `WebContentFetchError` now propagates to `ActionDispatcher`, which records `FAILURE` with `str(e)` as its details, so the reason renders on the report's **Details:** line for free. The now-unused `import logging` was removed.
+- **`WebReadAction` is stateless.** The wrapper lost its stored `fetcher` and its obsolete "monkeypatching" comment, becoming a closure-capturing handler; `WebContentFetchError`'s docstring was corrected to describe surfacing the reason directly instead of the removed factory translation.
+- **The halt check needed no edit.** It already reads `action.params.get("allow_failure")` generically, so a READ failure halts by default and continues under the flag exactly as EXECUTE does. The skip hint was reworded to name all four tolerated verbs, and both behaviors are now proven by dedicated orchestrator tests.
+- **Two tests migrated, one deleted.** `test_action_factory_web_read_error_handling.py` and `test_web_read_cached_failure.py` now expect a raised `WebContentFetchError` instead of a returned error string. `test_web_read_error_log_level.py` was deleted because it asserted the removed factory DEBUG log; DEBUG-not-WARNING coverage already lives in the coordinator's `test_batch_records_the_failure_reason_at_debug`.
+- **New coverage.** `test_parser_allow_failure.py` (flag extraction on all three verbs + capitalisation), `test_action_dispatcher_allow_failure.py` (flag stripped before the adapter), `test_read_failure_status.py` (honest `FAILURE` carrying the reason), and READ halt-by-default plus continue-under-flag cases in `test_execution_orchestrator.py`.
+- **No retry yet.** `fetch_one` still raises on a recorded failure without a fresh attempt; scoping that retry to `fetch_one` (leaving `fetch_many` and `_serves_no_content` untouched) is Deliverable 3.
 
 ## Verification
 1. **A failed READ halts by default:**

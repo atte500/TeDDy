@@ -77,6 +77,7 @@ class ActionDispatcher:
         params.pop("expected_outcome", None)
         params.pop("Description", None)
         params.pop("allow_missing", None)
+        params.pop("allow_failure", None)
 
         # Filter out internal metadata keys (convention: starts with 'metadata_')
         clean_params = {

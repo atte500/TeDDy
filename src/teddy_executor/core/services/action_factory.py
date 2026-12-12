@@ -1,4 +1,3 @@
-import logging
 from typing import TYPE_CHECKING, Any, Callable, Dict, Optional
 
 from teddy_executor.core.domain.models.action_ports import ActionPorts
@@ -84,21 +83,11 @@ class ActionFactory(IActionFactory):
         """Builds a READ handler that fetches a remote URL through the cache."""
         fetch = self._url_fetcher(session_root)
 
-        # Return a wrapper instead of monkeypatching the adapter
         class WebReadAction:
-            def __init__(self, fetcher):
-                self._fetcher = fetcher
-
             def execute(self, **kwargs: Any) -> Any:
-                try:
-                    return self._fetcher(kwargs["path"])
-                except Exception as e:
-                    logging.getLogger(__name__).debug(
-                        "Failed to fetch URL '%s': %s", kwargs.get("path"), e
-                    )
-                    return f"Error: Failed to fetch URL ({e})"
+                return fetch(kwargs["path"])
 
-        return WebReadAction(fetch)
+        return WebReadAction()
 
     def _create_local_read_action(
         self, resource: str, safe_params: dict, params: Optional[dict]

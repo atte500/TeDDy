@@ -1,12 +1,14 @@
-"""A READ on a URL the session already failed on reports why, without a refetch.
+"""A READ on a URL the session already failed on raises the reason, no refetch.
 
-``fetch_one`` raises ``WebContentFetchError`` for a recorded failure, and
-``WebReadAction`` translates every fetch error into its returned error string,
-so the recorded reason reaches the agent as the READ's own result.
+``fetch_one`` raises ``WebContentFetchError`` for a recorded failure, and the
+factory lets that failure propagate so the dispatcher reports it honestly.
 """
+
+import pytest
 
 from teddy_executor.core.domain.models import CachedWebContent
 from teddy_executor.core.domain.models.action_ports import ActionPorts
+from teddy_executor.core.domain.models.exceptions import WebContentFetchError
 from teddy_executor.core.services.action_factory import ActionFactory
 from teddy_executor.core.services.web_content_service import WebContentService
 from tests.harness.setup.fake_web_content_cache import FakeWebContentCache
@@ -34,11 +36,11 @@ def _build_read_action(scraper, cache):
     )
 
 
-def test_a_read_on_a_recorded_failure_reports_the_reason_without_a_fetch():
+def test_a_read_on_a_recorded_failure_raises_the_reason_without_a_fetch():
     """The agent reads why the resource is unavailable, not a contract breach.
 
     The recorded reason is the only explanation that reaches the model, so the
-    READ must render it, and the session must not pay for the same dead URL
+    READ must raise it, and the session must not pay for the same dead URL
     twice.
     """
     scraper = FakeWebScraper(contents={FAILING_URL: "fresh body"})
@@ -46,7 +48,8 @@ def test_a_read_on_a_recorded_failure_reports_the_reason_without_a_fetch():
         entries={FAILING_URL: CachedWebContent.of_failure(REASON)}
     )
 
-    result = _build_read_action(scraper, cache).execute(path=FAILING_URL)
+    with pytest.raises(WebContentFetchError) as excinfo:
+        _build_read_action(scraper, cache).execute(path=FAILING_URL)
 
-    assert result == f"Error: Failed to fetch URL ({REASON})"
+    assert str(excinfo.value) == REASON
     assert scraper.calls == [], "a recorded failure must not be re-attempted"

@@ -70,7 +70,11 @@ def parse_resource_action(
     description, params = parse_action_metadata(
         metadata_list,
         link_key_map={"Resource": "resource", "File Path": "path_alias"},
-        text_key_map={"Lines": "lines", "Allow Missing": "allow_missing"},
+        text_key_map={
+            "Lines": "lines",
+            "Allow Missing": "allow_missing",
+            "Allow Failure": "allow_failure",
+        },
     )
 
     if "path_alias" in params:
@@ -79,7 +83,9 @@ def parse_resource_action(
 
     from teddy_executor.core.services.parser_infrastructure import coerce_action_params
 
-    params = coerce_action_params(params, {"allow_missing": bool})
+    params = coerce_action_params(
+        params, {"allow_missing": bool, "allow_failure": bool}
+    )
 
     return ActionData(
         type=action_type, description=description, params=params, node=node
@@ -106,12 +112,17 @@ def parse_move_action(
     description, params = parse_action_metadata(
         metadata_list,
         link_key_map={"Source": "source", "Destination": "destination"},
-        text_key_map={"Allow Missing": "allow_missing"},
+        text_key_map={
+            "Allow Missing": "allow_missing",
+            "Allow Failure": "allow_failure",
+        },
     )
 
     from teddy_executor.core.services.parser_infrastructure import coerce_action_params
 
-    params = coerce_action_params(params, {"allow_missing": bool})
+    params = coerce_action_params(
+        params, {"allow_missing": bool, "allow_failure": bool}
+    )
 
     return ActionData(type="MOVE", description=description, params=params, node=node)
 
@@ -130,11 +141,17 @@ def parse_delete_action(
     description, params = parse_action_metadata(
         metadata_list,
         link_key_map={"Path": "path"},
-        text_key_map={"Recursive": "recursive", "Allow Missing": "allow_missing"},
+        text_key_map={
+            "Recursive": "recursive",
+            "Allow Missing": "allow_missing",
+            "Allow Failure": "allow_failure",
+        },
     )
 
     from teddy_executor.core.services.parser_infrastructure import coerce_action_params
 
-    params = coerce_action_params(params, {"recursive": bool, "allow_missing": bool})
+    params = coerce_action_params(
+        params, {"recursive": bool, "allow_missing": bool, "allow_failure": bool}
+    )
 
     return ActionData(type="DELETE", description=description, params=params, node=node)

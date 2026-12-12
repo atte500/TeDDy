@@ -180,7 +180,7 @@ class ExecutionOrchestrator(IRunPlanUseCase):
             return (
                 self._action_executor.handle_skipped_action(
                     action,
-                    "Skipped because a previous action failed. (Hint: use 'Allow Failure: true' in EXECUTE actions to proceed even with non-zero exit codes.)",
+                    "Skipped because a previous action failed. (Hint: use 'Allow Failure: true' in EXECUTE, READ, MOVE, or DELETE actions to continue.)",
                 ),
                 True,
             )

@@ -98,7 +98,7 @@ def test_execute_auto_skips_after_failure(env, mock_action_dispatcher):
     # Second action should be skipped
     assert report.action_logs[1].status == ActionStatus.SKIPPED
     assert (
-        "Skipped because a previous action failed. (Hint: use 'Allow Failure: true' in EXECUTE actions to proceed even with non-zero exit codes.)"
+        "Skipped because a previous action failed. (Hint: use 'Allow Failure: true' in EXECUTE, READ, MOVE, or DELETE actions to continue.)"
         in str(report.action_logs[1].details)
     )
 
@@ -151,6 +151,89 @@ def test_execute_continues_on_failure_if_allow_failure_is_true(
     expected_action_count = 2
     assert report.run_summary.status == RunStatus.FAILURE
     assert len(report.action_logs) == expected_action_count
+    assert report.action_logs[0].status == ActionStatus.FAILURE
+    assert report.action_logs[1].status == ActionStatus.SUCCESS
+
+
+def test_read_failure_halts_by_default(env, mock_action_dispatcher):
+    """
+    Given a READ of a URL that fails and carries no Allow Failure,
+    When the plan executes,
+    Then the following action is skipped and the run status is FAILURE,
+    proving the halt check honors the READ's flag instead of special-casing EXECUTE.
+    """
+    # Arrange
+    orchestrator = env.get_service(ExecutionOrchestrator)
+
+    read_action = ActionData(
+        type="READ",
+        params={"resource": "https://example.com/dead"},
+        description="Read optional page",
+    )
+    following_action = ActionData(
+        type="CREATE", params={"path": "notes.md"}, description="Write notes"
+    )
+    plan = Plan(title="Halt", rationale="Test", actions=[read_action, following_action])
+    failing_log = ActionLog(
+        status=ActionStatus.FAILURE,
+        action_type="READ",
+        params={"resource": "https://example.com/dead"},
+        details="connection refused",
+    )
+    mock_action_dispatcher.dispatch_and_execute.return_value = failing_log
+
+    # Act
+    report = orchestrator.execute(plan=plan, require_approval=False)
+
+    # Assert
+    assert report.run_summary.status == RunStatus.FAILURE
+    assert report.action_logs[0].status == ActionStatus.FAILURE
+    assert report.action_logs[1].status == ActionStatus.SKIPPED
+    mock_action_dispatcher.dispatch_and_execute.assert_called_once_with(
+        read_action, agent_name=None
+    )
+
+
+def test_read_failure_continues_under_allow_failure(env, mock_action_dispatcher):
+    """
+    Given a READ of a URL that fails but carries Allow Failure,
+    When the plan executes,
+    Then the following action still executes while the run status stays FAILURE,
+    matching an EXECUTE that tolerates its own failure.
+    """
+    # Arrange
+    orchestrator = env.get_service(ExecutionOrchestrator)
+
+    read_action = ActionData(
+        type="READ",
+        params={"resource": "https://example.com/dead", "allow_failure": True},
+        description="Read optional page",
+    )
+    following_action = ActionData(
+        type="CREATE", params={"path": "notes.md"}, description="Write notes"
+    )
+    plan = Plan(
+        title="Tolerate", rationale="Test", actions=[read_action, following_action]
+    )
+    failing_log = ActionLog(
+        status=ActionStatus.FAILURE,
+        action_type="READ",
+        params={"resource": "https://example.com/dead", "allow_failure": True},
+        details="connection refused",
+    )
+    success_log = ActionLog(
+        status=ActionStatus.SUCCESS,
+        action_type="CREATE",
+        params={"path": "notes.md"},
+        details="written",
+    )
+    mock_action_dispatcher.dispatch_and_execute.side_effect = [failing_log, success_log]
+
+    # Act
+    report = orchestrator.execute(plan=plan, require_approval=False)
+
+    # Assert
+    assert report.run_summary.status == RunStatus.FAILURE
     assert report.action_logs[0].status == ActionStatus.FAILURE
     assert report.action_logs[1].status == ActionStatus.SUCCESS
 

@@ -93,8 +93,8 @@ class WebContentCacheError(TeddyError):
 class WebContentFetchError(TeddyError):
     """Raised when a remote resource is known to be unfetchable.
 
-    The message states the recorded reason, so each surface's existing
-    ``Failed to fetch URL`` translation can name it.
+    The message states the recorded reason, so a caught error can surface it
+    directly instead of hiding the failure behind a success-shaped value.
     """
 
     def __init__(self, message: str, url: str):
