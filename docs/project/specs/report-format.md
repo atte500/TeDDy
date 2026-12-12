@@ -53,7 +53,7 @@ Both report types share a common base structure. Sections are rendered condition
 1.  **Report Header:** High-level summary (Status, Timestamps).
 2.  **Validation Errors (Conditional):** Appears only if pre-flight validation fails.
 3.  **Resource Contents (Conditional):** Behavior depends on the report type.
-4.  **Action Log:** A detailed, action-by-action log of the execution.
+4.  **Action Log:** A detailed, action-by-action log of the execution. A failed `READ` states its fetch reason on the entry's **Details:** line; the reason is never dumped as page content.
 
 #### EDIT and CREATE Diffs
 To ensure transparency during fuzzy matching and file overwrites, the system must include a unified diff in the `Action Log` for any `EDIT` action where the `Similarity Score` is less than 1.0 and any `CREATE` action where `Overwrite` = `true`. This allows the AI to verify the exact changes applied.
@@ -66,6 +66,6 @@ If a plan contains multiple actions, any "Terminal Action" (`PROMPT`, `INVOKE`, 
 - **Reasons:**
   - "User deselected this action in the plan reviewer." (TUI mode)
   - "Action skipped to ensure state isolation; must be executed as a single-action plan." (Console/Auto mode, multi-action plan)
-  - "Skipped because a previous action failed. (Hint: use 'Allow Failure: true' in EXECUTE actions to proceed even with non-zero exit codes.)" (Sequential halt)
+  - "Skipped because a previous action failed. (Hint: use 'Allow Failure: true' in EXECUTE, READ, MOVE, or DELETE actions to continue.)" (Sequential halt)
 
 The precise rendering logic and format are defined by the canonical Jinja2 template. This specification serves as a high-level guide to its behavior.

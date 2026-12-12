@@ -24,7 +24,7 @@ Implements the `IRunPlanUseCase` inbound port. It runs a parsed `Plan` atomicall
 ## Class Invariants
 - `stateless_execution`: The service holds no session history and no knowledge of future turns.
 - `ports_via_dto`: Every collaborator arrives through the `OrchestratorPorts` DTO; the service holds no container reference.
-- `halt_on_failure`: A `FAILURE` action without `allow_failure` halts the remaining actions.
+- `halt_on_failure`: A `FAILURE` action without `allow_failure` halts the remaining actions; the flag is honored uniformly on EXECUTE, READ, MOVE, and DELETE, and the skip hint naming those four verbs is emitted when a halt occurs.
 - `communication_turn_bypass`: A communication turn bypasses the reviewer and step-by-step confirmation.
 - `interrupt_drain`: When the interrupt guard is set, every remaining action is skipped with the interrupt reason and the loop exits normally.
 - `single_validation_pass`: A port-mediated run validates the plan exactly once. `SessionOrchestrator` validates, prints the header, then delegates with `pre_validated=True`, so `execute` skips its own identical pass and its `InvalidPlanError` never fires on an already-passed plan. The flag defaults to `False`, so a direct or stateless caller still validates and raises. Both call shapes return byte-identical verdicts, so the skip cannot change an outcome: a clean plan passes once, and a genuinely failing plan is still rejected by the orchestrator's own pass.

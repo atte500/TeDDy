@@ -32,6 +32,7 @@ Translates an action type string from a plan into an executable `IAction` handle
 - `config_default_injection`: When a plan omits `timeout` or `similarity_threshold`, the factory injects the configured default.
 - `remote_read_through_coordinator`: A READ on an `http`/`https` resource binds `WebContentService.fetch_one` with the `session_root` known at creation time, so the handler never touches the scraper and never decides truncation itself.
 - `absent_scope_still_reads`: A creation call without a `session_root` still performs the READ, uncached, because a plan outside a session still has to fetch.
+- `fetch_failure_propagates`: The remote READ handler does not wrap the fetch in a `try`/`except`; a `WebContentFetchError` (or the scraper's own content error) propagates unchanged to `ActionDispatcher`, which records an honest `FAILURE`, so the reason is never converted into a success-shaped error sentence.
 
 ## Inbound Ports
 None — the factory is a concrete service consumed through the `IActionFactory` protocol.

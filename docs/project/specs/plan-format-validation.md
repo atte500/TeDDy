@@ -48,6 +48,8 @@ These checks ensure the `## Action Plan` section and the individual action block
 
 These checks validate the *content* of an action against the current state of the file system and session context.
 
+`Allow Failure` is a runtime tolerance, not a pre-flight check: it is honored during execution and appears in no rule below. `Allow Missing` tolerates an absent *target* and is validated where noted.
+
 ##### `CREATE`
 -   **[✓] `File Path` must be specified:** The metadata block must contain a valid `File Path`.
 -   **[✓] Target path must not exist (unless Overwrite is true):** By default, the file path specified must not already exist. If `Overwrite: true` is provided, validation passes even if the file exists.

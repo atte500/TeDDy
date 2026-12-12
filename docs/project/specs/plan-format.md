@@ -137,6 +137,8 @@ All actions are located under the `## Action Plan` heading. Each action is defin
     - **Description:** Read the current architectural conventions.
     ````
 -   **Allow Missing (Optional):** When `true`, an absent local file is an expected outcome: the action reports `SKIPPED` naming the missing path instead of failing validation, and the skip contributes nothing to the next turn's context. A URL keeps its normal fetch-failure path; only a missing local file is tolerated. Defaults to `false`.
+-   **Allow Failure (Optional):** When `true`, a runtime fetch failure is tolerated: the action reports `FAILURE` naming the reason and the following actions still run. Without the flag, a failed `READ` halts the remaining actions. Defaults to `false`.
+-   **Failure Status:** A `READ` that cannot deliver its resource reports `FAILURE`, never a success carrying an error sentence. Its details state the fetch reason, and a failed remote `READ`'s resource stays in turn context so the next payload renders `--- FETCH FAILED: <reason> ---`.
 -   **PDF Sources:** A target ending in `.pdf`, matched case-insensitively with any query string or fragment ignored, returns the document's extracted text layer instead of its bytes, for a local path and a URL alike. A `lines` range does not apply: the full text is returned, capped by `read.max_lines`. A payload without the `%PDF` magic bytes, or one that is unparseable, encrypted, or text-less, fails with a `PdfExtractionError` naming the source.
 -   **Image Sources:** A local target ending in `.png`, `.jpg`, `.jpeg`, `.webp`, or `.gif`, matched case-insensitively with any query string or fragment ignored, is read as bytes and returns a one-line reference naming its media type, dimensions, byte size, and digest, never the file's text. The media type comes from the payload's magic bytes rather than the extension, so a mislabelled `.png` holding JPEG bytes reports `image/jpeg`. A `lines` range does not apply. A multi-frame GIF is rejected asking for a still frame, and a `.bmp`, `.tiff`, `.heic`, or `.avif` target is rejected pre-flight naming the accepted set (`PNG, JPEG, WebP, or a single-frame GIF`).
 -   **Parsing Rules:**
@@ -243,6 +245,7 @@ For all actions, the parser must ignore and clean up unforeseen codeblocks or th
     -   `Source`: The root-relative path that must already exist.
     -   `Destination`: The root-relative target path that must not yet exist.
     -   `Allow Missing` (Optional): When `true`, an absent `Source` is an expected outcome: the action reports `SKIPPED` naming the missing path instead of failing validation. The destination-exists guard stays hard, because replacing a destination silently discards work.
+    -   `Allow Failure` (Optional): When `true`, a runtime failure such as a permission denial reports `FAILURE` and the plan continues. Defaults to `false`.
     -   `Description`: A short summary of the action.
 -   **Parsing Rules:**
     1.  Extract `Source`, `Destination`, and `Description` from the metadata list. Each path accepts a plain path or a root-relative link `[text](/destination)`.
@@ -268,6 +271,7 @@ For all actions, the parser must ignore and clean up unforeseen codeblocks or th
     -   `Path`: The root-relative path that must already exist.
     -   `Recursive` (Optional): Required to delete a directory that is not empty. Defaults to `false`.
     -   `Allow Missing` (Optional): When `true`, an absent `Path` is an expected outcome: the action reports `SKIPPED` naming the missing path instead of failing validation. The non-empty-directory guard stays hard, because tolerance is about absence rather than about a populated directory.
+    -   `Allow Failure` (Optional): When `true`, a runtime failure such as a permission denial reports `FAILURE` and the plan continues. Defaults to `false`.
     -   `Description`: A short summary of the action.
 -   **Parsing Rules:**
     1.  Extract `Path`, the optional `Recursive` flag, and `Description` from the metadata list. `Path` accepts a plain path or a root-relative link `[text](/destination)`.
