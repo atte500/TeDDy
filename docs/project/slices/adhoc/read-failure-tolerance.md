@@ -1,5 +1,5 @@
 # Slice: Read Failure Tolerance and Cache Retry
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None (ad-hoc)
 - **Depends On:** [allow-missing](allow-missing.md)
 - **Specs:** [plan-format](../../specs/plan-format.md), [plan-format-validation](../../specs/plan-format-validation.md), [report-format](../../specs/report-format.md)
