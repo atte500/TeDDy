@@ -1,0 +1,109 @@
+# Slice: Robust Image-Rejection Handling
+- **Status:** Planned
+- **Milestone:** None (ad-hoc)
+- **Depends On:** None
+- **Specs:** [Context Payload Format](/docs/project/specs/context-payload-format.md)
+- **Prototype:** None
+- **Component Docs:** [LiteLLMAdapter](/docs/architecture/adapters/outbound/litellm_adapter.md), [PlanningService](/docs/architecture/core/services/planning_service.md), [SessionService](/docs/architecture/core/services/session_service.md), [SessionLifecycleManager](/docs/architecture/core/services/session_lifecycle_manager.md)
+- **Scope Slug:** `robust-image-rejection`
+
+## Goal
+
+Stop classifying a provider's image refusal by matching its prose, which already failed in production and crashed a session. Replace it with an empirical probe — strip the image parts and retry once; if that clears the failure, the image was the cause — and translate every failure the hydration retry can raise, so no raw library exception ever reaches the terminal. Record the rejection per image so a single bad image is not held against a vision-capable model for the whole session.
+
+## Context
+
+- **Reproduced crash:** `teddy start --model openrouter/deepseek/deepseek-chat-v3.1 -c assets/banner.png` ends with `Error: litellm.NotFoundError: NotFoundError: OpenrouterException - {"error":{"message":"No endpoints found that support image input","code":404,...}}` instead of a degraded text turn.
+- **Hint mismatch:** `LiteLLMAdapter._IMAGE_REJECTION_MESSAGE_HINTS` declares nine sentences. OpenRouter's exact text matches **none** (probe: `hints matching OpenRouter's message: (none)`); the near-miss substring `"support image input"` is present but no declared hint is.
+- **Error surface:** the raised `litellm.NotFoundError` carries `status_code=404`; `is_transient_status_code(404)` is `False`; `.message` is parseable JSON exposing `error.metadata.failed_routing_step = "Filter by Image Support"`; `.body` is `None`; `.response` is an `httpx.Response`. litellm ships no image-capability exception class (28 classes; only `ImageFetchError`, which is about fetching bytes, not model capability).
+- **The escape path:** the retry loop (`litellm_adapter.py:169-197`) catches, then calls `_handle_hydration_retry`. That helper fires on `_is_not_found_error(error) and self._hydrator` (line 853), hydrates, and re-issues `litellm.completion(messages=messages, **params)` **unguarded at line 866, inside the `except` block**. A 404 image rejection is a NotFound, so hydration intercepts it before any classification, retries *with the image still attached*, fails again, and the second failure — raised inside the handler — is caught by nothing. The translated `LlmApiError` path the loop normally produces is therefore skipped; this is why the terminal prints a raw library type.
+- **Model rewrite evidence:** the user's second turn printed `deepseek/deepseek-chat-v3.1`, having lost the `openrouter/` prefix — `_hydrate_all_candidates` rewrote the model param before re-issuing, confirming hydration ran.
+- **Time-based budget:** the loop is bounded by elapsed monotonic time, never attempt count (`RetryBudget(self._monotonic)`); the comment above it states `final_params` reaches the provider unchanged on every attempt. Any probe must not disturb that contract.
+- **Existing degradation machinery:** `PlanningService._model_rejects_images(meta, model)` reads a per-session `images_unsupported` list of model strings; `_degrade_image_context` replaces each `image_reference_line(attachment)` with `image_unsupported_line(model)` and empties `attachments`; `SessionService._persist_next_meta` carries `images_unsupported` forward (session_service.py:644). `ImageInputUnsupportedError(TeddyError)` currently carries the model.
+- **Digest material exists:** `build_image_attachment` sets `digest = "sha256:" + hashlib.sha256(data).hexdigest()`, so a per-image record key needs no new data. `_request_includes_image(messages)` already walks content parts for `type == "image_url"`.
+- **Harness seams:** `tests/suites/unit/adapters/outbound/test_litellm_adapter_retries.py` drives the adapter through the `_litellm_provider` constructor seam with a scripted provider, so a reject-then-succeed script is expressible without `mock.patch` or a bare `MagicMock`. `test_litellm_adapter_image_rejection.py` already uses a hand-written scripted provider; `test_planning_image_degradation.py` covers the core degradation path.
+
+## Scenarios
+
+> As an operator, I want a routing provider that cannot accept images to yield a text-only turn rather than a crash, so a session survives the mistake.
+
+```gherkin
+Given the model is a routing alias the provider will not serve for image input
+When a plan sends a request that carries an image part
+Then the request fails permanently
+And the adapter strips the image parts and retries once
+And the retry succeeds
+And the turn completes as text with the image rendered as a not-shown line
+And no raw library exception reaches the terminal
+```
+
+> As an operator, I want a single bad image not to disable vision for the rest of the session, so a good image still gets inspected.
+
+```gherkin
+Given the model rejected image A and recorded its digest
+When a later turn sends image B with a different digest
+Then the request carries image B
+And if the model accepts it the turn proceeds normally
+```
+
+## Edge Cases
+
+- **Text-only turn fails**: If no message carried an `image_url` part, then no probe runs and the failure is translated exactly as today, because there is no image to blame.
+- **Auth failure with an image**: If the failure is an authentication error, then `ConfigurationError` is raised and no probe runs, because retrying without the image cannot fix a bad key.
+- **Transient failure with an image**: If the failure is transient (a 5xx or a connection error), then the time-based retry loop handles it and no probe runs, because a transient fault is not a verdict.
+- **Confirmation retry also fails**: If stripping the images and retrying still fails, then the original error is translated and re-raised, because the image was innocent.
+- **Several images in one turn**: If one request carries multiple images, then the single confirmation strips them all, and every digest present in the failed request is recorded for that model; this is exact for the common one-image turn and conservative when several are co-sent (a good image may be recorded and skipped until a new session clears the record). Per-image bisection is out of scope.
+- **Provider-side `ImageFetchError`**: If a provider reports it could not fetch an image, a strip-and-retry would misread the image as unsupported; this is mitigated by always sending inline data URLs rather than remote URLs, and is documented rather than solved.
+- **Recorded digest next turn**: If a recorded `(model, digest)` is present, then that attachment is degraded before sending and costs no request.
+- **Model changed**: If a different model string is configured, then it is a different key and the image is attempted, preserving today's non-sticky re-evaluation.
+- **Resume**: If a session is resumed, then the record is cleared so a provider that gained capability, or a model switched between sittings, is re-evaluated at the cost of one probe.
+- **Non-image 404**: If a 404 arrives on a request with no image, then hydration proceeds as today but its re-issue is wrapped, so a second failure is translated, never raw.
+
+## Key Unknowns
+
+No unresolved unknowns. Both defects are reproduced against source and a live run, the replacement mechanism is specified under `Scenarios` and `Impact`, the per-image key material (`ImageAttachment.digest`) exists, and the test seams are established. Ready for the Developer.
+
+## Impact
+
+1. `[NEW]` `ImageRejectionCandidateError(TeddyError)` in `core/domain/models/exceptions.py` — carries the model, the digests present in the failed request, and the original exception as cause.
+2. `[EXTEND]` `LiteLLMAdapter.get_completion` — before hydration, gate on "request carried an image part AND the failure is permanent AND not auth" and raise the candidate, deriving each image part's digest from its data URL.
+3. `[EXTEND]` `LiteLLMAdapter._handle_hydration_retry` — wrap the re-issued `litellm.completion` so its failure routes through `_raise_specific_completion_errors` and cannot escape raw.
+4. `[PRUNE]` `LiteLLMAdapter._IMAGE_REJECTION_MESSAGE_HINTS` and `_is_image_support_rejection` — removed; prose matching is replaced by the structural gate plus falsification.
+5. `[PRUNE]` `ImageInputUnsupportedError` — superseded by the candidate signal and the core's confirmation; update its references and the component doc.
+6. `[MIGRATE]` `PlanningService` — on a candidate, strip the unrecorded image attachments, resend once, and on success record each stripped digest for the model (reusing `_degrade_image_context` for the rewritten payload); on failure re-raise the original translated error.
+7. `[MIGRATE]` `PlanningService._model_rejects_images` / `_degrade_image_context` — key on `(model, digest)` and degrade only the recorded digests, leaving other images in the turn intact.
+8. `[MIGRATE]` `SessionService._persist_next_meta` — persist the structured `(model → digests)` record under the existing carry-forward whitelist, replacing the model-string list.
+9. `[MIGRATE]` `SessionLifecycleManager` — clear the image-rejection record on resume.
+10. `[MIGRATE]` `litellm_adapter.md` and `planning_service.md` — document the empirical mechanism, the per-digest record, and the resume clearing.
+
+## Deliverables
+
+- [ ] **Interface** - Add `ImageRejectionCandidateError` (model, digests, cause) and prune `ImageInputUnsupportedError` and its references.
+- [ ] **Harness** - Add a scripted `_litellm_provider` that rejects a request carrying an image part, then succeeds once the image parts are gone, plus an assertion that the confirmation request carried no `image_url` part.
+- [ ] **Wiring** - Drive an acceptance run whose turn sends an image to the scripted reject-then-succeed provider and completes as text, recording the digest, with no raw exception surfaced.
+- [ ] **Core** - Handle the candidate: strip unrecorded images, resend once, record each stripped digest on success, re-raise the original error on failure; check and degrade recorded digests before sending; clear the record on resume.
+- [ ] **Adapter** - Raise the candidate from the structural gate before hydration, deriving digests from data URLs; wrap the hydration re-issue so its failure is translated.
+- [ ] **Migration** - Rewrite `litellm_adapter.md` and `planning_service.md` to describe the empirical mechanism and the record lifecycle.
+- [ ] **Cleanup** - Remove the prose hint table and the superseded exception, and confirm no caller references them.
+
+## Implementation Notes
+
+Not started. All Key Unknowns are resolved, so this slice is ready for the Developer.
+
+## Verification
+
+1. **No crash on a routing rejection:**
+   Run `teddy start --model openrouter/deepseek/deepseek-chat-v3.1 -c assets/banner.png` and ask a question about the image.
+   Confirm the turn completes as text with an `--- IMAGE NOT SHOWN: model '…' cannot inspect images ---` line and that no `litellm.NotFoundError` reaches the terminal.
+2. **Recorded per image:**
+   Run a second turn that reads a different image in the same session.
+   Confirm the request carries that image (the model is retried for a new digest) and, on a vision-capable model, the image is inspected.
+3. **Same session-scoped image is not re-probed:**
+   Repeat the first turn's `-c assets/banner.png` without changing the image.
+   Confirm no confirmation request is issued on the second turn.
+4. **Resume re-evaluates:**
+   Resume the session and send the same image.
+   Confirm the record was cleared and the image is attempted once.
+5. **Text-only failure stays translated:**
+   Trigger a failure on a request with no image.
+   Confirm it surfaces as a translated task-level error, not a raw library type.
