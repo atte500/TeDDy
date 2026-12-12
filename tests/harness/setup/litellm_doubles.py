@@ -5,6 +5,7 @@ constructor parameter, so tests inject one of these instead of patching the
 global ``litellm`` module, which the architecture rules forbid.
 """
 
+from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 
@@ -36,3 +37,94 @@ class FakeLitellmProvider:
             "FakeLitellmProvider.completion must not be called: the "
             "configuration was rejected before any request was issued."
         )
+
+
+DEFAULT_COMPLETION_CONTENT = "# Mock Plan\n\n## Action Plan\n"
+DEFAULT_MODEL = "fake-model"
+
+# OpenRouter's exact refusal for a routing alias it will not serve image input.
+_OPENROUTER_IMAGE_404_MESSAGE = (
+    'OpenrouterException - {"error":{"message":"No endpoints found that support '
+    'image input","code":404,"metadata":{"failed_routing_step":"Filter by Image '
+    'Support"}}}'
+)
+
+
+class NotFoundError(Exception):
+    """Mirrors litellm's ``NotFoundError`` for the image-routing refusal probe.
+
+    The adapter identifies a hydration candidate by the class name
+    ``NotFoundError`` and classifies permanence by ``status_code``, so the double
+    carries both: a 404 is permanent and never retried. The message reproduces
+    OpenRouter's exact refusal prose.
+    """
+
+    def __init__(self, message: str, status_code: int = 404) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.body = None
+        self.response = None
+
+
+class ImageRejectingLitellmProvider:
+    """A litellm seam that refuses an image request, then serves a text request.
+
+    While any message carries an ``image_url`` content part, ``completion``
+    raises ``NotFoundError`` carrying OpenRouter's exact 404, so a test
+    reproduces the production refusal. Once the parts are gone it returns a
+    well-formed response, so a strip-and-retry probe observes success. Every
+    completion is recorded so a caller can assert the confirmation carried no
+    image part.
+    """
+
+    NotFoundError = NotFoundError
+
+    def __init__(self, completion_content: str = DEFAULT_COMPLETION_CONTENT) -> None:
+        self._completion_content = completion_content
+        self.completion_calls: List[Dict[str, Any]] = []
+        self.model_cost: Dict[str, Dict[str, Any]] = {}
+
+    def validate_environment(self, model: str) -> Dict[str, Any]:
+        return {"missing_keys": []}
+
+    def get_llm_provider(self, model: str) -> Any:
+        return ("openrouter", model, None, None)
+
+    def token_counter(self, model: str, messages: Any) -> int:
+        return 0
+
+    def completion(self, **kwargs: Any) -> Any:
+        self.completion_calls.append(kwargs)
+        if _request_carries_image(kwargs.get("messages")):
+            raise NotFoundError(_OPENROUTER_IMAGE_404_MESSAGE)
+        return _text_completion(self._completion_content, kwargs.get("model"))
+
+
+def _request_carries_image(messages: Any) -> bool:
+    """Return whether any message carries an ``image_url`` content part."""
+    for message in messages or ():
+        content = message.get("content")
+        if isinstance(content, list) and any(
+            isinstance(part, dict) and part.get("type") == "image_url"
+            for part in content
+        ):
+            return True
+    return False
+
+
+def _text_completion(content: str, model: Any) -> Any:
+    """Build a minimal, well-formed completion response for a text-only request."""
+    return SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                message=SimpleNamespace(content=content), finish_reason="stop"
+            )
+        ],
+        model=str(model or DEFAULT_MODEL),
+        usage=SimpleNamespace(
+            prompt_tokens=0,
+            completion_tokens=0,
+            prompt_tokens_details=SimpleNamespace(cached_tokens=0),
+        ),
+        _hidden_params={"response_cost": 0.0},
+    )

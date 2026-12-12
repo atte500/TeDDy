@@ -82,3 +82,25 @@ def assert_content_parts(
                 f"part {index}: image data URL mismatch "
                 f"(expected {want.media_type} carrying {len(want.data)} bytes)"
             )
+
+
+def assert_no_image_parts(messages: Sequence[Dict[str, Any]]) -> None:
+    """Assert the last user message carries no ``image_url`` content part.
+
+    A degraded, text-only request carries the payload as a plain string, which
+    trivially has no image part. A list-shaped request is walked so a leftover
+    image part fails loudly, proving a confirmation actually stripped it.
+    """
+    user = next((m for m in reversed(messages) if m.get("role") == "user"), None)
+    assert user is not None, "expected a user message in the recorded request"
+    content = user.get("content")
+    if isinstance(content, str):
+        return
+    assert isinstance(content, list), (
+        "expected the user content to be a string or an ordered list of parts, "
+        f"got {type(content).__name__}"
+    )
+    image_parts = [part for part in content if part.get("type") == "image_url"]
+    assert not image_parts, (
+        f"expected no image_url part, found {len(image_parts)}: {image_parts}"
+    )
