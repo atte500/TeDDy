@@ -40,6 +40,14 @@ class MarkdownPlanBuilder:
         rendered = value if isinstance(value, str) else str(value).lower()
         return f"`{rendered}`"
 
+    @staticmethod
+    def _set_flag(
+        params: Dict[str, Any], key: str, value: Optional[Union[bool, str]]
+    ) -> None:
+        """Writes a protocol flag bullet, leaving an absent value unset."""
+        if value is not None:
+            params[key] = MarkdownPlanBuilder._render_flag(value)
+
     def add_action(
         self,
         action_type: str,
@@ -74,10 +82,11 @@ class MarkdownPlanBuilder:
         description: str = "Reading resource",
         key: str = "Resource",
         allow_missing: Optional[Union[bool, str]] = None,
+        allow_failure: Optional[Union[bool, str]] = None,
     ):
         params = {key: self._path_link(resource), "Description": description}
-        if allow_missing is not None:
-            params["Allow Missing"] = self._render_flag(allow_missing)
+        self._set_flag(params, "Allow Missing", allow_missing)
+        self._set_flag(params, "Allow Failure", allow_failure)
         return self.add_action("READ", params)
 
     def add_edit(
@@ -154,6 +163,7 @@ class MarkdownPlanBuilder:
         destination: str,
         description: str = "Moving path",
         allow_missing: Optional[Union[bool, str]] = None,
+        allow_failure: Optional[Union[bool, str]] = None,
     ):
         """Adds a MOVE action. Both paths render as root-relative links."""
         params = {
@@ -161,8 +171,8 @@ class MarkdownPlanBuilder:
             "Destination": self._path_link(destination),
             "Description": description,
         }
-        if allow_missing is not None:
-            params["Allow Missing"] = self._render_flag(allow_missing)
+        self._set_flag(params, "Allow Missing", allow_missing)
+        self._set_flag(params, "Allow Failure", allow_failure)
         return self.add_action("MOVE", params)
 
     def add_delete(
@@ -171,6 +181,7 @@ class MarkdownPlanBuilder:
         recursive: Optional[Union[bool, str]] = None,
         description: str = "Deleting path",
         allow_missing: Optional[Union[bool, str]] = None,
+        allow_failure: Optional[Union[bool, str]] = None,
     ):
         """
         Adds a DELETE action. ``recursive`` is omitted when None so the parser
@@ -181,8 +192,8 @@ class MarkdownPlanBuilder:
         params: Dict[str, Any] = {"Path": self._path_link(path)}
         if recursive is not None:
             params["Recursive"] = f"`{str(recursive).lower()}`"
-        if allow_missing is not None:
-            params["Allow Missing"] = self._render_flag(allow_missing)
+        self._set_flag(params, "Allow Missing", allow_missing)
+        self._set_flag(params, "Allow Failure", allow_failure)
         params["Description"] = description
         return self.add_action("DELETE", params)
 

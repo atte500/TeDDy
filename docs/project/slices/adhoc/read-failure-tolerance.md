@@ -1,5 +1,5 @@
 # Slice: Read Failure Tolerance and Cache Retry
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None (ad-hoc)
 - **Depends On:** [allow-missing](allow-missing.md)
 - **Specs:** [plan-format](../../specs/plan-format.md), [plan-format-validation](../../specs/plan-format-validation.md), [report-format](../../specs/report-format.md)
@@ -104,7 +104,7 @@ And the following action executes
 8. `[MIGRATE]` Teaching surfaces — `plan-format.md`, `plan-format-validation.md`, `report-format.md`, `resources/MRP.md`, and the agent prompt resources that describe `Allow Missing`.
 
 ## Deliverables
-- [ ] **Harness** - Extend the plan builder driver to emit `Allow Failure` on READ/MOVE/DELETE and confirm the cache/scraper doubles can drive a recorded failure and a fresh failure.
+- [x] **Harness** - Extend the plan builder driver to emit `Allow Failure` on READ/MOVE/DELETE and confirm the cache/scraper doubles can drive a recorded failure and a fresh failure.
 - [ ] **Core** - Parser extracts `Allow Failure` for READ/MOVE/DELETE; the dispatcher pops it; a URL READ's fetch error surfaces as `FAILURE` carrying the reason; the halt check honors either flag and the skip hint names all tolerated verbs.
 - [ ] **Core** - `fetch_one` retries a recorded failure exactly once and re-records the outcome, while `fetch_many` continues to serve recorded failures with no network attempt.
 - [ ] **Core** - A failed READ's resource enters turn context so the next payload renders the `--- FETCH FAILED: ---` marker.
@@ -116,6 +116,13 @@ And the following action executes
 - **A URL survives the context gate.** `_apply_single_log_effect` extracts the resource via `normalize_resource_path` (which returns a bare URL or a link's target unchanged) and admits it through `is_valid_path`, whose guard lets any `http:`/`https:` string through. Relaxing READ admission from `SUCCESS`-only to also allow `FAILURE` is therefore sufficient; the URL then reaches the next payload and renders its `--- FETCH FAILED: ---` marker.
 - **The two flags stay separate.** `Allow Missing` keeps its name and meaning. It is not renamed, merged, or overloaded, because each flag states one fact and they compose.
 - **Retry belongs to the single read.** `_serves_no_content` is shared by both operations, so branching on a recorded failure inside `fetch_one` (rather than inside that helper) is what keeps assembly from re-fetching dead URLs.
+
+### Deliverable 1 — Harness notes
+
+- `MarkdownPlanBuilder.add_read`/`add_move`/`add_delete` gained an optional `allow_failure` parameter, rendered through the same `_render_flag` helper `allow_missing` already uses. A caller-supplied string such as `"TRUE"` reaches the parser verbatim, while a bool renders lowercased, so the capitalisation test asserts exactly what the parser sees.
+- The six near-identical `if <flag> is not None: params[...] = self._render_flag(...)` blocks across the three verbs were consolidated into one `_set_flag(params, key, value)` helper. The rendered bullets and their insertion order are unchanged, proven by the builder, allow-missing parser, and parser-metadata suites staying green (40 passed).
+- No new harness primitive was needed for the doubles. `FakeWebContentCache(entries={url: CachedWebContent.of_failure(...)})` drives a recorded failure and `FakeWebScraper(failures={url: exc})` drives a fresh failure; both are already exercised by `test_web_content_service.py`, matching this slice's checked Harness Key Unknown.
+- Coverage lives in `tests/suites/unit/test_plan_builder.py::test_builder_renders_allow_failure_for_tolerated_verbs`, parametrized over the three verbs and both the bool and raw-string flag spellings.
 
 ## Verification
 1. **A failed READ halts by default:**

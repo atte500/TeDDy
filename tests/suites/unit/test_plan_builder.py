@@ -298,3 +298,23 @@ def test_plan_builder_formats_execute_action_correctly():
     assert "### `EXECUTE`" in plan_content
     assert "- **Description:** Run a test command" in plan_content
     assert "\n````shell\necho 'hello'\n````" in plan_content
+
+
+@pytest.mark.parametrize("verb", ["read", "move", "delete"])
+@pytest.mark.parametrize("value,expected", [(True, "true"), ("TRUE", "TRUE")])
+def test_builder_renders_allow_failure_for_tolerated_verbs(verb, value, expected):
+    """READ, MOVE, and DELETE can declare an expected runtime failure.
+
+    The flag renders as the protocol bullet on each of the three verbs, and a
+    caller-supplied string reaches the parser verbatim so its capitalisation is
+    exactly what the parser sees.
+    """
+    builder = MarkdownPlanBuilder("Allow Failure")
+    if verb == "read":
+        builder.add_read("docs/guide.md", allow_failure=value)
+    elif verb == "move":
+        builder.add_move("docs/old.md", "docs/new.md", allow_failure=value)
+    else:
+        builder.add_delete("docs/obsolete.md", allow_failure=value)
+
+    assert f"- **Allow Failure:** `{expected}`" in builder.build()
