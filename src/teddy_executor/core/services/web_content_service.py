@@ -48,7 +48,12 @@ class WebContentService:
         session_root: Optional[str] = None,
         truncate: bool = True,
     ) -> str:
-        """Resolve one URL through the session cache, healing a blank body.
+        """Resolve one URL through the session cache, retrying a recorded failure.
+
+        An explicit single-URL read re-attempts a URL the session recorded as
+        dead, because a failure may be transient; the fresh outcome replaces the
+        recorded one. A blank stored body is treated the same way. Assembly is a
+        different surface and never re-fetches a dead URL.
 
         Args:
             url: The absolute URL to resolve.
@@ -61,16 +66,15 @@ class WebContentService:
             The URL's body, capped when ``truncate`` is True.
 
         Raises:
-            WebContentFetchError: This URL produced no content, either because
-                the session recorded it as unfetchable or because this attempt
-                yielded no extractable text. The message states the recorded
-                reason, so the caller knows why without paying for another
-                attempt.
+            WebContentFetchError: This attempt yielded no content, either because
+                the URL stayed dead or because the page held no extractable text.
+                The message states the reason this attempt recorded, so the caller
+                knows why.
         """
         assert url, "fetch_one requires a non-empty URL"
         entries = self._cache.load_entries(session_root)
         record = entries.get(url)
-        if record is None or self._serves_no_content(record):
+        if record is None or record.is_failure or self._serves_no_content(record):
             record = self._resolve_fresh(url)
             self._merge_entries(session_root, {url: record})
         if record.is_failure:
@@ -155,11 +159,11 @@ class WebContentService:
     def _serves_no_content(record: CachedWebContent) -> bool:
         """Whether a body record holds nothing worth serving.
 
-        A recorded failure answers from the cache, because the session already
-        learned why the URL is dead. A blank body does not: an empty block
-        carries no information and the page may extract correctly now, so the
-        record reads as a miss and is fetched once more. A page that is still
-        blank then becomes a recorded failure and is never retried.
+        A recorded failure is a served outcome, because the session already
+        learned why the URL is dead; the fetch surfaces decide separately
+        whether to retry it. A blank body is a miss: an empty block carries no
+        information and the page may extract correctly now, so the record is
+        fetched once more.
         """
         return not record.is_failure and not record.body.strip()
 

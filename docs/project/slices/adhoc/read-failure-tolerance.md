@@ -106,7 +106,7 @@ And the following action executes
 ## Deliverables
 - [x] **Harness** - Extend the plan builder driver to emit `Allow Failure` on READ/MOVE/DELETE and confirm the cache/scraper doubles can drive a recorded failure and a fresh failure.
 - [x] **Core** - Parser extracts `Allow Failure` for READ/MOVE/DELETE; the dispatcher pops it; a URL READ's fetch error surfaces as `FAILURE` carrying the reason; the halt check honors either flag and the skip hint names all tolerated verbs.
-- [ ] **Core** - `fetch_one` retries a recorded failure exactly once and re-records the outcome, while `fetch_many` continues to serve recorded failures with no network attempt.
+- [x] **Core** - `fetch_one` retries a recorded failure exactly once and re-records the outcome, while `fetch_many` continues to serve recorded failures with no network attempt.
 - [ ] **Core** - A failed READ's resource enters turn context so the next payload renders the `--- FETCH FAILED: ---` marker.
 - [ ] **Adapter** - The report template no longer carries the dead `Error: Failed to fetch URL` branch; a failed READ's reason already renders as its **Details:** line.
 - [ ] **Migration** - Update the two plan-format specs, `report-format.md`, `MRP.md`, the agent prompt resources, and the five component docs to describe both flags and the honest failure status.
@@ -134,6 +134,14 @@ And the following action executes
 - **Two tests migrated, one deleted.** `test_action_factory_web_read_error_handling.py` and `test_web_read_cached_failure.py` now expect a raised `WebContentFetchError` instead of a returned error string. `test_web_read_error_log_level.py` was deleted because it asserted the removed factory DEBUG log; DEBUG-not-WARNING coverage already lives in the coordinator's `test_batch_records_the_failure_reason_at_debug`.
 - **New coverage.** `test_parser_allow_failure.py` (flag extraction on all three verbs + capitalisation), `test_action_dispatcher_allow_failure.py` (flag stripped before the adapter), `test_read_failure_status.py` (honest `FAILURE` carrying the reason), and READ halt-by-default plus continue-under-flag cases in `test_execution_orchestrator.py`.
 - **No retry yet.** `fetch_one` still raises on a recorded failure without a fresh attempt; scoping that retry to `fetch_one` (leaving `fetch_many` and `_serves_no_content` untouched) is Deliverable 3.
+
+### Deliverable 3 — Core notes
+
+- **The retry is scoped to the single read.** `fetch_one`'s miss condition became `record is None or record.is_failure or self._serves_no_content(record)`. `record.is_failure` short-circuits before `_serves_no_content` is evaluated, so a failure record's `.body` assertion (which aborts when unwrapped) is never tripped. `_serves_no_content` and `fetch_many` logic are untouched, so assembly still serves a recorded failure verbatim with no network attempt.
+- **One fresh attempt per call, no loop.** `_resolve_fresh` is called once; a second consecutive failure re-records the new reason through `_merge_entries` and raises it, so the `--- FETCH FAILED: ---` marker never shows a stale cause.
+- **A blank stored body retries like a failure.** `_serves_no_content` still classifies a blank body as a miss for both surfaces, so a persistently blank page re-records "the page yielded no extractable text" on each single read.
+- **Docstrings refreshed.** `fetch_one` now describes the retry and the "no attempt for assembly" split; `_serves_no_content` states only its classification, leaving the retry decision to the fetch surfaces.
+- **Coverage.** `test_a_cached_failure_is_retried_once_and_heals` and `test_a_cached_failure_retry_records_the_new_reason_when_it_fails_again` (the two branches of the retry scenario), `test_a_persistently_blank_page_is_retried_on_each_single_read` (the blank-under-retry edge case), and the flipped factory-level `test_a_read_on_a_recorded_failure_retries_once_and_heals`. Batch invariants stay green through the unchanged `test_batch_costs_one_attempt_per_session_for_a_failed_url` and `test_batch_returns_a_cached_failure_record_verbatim`.
 
 ## Verification
 1. **A failed READ halts by default:**

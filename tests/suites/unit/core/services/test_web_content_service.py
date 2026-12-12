@@ -83,25 +83,48 @@ def test_cached_body_is_served_without_a_fetch():
     assert cache.merge_calls == []
 
 
-def test_a_cached_failure_raises_the_recorded_reason_without_a_fetch():
-    """A URL the session knows is dead reports why, not a broken contract.
+def test_a_cached_failure_is_retried_once_and_heals():
+    """An explicit single read re-attempts a URL the session recorded as dead.
 
-    Unwrapping a failure record's body aborts on the record's own assertion,
-    which states a developer contract rather than the fetch outcome. The recorded
-    reason becomes a typed error instead, so every surface's existing
-    translation names the cause and no network round trip is paid again.
+    A failure may be transient, so the single-URL read path makes exactly one
+    fresh attempt and replaces the recorded failure with the fetched body,
+    instead of serving a stale cause forever.
     """
     reason = "405 Client Error: Method Not Allowed"
     scraper = FakeWebScraper(contents={PDF_URL: "fresh body"})
     cache = FakeWebContentCache(entries={PDF_URL: CachedWebContent.of_failure(reason)})
 
+    result = _service(scraper, cache).fetch_one(PDF_URL, session_root=SESSION_ROOT)
+
+    assert result == "fresh body"
+    assert scraper.calls == [(PDF_URL, {})], "a recorded failure must be retried once"
+    assert cache.merge_calls == [
+        (SESSION_ROOT, {PDF_URL: CachedWebContent.of_body("fresh body")})
+    ]
+
+
+def test_a_cached_failure_retry_records_the_new_reason_when_it_fails_again():
+    """A retry that fails again replaces the stale cause with the new one.
+
+    The marker must never show a reason the current attempt did not produce, so
+    a second consecutive failure records and raises the fresh reason.
+    """
+    old_reason = "405 Client Error: Method Not Allowed"
+    new_reason = "503 Service Unavailable"
+    scraper = FakeWebScraper(failures={PDF_URL: TimeoutError(new_reason)})
+    cache = FakeWebContentCache(
+        entries={PDF_URL: CachedWebContent.of_failure(old_reason)}
+    )
+
     with pytest.raises(WebContentFetchError) as excinfo:
         _service(scraper, cache).fetch_one(PDF_URL, session_root=SESSION_ROOT)
 
-    assert str(excinfo.value) == reason
+    assert str(excinfo.value) == new_reason
     assert excinfo.value.url == PDF_URL
-    assert scraper.calls == [], "a cached failure must cost no network round trip"
-    assert cache.merge_calls == [], "a cache hit must write nothing back"
+    assert scraper.calls == [(PDF_URL, {})], "a recorded failure must be retried once"
+    assert cache.merge_calls == [
+        (SESSION_ROOT, {PDF_URL: CachedWebContent.of_failure(new_reason)})
+    ]
 
 
 def test_capped_read_returns_the_announced_cap_and_stores_the_full_body():
@@ -256,8 +279,12 @@ def test_a_cached_blank_body_is_refetched_and_heals():
     ]
 
 
-def test_a_persistently_blank_page_is_fetched_once_and_then_reported():
-    """A blank page becomes a recorded failure instead of costing every turn."""
+def test_a_persistently_blank_page_is_retried_on_each_single_read():
+    """A recorded blank failure is retried like any other recorded failure.
+
+    The page may extract correctly now, so each single-URL read makes one fresh
+    attempt; a still-blank page stays a stated failure and re-records the reason.
+    """
     scraper = FakeWebScraper(contents={PDF_URL: ""})
     cache = FakeWebContentCache(entries={PDF_URL: CachedWebContent.of_body("")})
     service = _service(scraper, cache)
@@ -267,8 +294,8 @@ def test_a_persistently_blank_page_is_fetched_once_and_then_reported():
             service.fetch_one(PDF_URL, session_root=SESSION_ROOT)
         assert "no extractable text" in str(excinfo.value)
 
-    assert scraper.calls == [(PDF_URL, {})], (
-        "a recorded blank failure must be served from the session cache"
+    assert scraper.calls == [(PDF_URL, {}), (PDF_URL, {})], (
+        "each single-URL read retries the recorded blank failure once"
     )
 
 

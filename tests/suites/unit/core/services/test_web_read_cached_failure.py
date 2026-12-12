@@ -1,14 +1,12 @@
-"""A READ on a URL the session already failed on raises the reason, no refetch.
+"""A READ on a URL the session already failed on retries once and heals.
 
-``fetch_one`` raises ``WebContentFetchError`` for a recorded failure, and the
-factory lets that failure propagate so the dispatcher reports it honestly.
+``fetch_one`` re-attempts a recorded failure exactly once, so a transient
+failure heals into a fetched body. A retry that fails again raises the fresh
+reason, which the factory lets propagate so the dispatcher reports it honestly.
 """
-
-import pytest
 
 from teddy_executor.core.domain.models import CachedWebContent
 from teddy_executor.core.domain.models.action_ports import ActionPorts
-from teddy_executor.core.domain.models.exceptions import WebContentFetchError
 from teddy_executor.core.services.action_factory import ActionFactory
 from teddy_executor.core.services.web_content_service import WebContentService
 from tests.harness.setup.fake_web_content_cache import FakeWebContentCache
@@ -36,20 +34,22 @@ def _build_read_action(scraper, cache):
     )
 
 
-def test_a_read_on_a_recorded_failure_raises_the_reason_without_a_fetch():
-    """The agent reads why the resource is unavailable, not a contract breach.
+def test_a_read_on_a_recorded_failure_retries_once_and_heals():
+    """An explicit re-READ of a previously dead URL makes one fresh attempt.
 
-    The recorded reason is the only explanation that reaches the model, so the
-    READ must raise it, and the session must not pay for the same dead URL
-    twice.
+    A failure may be transient, so the READ retries once and returns the fetched
+    body, replacing the recorded failure in the session cache instead of raising
+    a stale cause forever.
     """
     scraper = FakeWebScraper(contents={FAILING_URL: "fresh body"})
     cache = FakeWebContentCache(
         entries={FAILING_URL: CachedWebContent.of_failure(REASON)}
     )
 
-    with pytest.raises(WebContentFetchError) as excinfo:
-        _build_read_action(scraper, cache).execute(path=FAILING_URL)
+    result = _build_read_action(scraper, cache).execute(path=FAILING_URL)
 
-    assert str(excinfo.value) == REASON
-    assert scraper.calls == [], "a recorded failure must not be re-attempted"
+    assert result == "fresh body"
+    assert scraper.calls == [(FAILING_URL, {})], "a recorded failure is retried once"
+    assert cache.merge_calls == [
+        (SESSION_ROOT, {FAILING_URL: CachedWebContent.of_body("fresh body")})
+    ]
