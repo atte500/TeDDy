@@ -7,10 +7,12 @@ from teddy_executor.core.ports.outbound.config_service import IConfigService
 from teddy_executor.core.domain.models.exceptions import (
     ConfigurationError,
     ImageInputUnsupportedError,
+    ImageRejectionCandidateError,
 )
 from teddy_executor.core.domain.models.token_usage import TokenUsage
 from teddy_executor.core.ports.outbound.llm_client import ILlmClient, LlmApiError
 from teddy_executor.core.ports.outbound.time_service import ITimeService
+from teddy_executor.core.utils.images import digest_from_data_url
 from teddy_executor.core.utils.retry_budget import (
     RETRY_WINDOW_SECONDS,
     RetryBudget,
@@ -172,6 +174,14 @@ class LiteLLMAdapter(ILlmClient):
                 return litellm.completion(messages=messages, **final_params)
             except Exception as e:
                 last_exception = e
+                # A permanent, non-auth failure of an image-bearing request is
+                # an image-rejection candidate, so it must be raised before the
+                # hydration retry: a provider returns that refusal as a 404,
+                # which hydration would otherwise intercept and re-issue with
+                # the image still attached.
+                self._raise_image_rejection_candidate_if_applicable(
+                    e, final_params.get("model"), messages
+                )
                 response = self._handle_hydration_retry(e, messages, final_params)
                 if response:
                     return response
@@ -382,6 +392,60 @@ class LiteLLMAdapter(ILlmClient):
             ):
                 return True
         return False
+
+    @staticmethod
+    def _image_digests(
+        messages: Optional[Sequence[Mapping[str, Any]]],
+    ) -> tuple[str, ...]:
+        """Return the digest of every inline image part in the request.
+
+        A part carrying a remote URL rather than inline bytes has no digest this
+        adapter can derive, so it contributes nothing: the core only records a
+        digest it can later match, and a session always sends inline data URLs.
+        """
+        digests: list[str] = []
+        for message in messages or ():
+            content = message.get("content")
+            if not isinstance(content, list):
+                continue
+            for part in content:
+                if not isinstance(part, dict) or part.get("type") != "image_url":
+                    continue
+                image = part.get("image_url")
+                url = image.get("url") if isinstance(image, dict) else None
+                if isinstance(url, str):
+                    digest = digest_from_data_url(url)
+                    if digest is not None:
+                        digests.append(digest)
+        return tuple(digests)
+
+    def _raise_image_rejection_candidate_if_applicable(
+        self,
+        error: Exception,
+        model: Optional[str],
+        messages: Optional[Sequence[Mapping[str, Any]]],
+    ) -> None:
+        """Raise the candidate signal when an image request failed for good.
+
+        The provider's prose is not trustworthy enough to name an image
+        rejection, so the adapter only reports a candidate: the request carried
+        an image part and failed permanently for a reason that is not
+        authentication. A transient fault can succeed on another attempt and an
+        auth failure is a configuration problem, so neither blames the image.
+        The core strips the named digests and retries once, recording them only
+        if the retry clears the failure.
+        """
+        if not self._request_includes_image(messages):
+            return
+        if self._is_transient_completion_error(error):
+            return
+        if self._is_auth_error(error):
+            return
+        raise ImageRejectionCandidateError(
+            model=str(model or self._resolve_model()),
+            digests=self._image_digests(messages),
+            cause=error,
+        ) from error
 
     def get_token_count(
         self, messages: List[Dict[str, str]], model: Optional[str] = None
@@ -862,8 +926,18 @@ class LiteLLMAdapter(ILlmClient):
         if not self._hydrate_all_candidates(candidates):
             return None
 
-        # 3. Retry once
-        return litellm.completion(messages=messages, **params)
+        # 3. Retry once, translating any second failure so it cannot escape raw.
+        # The re-issue runs inside this handler, so an unguarded failure would
+        # bypass the loop's translation and reach the terminal as a raw library
+        # type. Routing it through the same translation preserves the domain
+        # boundary; a non-specific failure becomes a translated LlmApiError.
+        try:
+            return litellm.completion(messages=messages, **params)
+        except Exception as retry_error:
+            self._raise_specific_completion_errors(
+                retry_error, params.get("model"), messages
+            )
+            raise LlmApiError(f"LLM Completion failed: {retry_error}") from retry_error
 
     def _hydrate_all_candidates(self, candidates: set[str]) -> bool:
         """

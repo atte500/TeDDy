@@ -1,12 +1,13 @@
-"""Contract tests: a provider image rejection becomes ImageInputUnsupportedError.
+"""Contract tests: a permanent image failure becomes an ImageRejectionCandidateError.
 
-A text-only model that refuses an image part is the authority on its own
-capability, so the adapter translates that refusal into
-``ImageInputUnsupportedError`` naming the model, letting the core record the
-refused model, degrade the entry, and retry once without bytes. Translation
-fires only when the request actually carried an image part AND the message
-names the refusal, so a text-only turn or a malformed non-image request keeps
-its generic ``LlmApiError``.
+The adapter cannot read a provider's prose to name an image rejection: a
+provider may refuse for many reasons and the wording is not trustworthy. So a
+request that carried an image part and then failed permanently for a non-auth
+reason raises ``ImageRejectionCandidateError`` naming the model, the digests the
+request carried, and the original error. The core strips those digests and
+retries once, recording them only if the retry clears the failure. A transient
+fault is retried by the budget loop and an auth failure is a configuration
+error, so neither ever becomes a candidate.
 
 The adapter is driven through its ``_litellm_provider`` constructor seam with a
 hand-written scripted provider, so no global patching is involved.
@@ -14,17 +15,22 @@ hand-written scripted provider, so no global patching is involved.
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 import pytest
 
 from teddy_executor.adapters.outbound.litellm_adapter import LiteLLMAdapter
-from teddy_executor.core.domain.models.exceptions import ImageInputUnsupportedError
+from teddy_executor.core.domain.models.exceptions import (
+    ConfigurationError,
+    ImageRejectionCandidateError,
+)
 from teddy_executor.core.ports.outbound.llm_client import LlmApiError
+from teddy_executor.core.utils.images import to_data_url
+from tests.harness.setup.png_fixture import build_minimal_png
 
 MODEL = "vision-less-model"
 IMAGE_PATH = "artifacts/shop-open.png"
-DATA_URL = "data:image/png;base64,iVBORw0KGgo="
 
 
 class _ProviderError(Exception):
@@ -36,10 +42,10 @@ class _ProviderError(Exception):
 
 
 class _ScriptedCompletionProvider:
-    """A litellm seam that answers preflight and raises one scripted failure."""
+    """A litellm seam that answers preflight and raises scripted failures."""
 
-    def __init__(self, error: Exception) -> None:
-        self._error = error
+    def __init__(self, *errors: Exception) -> None:
+        self._errors = list(errors)
         self.completion_calls: list[dict[str, Any]] = []
 
     def validate_environment(self, model: str) -> dict[str, Any]:
@@ -50,10 +56,15 @@ class _ScriptedCompletionProvider:
 
     def completion(self, **kwargs: Any) -> Any:
         self.completion_calls.append(kwargs)
-        raise self._error
+        index = min(len(self.completion_calls) - 1, len(self._errors) - 1)
+        raise self._errors[index]
 
 
-def _adapter(mock_config, error: Exception) -> LiteLLMAdapter:
+def _digest(data: bytes) -> str:
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def _adapter(mock_config, provider, **kwargs) -> LiteLLMAdapter:
     settings = {
         "llm.model": MODEL,
         "llm.api_key": "sk-test",  # pragma: allowlist secret
@@ -62,21 +73,22 @@ def _adapter(mock_config, error: Exception) -> LiteLLMAdapter:
         key, default
     )
     return LiteLLMAdapter(
-        config_service=mock_config,
-        _litellm_provider=_ScriptedCompletionProvider(error),
+        config_service=mock_config, _litellm_provider=provider, **kwargs
     )
 
 
-def _image_messages() -> list[dict]:
+def _image_messages(*payloads: bytes) -> list[dict]:
+    content: list[dict] = [{"type": "text", "text": f"[{IMAGE_PATH}]"}]
+    for payload in payloads:
+        content.append(
+            {
+                "type": "image_url",
+                "image_url": {"url": to_data_url("image/png", payload)},
+            }
+        )
     return [
         {"role": "system", "content": "sys"},
-        {
-            "role": "user",
-            "content": [
-                {"type": "text", "text": f"[{IMAGE_PATH}]"},
-                {"type": "image_url", "image_url": {"url": DATA_URL}},
-            ],
-        },
+        {"role": "user", "content": content},
     ]
 
 
@@ -87,32 +99,63 @@ def _text_messages() -> list[dict]:
     ]
 
 
-def test_a_provider_image_rejection_becomes_image_input_unsupported(mock_config):
-    error = _ProviderError(
-        "Invalid content type. image_url is only supported by certain models.", 400
-    )
-    adapter = _adapter(mock_config, error)
+def test_a_permanent_image_failure_raises_the_candidate(mock_config):
+    png = build_minimal_png(width=4, height=3)
+    error = _ProviderError("Invalid content type: no image support.", 400)
+    adapter = _adapter(mock_config, _ScriptedCompletionProvider(error))
 
-    with pytest.raises(ImageInputUnsupportedError) as excinfo:
-        adapter.get_completion(_image_messages(), model=MODEL)
+    with pytest.raises(ImageRejectionCandidateError) as excinfo:
+        adapter.get_completion(_image_messages(png), model=MODEL)
 
-    assert excinfo.value.model == MODEL
-    assert excinfo.value.__cause__ is error
+    candidate = excinfo.value
+    assert candidate.model == MODEL
+    assert candidate.cause is error
+    assert candidate.digests == (_digest(png),)
 
 
-def test_the_translation_does_not_fire_without_an_image_part(mock_config):
-    error = _ProviderError(
-        "Invalid content type. image_url is only supported by certain models.", 400
-    )
-    adapter = _adapter(mock_config, error)
+def test_every_image_digest_present_in_the_failed_request_is_named(mock_config):
+    first = build_minimal_png(width=4, height=3)
+    second = build_minimal_png(width=5, height=2)
+    error = _ProviderError("No endpoints found that support image input", 404)
+    adapter = _adapter(mock_config, _ScriptedCompletionProvider(error))
+
+    with pytest.raises(ImageRejectionCandidateError) as excinfo:
+        adapter.get_completion(_image_messages(first, second), model=MODEL)
+
+    assert set(excinfo.value.digests) == {_digest(first), _digest(second)}
+
+
+def test_the_candidate_is_not_raised_without_an_image_part(mock_config):
+    error = _ProviderError("Invalid value for 'temperature': must be <= 2", 400)
+    adapter = _adapter(mock_config, _ScriptedCompletionProvider(error))
 
     with pytest.raises(LlmApiError):
         adapter.get_completion(_text_messages(), model=MODEL)
 
 
-def test_an_unrelated_bad_request_with_an_image_stays_generic(mock_config):
-    error = _ProviderError("Invalid value for 'temperature': must be <= 2", 400)
-    adapter = _adapter(mock_config, error)
+def test_an_auth_failure_with_an_image_raises_a_configuration_error(mock_config):
+    png = build_minimal_png()
+    error = _ProviderError("Incorrect API key provided", 401)
+    adapter = _adapter(mock_config, _ScriptedCompletionProvider(error))
+
+    with pytest.raises(ConfigurationError):
+        adapter.get_completion(_image_messages(png), model=MODEL)
+
+
+def test_a_transient_image_failure_is_retried_not_candidated(
+    mock_config, mock_time_service
+):
+    png = build_minimal_png()
+    provider = _ScriptedCompletionProvider(_ProviderError("Service Unavailable", 503))
+    ticks = iter([0.0, 100.0, 200.0])
+    adapter = _adapter(
+        mock_config,
+        provider,
+        time_service=mock_time_service,
+        monotonic=lambda: next(ticks),
+    )
 
     with pytest.raises(LlmApiError):
-        adapter.get_completion(_image_messages(), model=MODEL)
+        adapter.get_completion(_image_messages(png), model=MODEL)
+
+    assert len(provider.completion_calls) == 2

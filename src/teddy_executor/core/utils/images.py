@@ -153,6 +153,36 @@ def parse_dimensions(data: bytes) -> tuple[int, int]:
     return _webp_dimensions(data)
 
 
+def image_digest(data: bytes) -> str:
+    """Return the canonical identity of an image payload's raw bytes.
+
+    The single source of the ``sha256:`` digest format, so the reference line an
+    agent reads, the record a session carries, and a digest the adapter derives
+    from a request part all name an identical image identically.
+    """
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def digest_from_data_url(url: str) -> Optional[str]:
+    """Return the digest a ``data:`` URL's payload encodes, or ``None``.
+
+    A remote ``http(s)`` URL carries no bytes this process can hash, so it
+    contributes no digest. A payload that cannot be base64-decoded is likewise
+    reported as absent rather than raising, because a malformed part is not the
+    identity of any image.
+    """
+    if not url.startswith("data:"):
+        return None
+    header, separator, payload = url.partition(",")
+    if not separator or ";base64" not in header:
+        return None
+    try:
+        data = base64.b64decode(payload)
+    except ValueError:
+        return None
+    return image_digest(data)
+
+
 def build_image_attachment(path: str, data: bytes) -> ImageAttachment:
     """Assemble the reference metadata for an image payload read from ``path``."""
     width, height = parse_dimensions(data)
@@ -162,7 +192,7 @@ def build_image_attachment(path: str, data: bytes) -> ImageAttachment:
         width=width,
         height=height,
         byte_size=len(data),
-        digest="sha256:" + hashlib.sha256(data).hexdigest(),
+        digest=image_digest(data),
     )
 
 

@@ -10,9 +10,12 @@ import pytest
 from teddy_executor.core.domain.models.exceptions import ImageFormatError
 from teddy_executor.core.utils.images import (
     build_image_attachment,
+    digest_from_data_url,
+    image_digest,
     is_image_source,
     parse_dimensions,
     sniff_media_type,
+    to_data_url,
 )
 from tests.harness.setup.png_fixture import build_minimal_png
 
@@ -138,3 +141,21 @@ def test_mislabelled_extension_yields_the_sniffed_media_type() -> None:
 
     assert attachment.media_type == "image/jpeg"
     assert (attachment.width, attachment.height) == (5, 5)
+
+
+def test_image_digest_is_the_canonical_sha256_identity() -> None:
+    payload = build_minimal_png()
+
+    assert image_digest(payload) == "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def test_digest_from_data_url_round_trips_the_encoded_bytes() -> None:
+    payload = build_minimal_png(width=4, height=3)
+
+    assert digest_from_data_url(to_data_url("image/png", payload)) == image_digest(
+        payload
+    )
+
+
+def test_digest_from_data_url_rejects_a_remote_url() -> None:
+    assert digest_from_data_url("https://example.com/a.png") is None
