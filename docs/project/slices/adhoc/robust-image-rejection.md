@@ -78,17 +78,21 @@ No unresolved unknowns. Both defects are reproduced against source and a live ru
 
 ## Deliverables
 
-- [ ] **Interface** - Add `ImageRejectionCandidateError` (model, digests, cause) and prune `ImageInputUnsupportedError` and its references.
-- [ ] **Harness** - Add a scripted `_litellm_provider` that rejects a request carrying an image part, then succeeds once the image parts are gone, plus an assertion that the confirmation request carried no `image_url` part.
-- [ ] **Wiring** - Drive an acceptance run whose turn sends an image to the scripted reject-then-succeed provider and completes as text, recording the digest, with no raw exception surfaced.
-- [ ] **Core** - Handle the candidate: strip unrecorded images, resend once, record each stripped digest on success, re-raise the original error on failure; check and degrade recorded digests before sending; clear the record on resume.
-- [ ] **Adapter** - Raise the candidate from the structural gate before hydration, deriving digests from data URLs; wrap the hydration re-issue so its failure is translated.
-- [ ] **Migration** - Rewrite `litellm_adapter.md` and `planning_service.md` to describe the empirical mechanism and the record lifecycle.
-- [ ] **Cleanup** - Remove the prose hint table and the superseded exception, and confirm no caller references them.
+Ordered extend → migrate → prune so every commit stays green for a cross-boundary behavior replacement. The Interface adds the new signal while the legacy exception stays untouched; Core and Adapter migrate their own consumers; Cleanup owns the single prune. The tracer bullet (Wiring) follows Core and Adapter because it drives the real adapter and the real planning service together, and cannot pass until both raise and handle the candidate.
+
+- [ ] **Interface** - Add `ImageRejectionCandidateError(model, digests, cause)` as a `TeddyError`; keep `ImageInputUnsupportedError` untouched so every existing caller stays green.
+- [ ] **Harness** - Add a scripted provider that rejects OpenRouter's exact image 404 while any `image_url` part is present and succeeds once it is gone, plus a helper asserting the confirmation request carries no `image_url` part.
+- [ ] **Core** - Handle the candidate in `PlanningService`: strip the unrecorded image attachments, resend once, and on success record each stripped digest for the model; re-raise the translated error on failure. Degrade only recorded digests before sending. Switch the record to `(model → digests)` while still accepting the legacy signal.
+- [ ] **Adapter** - Raise the candidate from the structural gate (image part + permanent + non-auth) before hydration, deriving each digest from its data URL; wrap the hydration re-issue so its failure is translated and never escapes raw.
+- [ ] **Wiring** - Drive an acceptance run whose turn sends an image through the real adapter, planning service, and session to the scripted reject-then-succeed provider; it completes as text, records the digest, and surfaces no raw exception.
+- [ ] **Migration** - Carry the `(model → digests)` record forward through `_persist_next_meta`, clear it on resume in `SessionLifecycleManager`, and rewrite `litellm_adapter.md` / `planning_service.md` for the empirical mechanism and record lifecycle.
+- [ ] **Cleanup** - Remove the prose hint table and the superseded `ImageInputUnsupportedError`, migrate the remaining degradation test to inject the candidate, and confirm no caller references them.
 
 ## Implementation Notes
 
 Not started. All Key Unknowns are resolved, so this slice is ready for the Developer.
+
+**Re-partition (Orientation audit):** The first draft put the `ImageInputUnsupportedError` prune inside the Interface deliverable, which would delete a shared seam (imported by the adapter, the planning service, and their tests) before the replacement exists — a breaking change. The deliverables are now ordered extend → migrate → prune: Interface adds `ImageRejectionCandidateError` only; Core and Adapter migrate their own consumers; Cleanup prunes the legacy exception and the prose hint table. Wiring follows Core and Adapter because its acceptance run drives the real adapter and the real planning service together and cannot pass until both raise and handle the candidate. The `(model → digests)` record needs no `_persist_next_meta` change (the key is carried verbatim), so the session work reduces to the resume-clear plus documentation.
 
 ## Verification
 
