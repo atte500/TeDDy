@@ -4,7 +4,6 @@ from typing import Any, Dict, List, Optional, Sequence
 from teddy_executor.core.domain.models import ProjectContext
 from teddy_executor.core.domain.models.exceptions import (
     ConfigurationError,
-    ImageInputUnsupportedError,
     ImageRejectionCandidateError,
 )
 from teddy_executor.core.domain.models.project_context import ImageAttachment
@@ -448,9 +447,8 @@ class PlanningService(IPlanningUseCase):
         the request retried once. Only a passing confirmation records the image
         as refused, because the retry clearing the failure proves the image was
         the cause; a still-failing retry proves it was innocent and re-raises the
-        original, translated failure. A legacy ``ImageInputUnsupportedError``
-        records every sent digest for the model, degrades all of them, and
-        retries once. The returned context is the one actually sent.
+        original, translated failure. The returned context is the one actually
+        sent.
         """
         full_context = f"{context.header}\n{context.content}"
 
@@ -500,25 +498,6 @@ class PlanningService(IPlanningUseCase):
                     f"LLM Completion failed: {candidate.cause}"
                 ) from candidate.cause
             self._record_rejected_digests(meta, model, candidate.digests)
-        except ImageInputUnsupportedError:
-            sent = [attachment.digest for attachment in context.attachments]
-            self._record_rejected_digests(meta, model, sent)
-            full_context, context = self._degrade_image_context(
-                full_context, context, model, sent
-            )
-            messages = self._prepare_generation_request(
-                turn_path, system_prompt, full_context, context
-            )
-            response, token_count, plan_content, turn_cost = (
-                self._run_interruptible_generation(
-                    messages,
-                    model,
-                    meta,
-                    llm_overrides,
-                    agent_name=agent_name,
-                    hold_wait=hold_wait,
-                )
-            )
 
         return response, token_count, plan_content, turn_cost, context
 

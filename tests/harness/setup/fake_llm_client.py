@@ -44,7 +44,7 @@ class FakeLlmClient(ILlmClient):
     def enqueue_error(self, error: Exception) -> None:
         """Queue ``error`` for the next completion call to raise.
 
-        Lets a test drive the ``ImageInputUnsupportedError`` degradation path
+        Lets a test drive the ``ImageRejectionCandidateError`` degradation path
         deterministically through the real double, then observe the retried,
         text-only request in ``completion_calls``.
         """

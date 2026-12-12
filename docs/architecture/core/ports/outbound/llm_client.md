@@ -28,7 +28,7 @@ None — this is an outbound (driven) port.
 - **`ConfigurationError`** (`teddy_executor.core.domain.models.exceptions`): Raised for a rejected configuration value, including a truthy `stream` in the merged parameters.
 - **`messages`**: A list of `{"role": str, "content": MessageContent}` dictionaries in chat-completion format. A `content` is either a plain `str` (every text caller) or an ordered list of content parts — `text` and `image_url` — so an image travels directly after the label naming it.
 - **`MessageContent`** (`Union[str, List[Dict[str, Any]]]`): The documented shape of a message body, widened additively so existing text callers stay valid.
-- **`ImageInputUnsupportedError`** (`teddy_executor.core.domain.models.exceptions`): A `TeddyError` an implementation raises when the configured model refuses an image part, carrying the rejecting `model` so the caller can degrade the turn instead of failing it.
+- **`ImageRejectionCandidateError`** (`teddy_executor.core.domain.models.exceptions`): A `TeddyError` an implementation raises when a permanent, non-auth failure hit a request that carried an image part, carrying the rejecting `model`, the `digests`, and the original `cause` so the caller can strip the images, confirm once, and degrade only on success.
 - **`llm_overrides`**: An optional `Mapping[str, Any]` carrying the active persona's `llm` settings; `None` by default so every existing caller and fake stays valid.
 - **`TokenUsage`** (`teddy_executor.core.domain.models.token_usage`): The frozen DTO carrying the provider's `prompt_tokens` and `cached_tokens`, both `int` and both `0` when the provider reports nothing. Its `prompt_tokens` is the provider's own count, never the pre-call `get_token_count` estimate.
 
@@ -40,7 +40,7 @@ None — this is an outbound (driven) port.
 - **Exceptions:**
   - `ConfigurationError`: A rejected configuration value, including a truthy `stream` in the merged parameters.
   - `LlmApiError`: Remote provider failure, rate limit, timeout, or malformed response.
-  - `ImageInputUnsupportedError`: The configured model refuses an image part; the caller degrades the turn rather than failing it.
+  - `ImageRejectionCandidateError`: A permanent, non-auth failure hit a request that carried an image part; the caller strips the named digests, retries once, and records them only if the retry succeeds.
 
 ### `get_token_count(messages, model=None) -> int`
 - **Preconditions:** `messages` follows the chat-completion format.

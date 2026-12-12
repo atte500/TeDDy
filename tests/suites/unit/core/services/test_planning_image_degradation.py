@@ -13,10 +13,7 @@ import hashlib
 
 import pytest
 
-from teddy_executor.core.domain.models.exceptions import (
-    ImageInputUnsupportedError,
-    ImageRejectionCandidateError,
-)
+from teddy_executor.core.domain.models.exceptions import ImageRejectionCandidateError
 from teddy_executor.core.domain.models.planning_ports import PlanningPorts
 from teddy_executor.core.domain.models.project_context import (
     ImageAttachment,
@@ -100,48 +97,6 @@ def _arrange(
     mock_prompt_manager.fetch_system_prompt.return_value = "system-prompt"
     mock_prompt_manager.log_telemetry.return_value = 0.0
     return png, attachment
-
-
-def test_a_rejection_records_the_model_degrades_the_entry_and_retries_once(
-    service,
-    fake_llm_client,
-    mock_context_service,
-    mock_fs,
-    mock_prompt_manager,
-):
-    meta = {"cumulative_cost": 0.0, "model_override": MODEL}
-    png, attachment = _arrange(mock_context_service, mock_fs, mock_prompt_manager, meta)
-    fake_llm_client.enqueue_error(
-        ImageInputUnsupportedError("model rejects image input", model=MODEL)
-    )
-
-    service.generate_plan(
-        user_message="describe it", turn_dir=TURN_DIR, context_files={}
-    )
-
-    # The first request carried the image; the retry carried none.
-    assert len(fake_llm_client.completion_calls) == 2
-    assert_content_parts(
-        fake_llm_client.completion_calls[0]["messages"],
-        [
-            TextPart(f"{HEADER}\n{_content(attachment)}"),
-            TextPart(image_request_label(attachment)),
-            ImagePart(media_type="image/png", data=png),
-        ],
-    )
-    retry_content = fake_llm_client.completion_calls[1]["messages"][1]["content"]
-    assert isinstance(retry_content, str)
-    assert "data:image" not in retry_content
-
-    # The rejecting model is recorded with the refused digest, once.
-    assert meta["images_unsupported"] == {MODEL: [attachment.digest]}
-
-    # The written input.md states the model cannot inspect the image.
-    input_writes = [
-        call for call in mock_fs.write_file.call_args_list if "input.md" in call[0][0]
-    ]
-    assert image_unsupported_line(MODEL) in input_writes[-1][0][1]
-    assert image_reference_line(attachment) not in input_writes[-1][0][1]
 
 
 def test_a_recorded_model_skips_the_image_without_retrying(
@@ -229,6 +184,13 @@ def test_a_candidate_strips_the_image_retries_and_records_the_digest(
 
     # Only a passing confirmation records the refused digest.
     assert meta["images_unsupported"] == {MODEL: [attachment.digest]}
+
+    # The written input.md states the model cannot inspect the image.
+    input_writes = [
+        call for call in mock_fs.write_file.call_args_list if "input.md" in call[0][0]
+    ]
+    assert image_unsupported_line(MODEL) in input_writes[-1][0][1]
+    assert image_reference_line(attachment) not in input_writes[-1][0][1]
 
 
 def test_a_failed_confirmation_re_raises_the_translated_original(
