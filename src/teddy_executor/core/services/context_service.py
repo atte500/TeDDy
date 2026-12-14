@@ -245,7 +245,6 @@ class ContextService(IGetContextUseCase):
             )
             file_contents.update(bodies)
             image_attachments.update(url_attachments)
-            image_data.update(url_image_data)
 
         content, attachments = self._format_content(
             repo_tree,

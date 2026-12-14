@@ -137,6 +137,8 @@ De-risked by `spikes/prototypes/url-image-read/` (12 passing tests). All four Ke
   - **No conformance shim remained.** A `git grep` for an `of_body(get_content(...))` delegate or placeholder marker returned empty; the real adapter sniffs bytes and `FakeWebScraper` scripts images, so nothing needed pruning.
   - **Prototype stays until the release prune (Conclusion decision).** The landed prototype at `spikes/prototypes/url-image-read/` — three probes whose assertions are now permanent in the real suite — remains on disk, mirroring the `image-inspection` slice: this slice's Key Unknowns and Implementation Notes cite that folder as its runnable evidence trail, and it is the only referenced prototype folder in the repo, so deleting it now would both orphan those references and make this the sole deleted prototype. Git history is the permanent archive; the release step removes this ad-hoc slice together with its linked prototype.
 
+- **Rebase reconciliation (Conclusion).** Rebasing onto `origin/main`'s family-aware image-token work (`image-token-estimate`) surfaced two semantic merge artifacts, both a Local Flaw: a dangling `image_data.update(url_image_data)` line in `get_context` (the remote dropped the local `image_data` map, so URL bytes reach the DTO only via `attachment_data=url_image_data`) and a stale flat-count assertion in the URL-image token test (migrated to `estimate_image_tokens(None, 2, 2)` with `get_token_count.assert_not_called()`). The two documentation conflicts resolved toward the remote's family-aware wording while keeping this slice's URL/remote-image additions. Full suite green at 3548 passed / 5 skipped.
+
 ## Verification
 
 1. **Read a remote image:**

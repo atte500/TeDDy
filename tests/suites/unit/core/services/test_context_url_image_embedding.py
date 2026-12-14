@@ -13,6 +13,7 @@ import pytest
 
 from teddy_executor.core.services.context_service import ContextService
 from teddy_executor.core.services.web_content_service import WebContentService
+from teddy_executor.core.utils.image_tokens import estimate_image_tokens
 from tests.harness.setup.fake_web_content_cache import FakeWebContentCache
 from tests.harness.setup.fake_web_scraper import FakeWebScraper
 from tests.harness.setup.png_fixture import build_minimal_png
@@ -62,18 +63,16 @@ def test_a_url_image_renders_its_reference_and_rides_as_an_attachment(
     mock_fs.read_files_in_vault.assert_called_once_with([])
 
 
-def test_the_url_image_token_count_comes_from_the_image_counter(
+def test_the_url_image_token_count_comes_from_the_image_estimator(
     service_factory, mock_fs, mock_tree_gen, mock_inspector, mock_llm_client
 ):
     _arrange(mock_fs, mock_tree_gen, mock_inspector)
-    service = service_factory(
-        FakeWebScraper(images={URL: ("image/png", build_minimal_png())})
-    )
-    mock_llm_client.get_token_count.return_value = 85
+    png = build_minimal_png()
+    service = service_factory(FakeWebScraper(images={URL: ("image/png", png)}))
     mock_llm_client.get_text_token_count.return_value = 0
 
     result = service.get_context(context_files={"Turn": [URL]})
 
     item = next(item for item in result.items if item.path == URL)
-    assert item.token_count == 85
-    mock_llm_client.get_token_count.assert_called()
+    assert item.token_count == estimate_image_tokens(None, 2, 2)
+    mock_llm_client.get_token_count.assert_not_called()
