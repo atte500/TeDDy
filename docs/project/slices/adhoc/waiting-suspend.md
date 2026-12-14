@@ -1,5 +1,5 @@
 # Slice: Suspend/Resume the Waiting Region Around Durable Writes
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None
 - **Depends On:** None
 - **Specs:** None
@@ -53,11 +53,12 @@ None. The case file resolves the cause, the fix shape, and the blast radius; the
 5. Downstream: `WaitingIndicator` remains the only implementer and `create_indicator` the single bind site, so widening the protocol is a non-breaking extension; the integration suite `test_console_waiting_indicator_live.py` and `planning_service.py` need no change.
 
 ## Deliverables
-- [ ] **Interface** — Widen `IWaitingIndicator` with `suspend`/`resume` signatures and add a contract test asserting the protocol exposes `begin`, `end`, `suspend`, `resume`.
+- [x] **Interface** — Widen `IWaitingIndicator` with `suspend`/`resume` signatures and add a contract test asserting the protocol exposes `begin`, `end`, `suspend`, `resume`.
 - [ ] **Adapter** — Implement `WaitingIndicator.suspend`/`resume`, extract `_open_region` and the shared release tail, clear the suspended flag in `end`; cover the suspended/redraw/stopped-once edge cases with unit tests over the existing recording doubles.
 - [ ] **Migration** — Bracket `ConsoleInteractorAdapter.display_message` with `suspend` → print → `finally: resume`, update `RecordingIndicator` to record both operations, and add a case pinning the bracket order.
 
 ## Implementation Notes
+- **Interface:** `IWaitingIndicator` now declares `suspend`/`resume` beside `begin`/`end`, documented as the bracket around a durable write. The widening is additive and structural only; `WaitingIndicator` gains the real implementations in the next deliverable, so the planning service, `create_indicator`, and every caller stay untouched this turn. The contract test `test_console_waiting_indicator_contract.py` pins the four-operation surface and the no-argument shape of both new operations; its parameter assertion reads `["self"]` because `inspect.signature` on a class-level function includes the implicit receiver, matching the convention in `test_user_interactor_contract.py`.
 
 ## Verification
 1. **Fused notice eliminated:**

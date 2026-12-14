@@ -55,11 +55,19 @@ def format_elapsed(seconds: float) -> str:
 
 
 class IWaitingIndicator(Protocol):
-    """The waiting surface the console interactor delegates to."""
+    """The waiting surface the console interactor delegates to.
+
+    ``begin``/``end`` open and close a wait; ``suspend``/``resume`` bracket a
+    durable write so it never lands in the region's row.
+    """
 
     def begin(self, message: str) -> None: ...
 
     def end(self) -> None: ...
+
+    def suspend(self) -> None: ...
+
+    def resume(self) -> None: ...
 
 
 class ILiveRegion(Protocol):
