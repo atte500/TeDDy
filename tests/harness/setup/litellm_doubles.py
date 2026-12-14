@@ -128,3 +128,48 @@ def _text_completion(content: str, model: Any) -> Any:
         ),
         _hidden_params={"response_cost": 0.0},
     )
+
+
+class EmptyContentLitellmProvider:
+    """A litellm seam that answers every completion with empty content.
+
+    A reasoning-class model can return reasoning-only output, leaving
+    ``message.content`` empty while the response itself is well formed. Every
+    completion is recorded so a caller can count the requests the planning retry
+    loop actually issued and prove the loop stopped at its resolved attempt
+    total. Pricing and window metadata stay empty, so the adapter reads the
+    response as authored rather than through a hydrated registry.
+    """
+
+    def __init__(self) -> None:
+        self.completion_calls: List[Dict[str, Any]] = []
+        self.model_cost: Dict[str, Dict[str, Any]] = {}
+
+    def validate_environment(self, model: str) -> Dict[str, Any]:
+        return {"missing_keys": []}
+
+    def get_llm_provider(self, model: str) -> Any:
+        return ("openai", model, None, None)
+
+    def token_counter(self, model: str, messages: Any) -> int:
+        return 0
+
+    def completion(self, **kwargs: Any) -> Any:
+        self.completion_calls.append(kwargs)
+        return _empty_completion(kwargs.get("model"))
+
+
+def _empty_completion(model: Any) -> Any:
+    """Build a well-formed completion whose single choice carries empty content."""
+    return SimpleNamespace(
+        choices=[
+            SimpleNamespace(message=SimpleNamespace(content=""), finish_reason="stop")
+        ],
+        model=str(model or DEFAULT_MODEL),
+        usage=SimpleNamespace(
+            prompt_tokens=0,
+            completion_tokens=0,
+            prompt_tokens_details=SimpleNamespace(cached_tokens=0),
+        ),
+        _hidden_params={"response_cost": 0.0},
+    )
