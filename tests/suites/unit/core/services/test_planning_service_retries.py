@@ -33,15 +33,15 @@ def test_planning_service_uses_configured_retries(container: Any) -> None:
 
     service = PlanningService(ports)
 
-    # Act / Assert: all configured attempts run, then the exhausted streak
-    # raises instead of returning the last empty response as though it were a
-    # plan.
+    # Act / Assert: five configured retries make six attempts, then the
+    # exhausted streak raises instead of returning the last empty response as
+    # though it were a plan.
     with pytest.raises(LlmApiError):
         service._perform_generation_with_retry(
             messages=[], model="test-model", agent_name="pathfinder"
         )
 
-    assert mock_llm.get_completion.call_count == 5
+    assert mock_llm.get_completion.call_count == 6
 
 
 def test_retry_loop_accumulates_cost_across_billed_attempts(container: Any) -> None:
@@ -141,10 +141,41 @@ def test_an_exhausted_empty_streak_raises_instead_of_returning_an_empty_plan(
 
     service = PlanningService(ports)
 
-    # Act / Assert
-    with pytest.raises(LlmApiError, match="empty plan content after 3"):
+    # Act / Assert: three configured retries make four attempts.
+    with pytest.raises(LlmApiError, match="empty plan content after 4"):
         service._perform_generation_with_retry(
             messages=[], model="test-model", agent_name="pathfinder"
         )
 
-    assert mock_llm.get_completion.call_count == 3
+    assert mock_llm.get_completion.call_count == 4
+
+
+def test_zero_retry_bound_issues_exactly_one_attempt(container: Any) -> None:
+    """A zero bound forbids regeneration: one attempt runs, then the turn fails.
+
+    The bound counts retries after the first attempt, so zero still makes the
+    opening attempt and the terminal message names exactly one attempt.
+    """
+    # Arrange
+    mock_config = register_mock(container, IConfigService)
+    mock_llm = register_mock(container, ILlmClient)
+    mock_config.get_setting.side_effect = lambda key, default=None: (
+        0 if key == "plan.max_retries" else default
+    )
+
+    ports = container.resolve(PlanningPorts)
+
+    empty_response = POSIXPathMock()
+    empty_response.choices = []
+    mock_llm.get_completion.return_value = empty_response
+    mock_llm.get_completion_cost.return_value = 0.0
+
+    service = PlanningService(ports)
+
+    # Act / Assert
+    with pytest.raises(LlmApiError, match="empty plan content after 1 attempt"):
+        service._perform_generation_with_retry(
+            messages=[], model="test-model", agent_name="pathfinder"
+        )
+
+    assert mock_llm.get_completion.call_count == 1

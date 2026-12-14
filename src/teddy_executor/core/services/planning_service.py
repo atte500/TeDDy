@@ -291,8 +291,9 @@ class PlanningService(IPlanningUseCase):
         hold_wait: bool = False,
     ) -> tuple[Any, str, float]:
         """Implements retry loop for empty LLM content."""
-        max_retries_val = self._config_service.get_setting("llm.max_retries")
+        max_retries_val = self._config_service.get_setting("plan.max_retries")
         max_retries = int(max_retries_val) if max_retries_val is not None else 3
+        max_attempts = max_retries + 1
         response = None
         plan_content = ""
         turn_cost = 0.0
@@ -307,7 +308,7 @@ class PlanningService(IPlanningUseCase):
         if interactor:
             interactor.begin_waiting(waiting_label(agent_name))
         try:
-            for attempt in range(max_retries):
+            for attempt in range(max_attempts):
                 # The overlay key is added only when the persona configures one, so a
                 # project without an ``agents`` block issues the same call shape as
                 # before this feature existed.
@@ -328,13 +329,13 @@ class PlanningService(IPlanningUseCase):
                     completed = True
                     break
 
-                if attempt < max_retries - 1 and interactor:
+                if attempt < max_attempts - 1 and interactor:
                     interactor.display_message(
-                        f"[yellow]Empty response received (Attempt {attempt + 1}/{max_retries}). Retrying...[/yellow]"
+                        f"[yellow]Empty response received (Attempt {attempt + 1}/{max_attempts}). Retrying...[/yellow]"
                     )
             if not completed:
                 raise LlmApiError(
-                    f"LLM returned empty plan content after {max_retries} attempt(s)."
+                    f"LLM returned empty plan content after {max_attempts} attempt(s)."
                 )
         finally:
             self._close_wait(interactor, hold_wait=hold_wait, completed=completed)
