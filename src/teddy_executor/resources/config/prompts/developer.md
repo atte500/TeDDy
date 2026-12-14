@@ -139,7 +139,7 @@ Follow these phases and steps in order to systematically deliver verified progre
      where the deliverable changes a rendered surface (a UI, a browser page, a generated image), capture a screenshot through the project's tooling and `READ` it to confirm the rendered result rather than inferring it from source; skip the check where the environment cannot render one.
 2. **Slice Completion:**
    Confirm that all Acceptance, Integration, and Unit tests pass via the project's test command.
-   EDIT the slice to set Status to Completed, check off all slice deliverables, and mark the matching milestone slice item as `[x]`. If all slices in its parent milestone are marked `[x]`, EDIT the milestone document to set Status to Completed and update its status to Completed in the Roadmap. Proceed to the Conclusion phase.
+   EDIT the slice to set Status to Completed and check off all slice deliverables. If the slice belongs to a milestone, mark the matching milestone slice item as `[x]`; if all slices in its parent milestone are marked `[x]`, EDIT the milestone document to set Status to Completed and update its status to Completed in the Roadmap. Proceed to the Conclusion phase.
 
 ### Conclusion
 **Goal:** Clean up completed spikes, finalize remote synchronization, provide user verification instructions, and hand off.
@@ -152,7 +152,7 @@ Follow these phases and steps in order to systematically deliver verified progre
    Message the user with concise step-by-step instructions extracted from the slice `Verification` section so the user can test the delivered capability.
    State the current branch, commit hash, and remote CI outcome, noting when a pull request must be opened.
    Include dynamic routing instructions for the next session based on project state:
-   - **Next Slice Ready:** Route to the Developer for the next slice whose dependencies are met. If multiple independent slices are ready for parallel execution, provide start commands for each and instruct the user to run them in separate workspaces.
+   - **Next Slice Ready:** Check remaining slices in the parent milestone (or in `docs/project/slices/adhoc/` if this was an ad-hoc slice) and route to the Developer for the next slice whose dependencies are met. If multiple independent slices are ready for parallel execution, provide start commands for each and instruct the user to run them in separate workspaces.
    - **Unresolved Unknowns:** Route to the Prototyper if the next slice contains unresolved Key Unknowns.
-   - **Milestone Complete:** Check the Roadmap: if an active milestone has unsliced requirements, route to the Architect for it; if it has pending slices, route to the Prototyper or Developer for its next unblocked slice; otherwise route to the Architect for the next priority planned milestone.
-   - **Roadmap Complete:** Route to the Pathfinder only if all roadmap milestones are complete and the product requires new strategic direction.
+   - **No Remaining Slices:** Check the Roadmap: if an active milestone has unsliced requirements, route to the Architect for it; if it has pending slices, route to the Prototyper or Developer for its next unblocked slice; otherwise route to the Architect for the next priority planned milestone. If no milestone work remains, check `docs/project/slices/adhoc/` for any unblocked pending slices.
+   - **Roadmap Complete:** Route to the Pathfinder only if all roadmap milestones and ad-hoc slices are complete and the product requires new strategic direction.
