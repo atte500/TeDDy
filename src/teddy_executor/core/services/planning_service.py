@@ -388,7 +388,11 @@ class PlanningService(IPlanningUseCase):
 
         content: List[Dict[str, Any]] = [{"type": "text", "text": full_context}]
         for attachment in context.attachments:
-            data = self._file_system_manager.read_file_bytes(attachment.path)
+            # A URL image's bytes were fetched during assembly and ride on the
+            # context, so only a local image is read back from disk.
+            data = context.attachment_data.get(attachment.path)
+            if data is None:
+                data = self._file_system_manager.read_file_bytes(attachment.path)
             content.append({"type": "text", "text": image_request_label(attachment)})
             content.append(
                 {
