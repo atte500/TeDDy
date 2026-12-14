@@ -8,6 +8,7 @@ from teddy_executor.core.domain.models.exceptions import (
 )
 from teddy_executor.core.domain.models.project_context import ImageAttachment
 from teddy_executor.core.ports.outbound.llm_client import LlmApiError, MessageContent
+from teddy_executor.core.utils.image_tokens import correct_image_token_total
 from teddy_executor.core.utils.images import (
     image_reference_line,
     image_request_label,
@@ -206,6 +207,7 @@ class PlanningService(IPlanningUseCase):
         *,
         agent_name: str,
         hold_wait: bool = False,
+        attachments: Sequence[ImageAttachment] = (),
     ) -> tuple[Any, int, str, float]:
         """Perform every blocking planning call on the interruptible worker.
 
@@ -224,6 +226,7 @@ class PlanningService(IPlanningUseCase):
                 self._llm_client.get_token_count(messages=messages, model=model)
             )
         )
+        token_count = correct_image_token_total(token_count, model, attachments)
 
         if self._user_interactor:
             self._display_telemetry(meta, token_count, model)
@@ -248,6 +251,7 @@ class PlanningService(IPlanningUseCase):
         *,
         agent_name: str,
         hold_wait: bool = False,
+        attachments: Sequence[ImageAttachment] = (),
     ) -> tuple[Any, int, str, float]:
         """Run the planning phase on the worker, erasing the wait on a quit.
 
@@ -266,6 +270,7 @@ class PlanningService(IPlanningUseCase):
                     llm_overrides,
                     agent_name=agent_name,
                     hold_wait=hold_wait,
+                    attachments=attachments,
                 )
             )
         except KeyboardInterrupt:
@@ -471,6 +476,7 @@ class PlanningService(IPlanningUseCase):
                     llm_overrides,
                     agent_name=agent_name,
                     hold_wait=hold_wait,
+                    attachments=context.attachments,
                 )
             )
         except ImageRejectionCandidateError as candidate:
@@ -489,6 +495,7 @@ class PlanningService(IPlanningUseCase):
                         llm_overrides,
                         agent_name=agent_name,
                         hold_wait=hold_wait,
+                        attachments=context.attachments,
                     )
                 )
             except (ImageRejectionCandidateError, LlmApiError, ConfigurationError):

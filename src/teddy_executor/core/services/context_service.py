@@ -28,11 +28,11 @@ from teddy_executor.core.ports.outbound.pdf_extractor import IPdfExtractor
 from teddy_executor.core.services.web_content_service import WebContentService
 from teddy_executor.core.domain.models.config_schema import DEFAULT_APP_CONFIG
 from teddy_executor.core.utils.pdf import cap_extracted_text, is_pdf_source
+from teddy_executor.core.utils.image_tokens import estimate_image_tokens
 from teddy_executor.core.utils.images import (
     build_image_attachment,
     image_reference_line,
     is_image_source,
-    to_data_url,
 )
 from teddy_executor.core.utils.string import truncate_lines
 
@@ -231,7 +231,7 @@ class ContextService(IGetContextUseCase):
         # Truncate-first: cap plan.md content before both the embed and the
         # token count, so pruning budgets track real window impact.
         file_contents = self._cap_plan_contents(file_contents)
-        image_attachments, image_data = self._read_image_attachments(image_paths)
+        image_attachments = self._read_image_attachments(image_paths)
 
         fetch_failures: Dict[str, str] = {}
         if urls:
@@ -273,7 +273,6 @@ class ContextService(IGetContextUseCase):
                 git_status,
                 include_tokens,
                 image_attachments,
-                image_data,
                 model,
             ),
             agent_name=agent_name,
@@ -378,16 +377,15 @@ class ContextService(IGetContextUseCase):
 
     def _read_image_attachments(
         self, image_paths: Sequence[str]
-    ) -> tuple[Dict[str, Optional[ImageAttachment]], Dict[str, bytes]]:
+    ) -> Dict[str, Optional[ImageAttachment]]:
         """Read each image's bytes so its reference and attachment agree.
 
         Context assembly embeds resources verbatim, so an image path must not
         reach the UTF-8 text reader. A vanished artifact keeps an image-not-found
-        shape the section renderer turns into a marker, while the raw bytes stay
-        available for the flat per-image token figure the guard charges.
+        shape the section renderer turns into a marker, while the parsed pixel
+        dimensions let the budget guard charge a family-aware figure.
         """
         attachments: Dict[str, Optional[ImageAttachment]] = {}
-        data_by_path: Dict[str, bytes] = {}
         for path in image_paths:
             try:
                 data = self._file_system_manager.read_file_bytes(path)
@@ -395,8 +393,7 @@ class ContextService(IGetContextUseCase):
                 attachments[path] = None
                 continue
             attachments[path] = build_image_attachment(path, data)
-            data_by_path[path] = data
-        return attachments, data_by_path
+        return attachments
 
     def _resolve_scoped_paths(
         self, context_files: Optional[Dict[str, Sequence[str]]]
@@ -430,7 +427,6 @@ class ContextService(IGetContextUseCase):
         git_status: Optional[str],
         include_tokens: bool,
         image_attachments: Mapping[str, Optional[ImageAttachment]],
-        image_data: Mapping[str, bytes],
         model: Optional[str] = None,
     ) -> List[ContextItem]:
         """
@@ -443,7 +439,6 @@ class ContextService(IGetContextUseCase):
             file_contents,
             include_tokens,
             image_attachments,
-            image_data,
             model,
         )
 
@@ -480,28 +475,15 @@ class ContextService(IGetContextUseCase):
         return self._llm_client.get_text_token_count(text)
 
     def _count_image_tokens(
-        self, data: bytes, media_type: str, model: Optional[str]
+        self, attachment: ImageAttachment, model: Optional[str]
     ) -> int:
-        """Charge an image at the counter's flat per-image figure, not its text.
+        """Estimate the provider's image cost from the attachment's dimensions.
 
-        The counter accumulates one flat cost per ``image_url`` part regardless
-        of resolution, so the item figure comes from the same call the budget
-        guard makes rather than from the empty text the image does not have.
+        litellm charges one flat figure per image regardless of resolution, so
+        the item figure comes from the family-aware estimate the budget guard
+        also uses, keyed on the model's provider family and the pixel geometry.
         """
-        messages = [
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": to_data_url(media_type, data)},
-                    }
-                ],
-            }
-        ]
-        if model:
-            return self._llm_client.get_token_count(messages, model=model)
-        return self._llm_client.get_token_count(messages)
+        return estimate_image_tokens(model, attachment.width, attachment.height)
 
     def _get_path_to_tokens(  # noqa: PLR0913 - mirrors _collect_items' shared inputs
         self,
@@ -509,7 +491,6 @@ class ContextService(IGetContextUseCase):
         file_contents: Dict[str, Optional[str]],
         include_tokens: bool,
         image_attachments: Mapping[str, Optional[ImageAttachment]],
-        image_data: Mapping[str, bytes],
         model: Optional[str] = None,
     ) -> Dict[str, int]:
         """Calculates token counts for all unique files in parallel."""
@@ -525,12 +506,9 @@ class ContextService(IGetContextUseCase):
         def get_count(path: str) -> tuple[str, int]:
             if path in image_attachments:
                 attachment = image_attachments[path]
-                data = image_data.get(path)
-                if attachment is None or data is None:
+                if attachment is None:
                     return path, 0
-                return path, self._count_image_tokens(
-                    data, attachment.media_type, model
-                )
+                return path, self._count_image_tokens(attachment, model)
             content = file_contents.get(path) or ""
             return path, self._count_text_tokens(content, model)
 

@@ -74,7 +74,7 @@ And never reports less than the provider could bill
 
 - [x] **Interface** - Define the estimator and family-resolver signatures over dimensions and the model string, with a stated conservative fallback.
 - [x] **Harness** - Add deterministic image fixtures at known dimensions covering the square tiers, an extreme aspect ratio, a known alias (`openrouter/~deepseek/…`), and an unknown-family model string; encode the Anthropic A4 example and the three documented table rows as regression assertions.
-- [ ] **Core** - Implement the four families and the fallback, wire the estimator into `_count_image_tokens`, and correct the budget total's image contribution so both faces agree.
+- [x] **Core** - Implement the four families and the fallback, wire the estimator into `_count_image_tokens`, and correct the budget total's image contribution so both faces agree.
 - [ ] **Migration** - Update `context_service.md`, `litellm_adapter.md`, and `context-payload-format.md` to describe the family-aware estimate and the provider divergence.
 
 ## Implementation Notes
@@ -101,7 +101,7 @@ Independent of `url-image-read`, though both benefit from shared image fixtures;
 
 The contract and its implementation shipped in one step by design: a pure calculator's interface cannot be a separate deliverable without a skeleton return value, and a skeleton `0` would be a forbidden production double that under-reports the spend guard. The Red step was therefore a collection-level `ModuleNotFoundError`, and 29 contract tests (`tests/suites/unit/core/utils/test_image_tokens.py`) now pin the enum members, the resolver's alias/unknown/absent classifications, the four dispatch values (OpenAI 765, Anthropic 1369, DeepSeek 636, Gemini 258 at their anchor geometries), the fallback equalling the most expensive known family across six geometries, and the correction's text-only / single-attachment / multi-attachment / alias cases.
 
-Known gap carried forward: `_count_image_tokens` still buys the flat 85 through `get_token_count`, and `PlanningService` still budgets from the uncorrected total, so the two faces do not yet agree — that is exactly the Core deliverable's scope.
+Gap now closed by the Core deliverable: `_count_image_tokens` returns the family estimate and `PlanningService` corrects the budget total before it is displayed or checked, so both faces agree.
 
 ### Harness (delivered)
 
@@ -118,6 +118,13 @@ Existing `build_minimal_png(width, height)` already emits bytes at any dimension
 - **The two extreme-aspect anchors pin the edge case the slice named.** Without them the extreme geometries asserted only their own shape; `openai 2048×512->765` and `gemini 2048×512->774` bind them to the tiling ceiling in the Edge Cases section.
 - **`FLAT_PER_IMAGE_TOKENS` is single-sourced.** The correction contract tests import the exported constant instead of re-declaring `85`, so the module and its tests cannot drift.
 - **Gate result:** 32 harness/anchor cases plus the 29 contract cases pass together (61), and the full suite is `3503 passed, 5 skipped`.
+
+### Core (delivered)
+
+- **The item figure is the estimator, not a flat charge.** `ContextService._count_image_tokens` now takes the `ImageAttachment` and returns `estimate_image_tokens(model, attachment.width, attachment.height)`; the data-URL/`get_token_count` path is gone, so `get_token_count` has no caller left in `ContextService`. `_read_image_attachments` returns only the attachment map, and the now-dead `image_data` threading was dropped from `_collect_items` and `_get_path_to_tokens` along with the `to_data_url` import.
+- **The budget total is corrected before both faces read it.** `_run_planning_phase` computes `token_count`, then applies `correct_image_token_total(token_count, model, attachments)` BEFORE `_display_telemetry` and `_check_context_budget`, so the reviewer's per-item figure and the guardrail total resolve to the same number. An `attachments: Sequence[ImageAttachment] = ()` keyword threads through `_run_interruptible_generation` from `_run_generation_with_image_fallback`, which passes the actually-sent `context.attachments` at both the initial and the post-degradation retry call sites.
+- **The correction leaves the recorded bill intact.** `cumulative_prompt_tokens` still derives from the provider's `prompt_tokens` in `SessionService._persist_next_meta`, not from the local `token_count`, so correcting the pre-flight figure cannot corrupt usage accounting.
+- **Verified.** The migrated item test asserts a 512² `gpt-4o` image counts 255 with `get_token_count` uncalled; the budget test shows a raw 400 with a 1024² `gpt-4o` attachment correcting to `400 − 85 + 765 = 1080`, raising `ConfigurationError` against a 1000-token window with `get_completion` uncalled. Full suite: `3504 passed, 5 skipped`.
 
 ## Verification
 

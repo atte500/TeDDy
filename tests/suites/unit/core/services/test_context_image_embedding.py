@@ -154,17 +154,16 @@ def test_an_svg_stays_on_the_text_path_and_is_not_an_attachment(
     mock_fs.read_file_bytes.assert_not_called()
 
 
-def test_the_image_item_token_count_comes_from_the_image_counter(
+def test_the_image_item_token_count_comes_from_the_family_estimator(
     service, mock_fs, mock_tree_gen, mock_inspector, mock_llm_client
 ):
-    """The item figure is the flat per-image count, never the empty-string count."""
+    """The item figure is the provider-family estimate, never a flat charge."""
     arrange(mock_fs, mock_tree_gen, mock_inspector)
-    mock_fs.read_file_bytes.return_value = build_minimal_png()
-    mock_llm_client.get_token_count.return_value = 85
+    mock_fs.read_file_bytes.return_value = build_minimal_png(width=512, height=512)
     mock_llm_client.get_text_token_count.return_value = 0
 
-    result = service.get_context(context_files={"Turn": [IMAGE_PATH]})
+    result = service.get_context(context_files={"Turn": [IMAGE_PATH]}, model="gpt-4o")
 
     item = next(item for item in result.items if item.path == IMAGE_PATH)
-    assert item.token_count == 85
-    mock_llm_client.get_token_count.assert_called()
+    assert item.token_count == 255
+    mock_llm_client.get_token_count.assert_not_called()
