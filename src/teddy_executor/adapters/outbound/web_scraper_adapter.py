@@ -3,6 +3,7 @@ from enum import Enum
 from urllib.parse import urlsplit
 
 from teddy_executor.adapters.outbound.suppressed_logging import suppressed_logging
+from teddy_executor.core.domain.models import CachedWebContent
 from teddy_executor.core.domain.models.exceptions import WebContentFetchError
 from teddy_executor.core.ports.outbound.config_service import IConfigService
 from teddy_executor.core.ports.outbound.pdf_extractor import IPdfExtractor
@@ -523,6 +524,17 @@ class WebScraperAdapter(WebScraper):
         # still inside trafilatura.extract(), letting their WARNINGs escape.
         with suppressed_logging():
             return self._get_content_impl(url, **_kwargs)
+
+    def fetch_outcome(self, url: str, **_kwargs) -> CachedWebContent:
+        """Fetches ``url`` and returns its structured outcome.
+
+        This Interface delegate carries the extracted text as a body outcome and
+        lets every fetch failure propagate unchanged. The byte sniffing that
+        recognizes an image response arrives with the adapter's real
+        implementation, so an image today still reads as whatever text the
+        extraction pipeline yields.
+        """
+        return CachedWebContent.of_body(self.get_content(url, **_kwargs))
 
     def _get_content_impl(self, url: str, **_kwargs) -> str:
         """Internal implementation of get_content (extracted for logging suppression wrapper)."""

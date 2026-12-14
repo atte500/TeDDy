@@ -86,3 +86,28 @@ def test_web_scraper_returns_the_extracted_body_verbatim():
 
     # Assert: the configured read cap is not applied anywhere in the adapter.
     assert result == full_content
+
+
+def test_the_scraper_port_requires_the_structured_fetch_outcome():
+    """The port now requires the byte-carrying outcome method, not just text."""
+
+    class _TextOnlyScraper:
+        def get_content(self, url: str, **_kwargs) -> str:
+            return ""
+
+    assert isinstance(_TextOnlyScraper(), WebScraper) is False
+
+
+def test_fetch_outcome_returns_a_body_outcome_over_the_extracted_text():
+    adapter = WebScraperAdapter()
+    full_content = "Line 1\nLine 2\nLine 3"
+    mock_trafilatura = POSIXPathMock()
+    mock_trafilatura.extract.return_value = full_content
+    adapter._get_trafilatura = POSIXPathMock(return_value=mock_trafilatura)
+    adapter._fetch_with_rotation = POSIXPathMock(return_value="<html>Dummy</html>")
+
+    outcome = adapter.fetch_outcome("http://example.com")
+
+    assert outcome.is_failure is False
+    assert outcome.is_image is False
+    assert outcome.body == full_content

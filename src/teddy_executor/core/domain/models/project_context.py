@@ -69,7 +69,9 @@ class ProjectContext:
         model_name: The effective model answering this turn, ``Unknown`` if unresolved.
         session_cost: The session's accumulated cost, ``None`` when unrecorded and
             ``0.0`` when a free provider recorded a real zero.
-        attachments: Local raster images carried this turn, in render order.
+        attachments: Local and remote raster images carried this turn, in render order.
+        attachment_data: Raw bytes of URL-hosted images, keyed by URL, so request
+            building can embed them without re-fetching.
     """
 
     header: str
@@ -85,3 +87,4 @@ class ProjectContext:
     model_name: str = "Unknown"
     session_cost: Optional[float] = None
     attachments: List[ImageAttachment] = field(default_factory=list)
+    attachment_data: Dict[str, bytes] = field(default_factory=dict)

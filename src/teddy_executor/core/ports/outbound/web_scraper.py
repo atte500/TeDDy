@@ -1,5 +1,7 @@
 from typing import Protocol, runtime_checkable
 
+from teddy_executor.core.domain.models import CachedWebContent
+
 
 @runtime_checkable
 class WebScraper(Protocol):
@@ -27,6 +29,31 @@ class WebScraper(Protocol):
                 an origin HTTP status, a proxy refusal, a timeout, or a
                 connection failure (a malformed URL names its own exception
                 type instead of a network fault).
+            PdfExtractionError: A fetched PDF payload could not be parsed into
+                its text layer.
+        """
+        ...
+
+    def fetch_outcome(self, url: str, **_kwargs) -> CachedWebContent:
+        """
+        Fetches ``url`` and returns its structured outcome.
+
+        The outcome states the extracted text as a body or an image's sniffed
+        media type and raw bytes. A caller that needs the payload cannot rebuild
+        it from ``get_content``'s reference line, so this method is the only
+        carrier of raw image bytes. A fetch that fails raises exactly as
+        ``get_content`` does; the coordinator records the failure.
+
+        Args:
+            url: The URL to fetch content from.
+            **_kwargs: Optional extraction hints.
+
+        Returns:
+            A body outcome holding the extracted text, or an image outcome
+            holding the sniffed media type and raw bytes.
+
+        Raises:
+            WebContentFetchError: The URL could not be fetched.
             PdfExtractionError: A fetched PDF payload could not be parsed into
                 its text layer.
         """

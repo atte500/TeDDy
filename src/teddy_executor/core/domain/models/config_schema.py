@@ -40,6 +40,7 @@ class WorkspaceConfig:
 @dataclass(frozen=True)
 class ReadConfig:
     max_lines: int = 1000
+    image_detail: str = ""
 
 
 @dataclass(frozen=True)
@@ -189,7 +190,7 @@ class _FieldSpec:
     marks a top-level scalar key that lives directly on ``AppConfig``. The
     ``minimum`` and ``maximum`` bounds are inclusive, and a ``None`` bound
     leaves that side unbounded, so a spec without bounds accepts any coercible
-    value.
+    value. ``choices``, when set, closes a string key to a fixed value set.
     """
 
     key: str
@@ -198,6 +199,7 @@ class _FieldSpec:
     kind: type
     minimum: float | None = None
     maximum: float | None = None
+    choices: tuple[str, ...] | None = None
 
 
 _SCHEMA_FIELDS: tuple[_FieldSpec, ...] = (
@@ -223,6 +225,9 @@ _SCHEMA_FIELDS: tuple[_FieldSpec, ...] = (
     _FieldSpec("workspace.pre-commit", "workspace", "pre_commit", bool),
     _FieldSpec("workspace.pull", "workspace", "pull", bool),
     _FieldSpec("read.max_lines", "read", "max_lines", int, minimum=1),
+    _FieldSpec(
+        "read.image_detail", "read", "image_detail", str, choices=("low", "high")
+    ),
     _FieldSpec("plan.max_lines", "plan", "max_lines", int, minimum=1),
     _FieldSpec("context.max_depth", "context", "max_depth", int, minimum=0),
     _FieldSpec("context.max_children", "context", "max_children", int, minimum=1),
@@ -418,6 +423,16 @@ def _validate_range(spec: _FieldSpec, value: Any) -> Any:
     return value
 
 
+def _validate_choices(spec: _FieldSpec, value: Any) -> Any:
+    """Reject a value outside the spec's closed set, naming the key and set."""
+    if spec.choices is not None and value not in spec.choices:
+        allowed = ", ".join(repr(choice) for choice in spec.choices)
+        raise ConfigurationError(
+            f"Configuration key '{spec.key}' expected one of {allowed}, got {value!r}."
+        )
+    return value
+
+
 def _log_unknown_keys(merged: Mapping[str, Any]) -> None:
     """Record each undeclared top-level group at debug level."""
     for key in merged:
@@ -443,7 +458,7 @@ def construct_app_config(merged: Mapping[str, Any]) -> AppConfig:
         raw = _lookup(merged, spec.key)
         if raw is None or raw == "":
             continue
-        coerced = _validate_range(spec, _coerce(spec, raw))
+        coerced = _validate_choices(spec, _validate_range(spec, _coerce(spec, raw)))
         if spec.group is None:
             top_level_overrides[spec.target] = coerced
         else:

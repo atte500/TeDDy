@@ -188,3 +188,40 @@ def test_image_attachment_carries_the_reference_metadata():
     assert attachment.height == 480
     assert attachment.byte_size == 12000
     assert attachment.digest == "sha256:abc123"
+
+
+def test_project_context_attachment_data_defaults_to_empty():
+    """
+    Verify a context without URL images carries an empty byte map rather than
+    requiring every existing caller to supply one.
+    """
+    project_context = ProjectContext(header="H", content="C")
+
+    assert project_context.attachment_data == {}
+
+
+def test_project_context_carries_url_image_bytes_apart_from_local_attachments():
+    """
+    Verify URL image bytes ride on the context alongside the attachment metadata,
+    so request building can read them without re-hitting the cache.
+    """
+    url = "https://example.com/iu/?file=.jpg"
+    attachment = ImageAttachment(
+        path=url,
+        media_type="image/png",
+        width=1,
+        height=1,
+        byte_size=4,
+        digest="sha256:abc123",
+    )
+    payload = b"\x89PNG\r\n\x1a\n"
+
+    project_context = ProjectContext(
+        header="H",
+        content="C",
+        attachments=[attachment],
+        attachment_data={url: payload},
+    )
+
+    assert project_context.attachments == [attachment]
+    assert project_context.attachment_data == {url: payload}

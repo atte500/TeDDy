@@ -363,3 +363,39 @@ def test_case_folded_duplicate_persona_keys_raise():
         construct_app_config(
             {"agents": {"Architect": {"model": "a"}, "architect": {"model": "b"}}}
         )
+
+
+# --- Remote image detail ---
+
+
+def test_default_image_detail_is_unset():
+    """The knob is unset by default, so the provider keeps its own default tier."""
+    assert DEFAULT_APP_CONFIG.read.image_detail == ""
+
+
+@pytest.mark.parametrize("value", ["low", "high"])
+def test_image_detail_accepts_the_portable_values(value):
+    """Only the two portable detail tiers are accepted."""
+    config = construct_app_config({"read": {"image_detail": value}})
+
+    assert config.read.image_detail == value
+
+
+def test_blank_image_detail_falls_back_to_the_unset_default():
+    """A blank value means 'omit the key', the documented default."""
+    config = construct_app_config({"read": {"image_detail": ""}})
+
+    assert config.read.image_detail == ""
+
+
+@pytest.mark.parametrize("value", ["auto", "original", "highish"])
+def test_image_detail_rejects_a_value_outside_the_closed_set(value):
+    """A value outside the ``low|high|unset`` set names the key in its error."""
+    with pytest.raises(ConfigurationError, match=r"read\.image_detail"):
+        construct_app_config({"read": {"image_detail": value}})
+
+
+def test_non_string_image_detail_raises_naming_the_key():
+    """A non-string detail stops construction, naming the key."""
+    with pytest.raises(ConfigurationError, match=r"read\.image_detail"):
+        construct_app_config({"read": {"image_detail": 5}})

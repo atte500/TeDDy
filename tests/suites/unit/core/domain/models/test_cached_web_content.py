@@ -4,10 +4,12 @@ import pytest
 
 from teddy_executor.core.domain.models import CachedWebContent, WebContentFetchError
 from teddy_executor.core.domain.models.exceptions import TeddyError
+from tests.harness.setup.png_fixture import build_minimal_png
 
 BODY = "alpha body"
 URL = "https://www.modulos.ai/mcp/"
 REASON = f"405 Client Error: Method Not Allowed for url: {URL}"
+PNG = build_minimal_png()
 
 
 def test_a_body_record_states_its_body():
@@ -51,8 +53,10 @@ def test_a_body_record_states_no_failure_reason():
     [
         {},
         {"_body": BODY, "_failure_reason": REASON},
+        {"_body": BODY, "_image": ("image/png", PNG)},
+        {"_failure_reason": REASON, "_image": ("image/png", PNG)},
     ],
-    ids=["no-outcome", "both-outcomes"],
+    ids=["no-outcome", "body-and-failure", "body-and-image", "failure-and-image"],
 )
 def test_a_record_holds_exactly_one_outcome(fields):
     with pytest.raises(AssertionError):
@@ -81,3 +85,42 @@ def test_the_fetch_error_is_a_teddy_error_naming_the_url():
     assert isinstance(error, TeddyError)
     assert error.url == URL
     assert str(error) == "405 Method Not Allowed"
+
+
+def test_an_image_record_states_its_media_type_and_payload():
+    record = CachedWebContent.of_image("image/png", PNG)
+
+    assert record.is_image is True
+    assert record.is_failure is False
+    assert record.image_media_type == "image/png"
+    assert record.image_payload == PNG
+
+
+def test_body_and_failure_records_are_not_images():
+    assert CachedWebContent.of_body(BODY).is_image is False
+    assert CachedWebContent.of_failure(REASON).is_image is False
+
+
+def test_an_image_record_has_no_body():
+    record = CachedWebContent.of_image("image/png", PNG)
+
+    with pytest.raises(AssertionError):
+        _ = record.body
+
+
+def test_an_image_record_states_no_failure_reason():
+    record = CachedWebContent.of_image("image/png", PNG)
+
+    with pytest.raises(AssertionError):
+        _ = record.failure_reason
+
+
+@pytest.mark.parametrize("media_type", ["", "   ", "\n\t"])
+def test_an_image_record_needs_a_stated_media_type(media_type):
+    with pytest.raises(AssertionError):
+        CachedWebContent.of_image(media_type, PNG)
+
+
+def test_an_image_record_needs_a_non_empty_payload():
+    with pytest.raises(AssertionError):
+        CachedWebContent.of_image("image/png", b"")
