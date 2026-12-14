@@ -160,6 +160,42 @@ def test_nested_plan_max_lines_overrides_the_default():
     assert config.plan.max_lines == 200
 
 
+# --- Plan empty-content retry bound ---
+
+
+def test_default_plan_retry_bound_is_three():
+    """The shipped plan retry bound defaults to three retries after the first try."""
+    assert DEFAULT_APP_CONFIG.plan.max_retries == 3
+
+
+def test_nested_plan_retry_bound_overrides_the_default():
+    """A nested override replaces the plan retry bound."""
+    config = construct_app_config({"plan": {"max_retries": 5}})
+
+    assert config.plan.max_retries == 5
+
+
+def test_string_plan_retry_bound_is_coerced():
+    """A clean integer string coerces to the declared retry bound."""
+    config = construct_app_config({"plan": {"max_retries": "2"}})
+
+    assert config.plan.max_retries == 2
+
+
+def test_zero_plan_retry_bound_is_accepted():
+    """Zero retries is valid: one attempt runs and regeneration is forbidden."""
+    config = construct_app_config({"plan": {"max_retries": 0}})
+
+    assert config.plan.max_retries == 0
+
+
+@pytest.mark.parametrize("value", [-1, -5])
+def test_negative_plan_retry_bound_raises_naming_the_key(value):
+    """A negative retry bound is rejected, naming the key."""
+    with pytest.raises(ConfigurationError, match=r"plan\.max_retries"):
+        construct_app_config({"plan": {"max_retries": value}})
+
+
 @pytest.mark.parametrize(
     ("group", "key"),
     [

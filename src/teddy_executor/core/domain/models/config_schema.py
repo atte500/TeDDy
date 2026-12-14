@@ -46,6 +46,7 @@ class ReadConfig:
 @dataclass(frozen=True)
 class PlanConfig:
     max_lines: int = 1500
+    max_retries: int = 3
 
 
 @dataclass(frozen=True)
@@ -229,6 +230,7 @@ _SCHEMA_FIELDS: tuple[_FieldSpec, ...] = (
         "read.image_detail", "read", "image_detail", str, choices=("low", "high")
     ),
     _FieldSpec("plan.max_lines", "plan", "max_lines", int, minimum=1),
+    _FieldSpec("plan.max_retries", "plan", "max_retries", int, minimum=0),
     _FieldSpec("context.max_depth", "context", "max_depth", int, minimum=0),
     _FieldSpec("context.max_children", "context", "max_children", int, minimum=1),
     _FieldSpec("research.max_results", "research", "max_results", int, minimum=1),
