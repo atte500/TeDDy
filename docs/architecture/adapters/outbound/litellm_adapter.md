@@ -60,7 +60,7 @@ None — this is an outbound (driven) adapter.
   - `ImageRejectionCandidateError`: A permanent, non-auth failure hit a request that carried an `image_url` part; the model, the digests present, and the original cause are carried on the error so the core can strip and confirm.
 
 ### `get_token_count(messages, model=None) -> int`
-- **Postconditions:** Returns the token count from `litellm.token_counter`.
+- **Postconditions:** Returns the token count from `litellm.token_counter`. That number includes one flat per-image charge — 85 per `image_url` part for every model and geometry — because litellm's `calculate_img_tokens` takes no model and cannot read the image's dimensions. The adapter reports the counter's figure unchanged; the core replaces the flat image contribution with the family-aware estimate (`correct_image_token_total` in `core.utils.image_tokens`) where the model and the image dimensions are both known, so the guardrail total tracks the family's documented per-image cost while text counting keeps the counter's own number.
 
 ### `get_text_token_count(text, model=None) -> int`
 - **Postconditions:** Returns the token count of a raw string through the cached `tiktoken` encoding. Returns `0` for empty text.
