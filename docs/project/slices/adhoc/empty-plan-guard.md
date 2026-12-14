@@ -1,0 +1,67 @@
+# Slice: Empty-Plan Generation Guard
+- **Status:** Planned
+- **Milestone:** None
+- **Depends On:** None
+- **Specs:** None
+- **Prototype:** None
+- **Component Docs:** [PlanningService](../../../architecture/core/services/planning_service.md)
+- **Scope Slug:** `empty-plan-guard`
+
+## Goal
+Stop a session from persisting a zero-byte `plan.md` when a reasoning-class model returns empty completion content on every retry, by reporting exhausted generation as a loud `LlmApiError` instead of silently returning the empty string, so the user sees a clear error and can resume or switch models.
+
+## Context
+- `PlanningService._perform_generation_with_retry` resends the identical `messages` up to `llm.max_retries` (default 3) times, breaking only on non-blank content. On exhaustion it sets `completed = True` unconditionally and returns the last (possibly empty) `plan_content` without raising; `generate_plan` then writes that string to `plan.md`.
+- `MarkdownPlanParser` rejects the empty file with `InvalidPlanError("Plan content cannot be empty.")`, so a generation failure surfaces as a misleading `Validation Failed` and the replan repeats against byte-identical context.
+- Provider mechanism: on a reasoning-class model a response can carry a reasoning portion and no completion portion under `finish_reason: stop`, so `choices[0].message.content` is genuinely empty. With default temperature the retries are independent stochastic draws.
+- The delta is already proven in `spikes/debug/empty-plan-persist-replica/` (`PROOF OK`: production returns `""` after 3 all-empty attempts; the replica raises `LlmApiError` after 3; the recoverable path returns a later attempt's content in 2 calls). That spike and the case file are deleted in Cleanup per the user's instruction.
+- `LlmApiError` is already imported and raised in `planning_service.py` (image fallback), so no new exception contract is introduced and the CLI's existing `_handle_startup_error` renders the raise as a clean `Error: <message>` with exit code 1.
+- Blast radius (empirically 15 failures across 3 files when the raise was applied): 13 fixtures in `tests/suites/unit/core/services/test_planning_service.py` install a fresh `env.mock_port(ILlmClient)` whose `get_completion` returns a child mock with `choices` of length 0; `test_planning_service_logging.py::test_generate_plan_handles_zero_usage_gracefully` arranges a bare-string completion; `test_session_orchestrator_validation.py::test_session_orchestrator_validation_failure_read_already_in_context` drives an unarranged replanner `mock_llm`. Each must arrange a real completion via `tests/harness/setup/mocking.py::completion_response`.
+- Ordering rationale: applying the Core raise first turns those 15 fixtures red. Pre-adapting them to a real completion is behavior-neutral (a real completion breaks the loop on attempt 1 under both the old and new code), so the suite stays green at every commit — the workflow's migrate -> change -> prune re-partitioning.
+
+## Scenarios
+> As a developer running a session, I want an unrecoverable empty plan to stop the session with a clear error instead of writing an empty `plan.md`, so that I can resume or switch models rather than debug a misleading validation failure.
+
+```gherkin
+Given an active session turn whose model returns reasoning-only (empty) completion content
+And every configured retry returns empty content
+When the turn plans its next step
+Then the planning call raises an LlmApiError naming the attempt count
+And no empty plan.md is written for that turn
+And the CLI reports the failure as Error: <message> with exit code 1
+```
+
+## Edge Cases
+- **All-empty streak**: If every attempt up to `llm.max_retries` returns empty or whitespace-only content, then raise `LlmApiError("LLM returned empty plan content after N attempt(s).")`, because an unrecoverable generation failure must never be persisted as a plan.
+- **Recovered attempt**: If a later attempt returns non-blank content, then return that content unchanged and do not raise, because the retry loop exists to survive transient reasoning-only draws.
+- **Whitespace-only content**: If an attempt returns whitespace-only content, then treat it as empty and keep retrying, because the parser rejects whitespace-only plans identically.
+- **Cost accumulation**: If empty attempts are billed before a recovery, then the turn cost includes every billed attempt, because each completion is billed regardless of content.
+- **Wait teardown on raise**: If the raise fires, then the waiting region is erased with `completed=False` in the `finally`, because the transient line must not survive the error.
+
+## Key Unknowns
+None — the delta is proven in the sandbox replica and the 15-fixture blast radius is confirmed by an empirical test run.
+
+## Impact
+1. `[MIGRATE]` `tests/suites/unit/core/services/test_planning_service.py` (13 fixtures), `tests/suites/unit/core/services/test_planning_service_logging.py` (`test_generate_plan_handles_zero_usage_gracefully`), and `tests/suites/integration/core/services/test_session_orchestrator_validation.py` (`test_session_orchestrator_validation_failure_read_already_in_context`) — arrange a real completion via `completion_response(...)` so they no longer ride the silent-empty return. Landed first so the suite stays green under both behaviors.
+2. `[EXTEND]` `PlanningService._perform_generation_with_retry` — move `completed = True` into the success branch and raise the existing `LlmApiError` after the loop when no non-blank content was obtained. No signature change; `LlmApiError` already exists in this module.
+3. `[PRUNE]` the silent-empty return (the unconditional `completed = True` after the loop) — replaced by the success-branch flag plus the explicit raise.
+4. `[PRUNE]` `docs/project/debugging/empty-plan-persisted-instead-of-reattempt.md` and `spikes/debug/empty-plan-persist-replica/` — resolved artifacts deleted per the user's instruction.
+
+## Deliverables
+- [ ] **Migration** - Pre-adapt the 15 fixtures named in Impact to arrange a real completion via `completion_response`, keeping the whole suite green under the current silent-empty behavior.
+- [ ] **Core** - Replace the silent-empty return with an explicit `LlmApiError` on exhaustion in `_perform_generation_with_retry`; update `test_planning_service_uses_configured_retries` to expect the raise and add a focused all-empty regression test; keep the full suite green.
+- [ ] **Cleanup** - Delete the resolved case file and spike folder; run `git grep` for stale references and resolve any that remain.
+
+## Implementation Notes
+- Deliverable order deviates from the template's canonical `... Core -> Migration ...` sequence: fixtures are migrated before the Core behavior change because applying the raise first breaks 15 fixtures. Pre-adapting them to a real completion is behavior-neutral and keeps every commit green (migrate -> change -> prune).
+
+## Verification
+1. **Regression guard:**
+   Run `uv run pytest tests/suites/unit/core/services/test_planning_service_retries.py -q`.
+   Verify all tests pass, including the all-empty regression asserting `LlmApiError` and the recoverable-path test returning a later attempt's content.
+2. **Acquired artifacts removed:**
+   Run `ls docs/project/debugging/ | grep -i empty-plan; ls spikes/debug/ | grep -i empty-plan`.
+   Verify both commands print nothing.
+3. **Live loud failure (where reproducible):**
+   Point a session turn at a reasoning-class model or a stub that returns empty completion content on every retry.
+   Verify the turn stops with `Error: LLM returned empty plan content after 3 attempt(s).` and that no zero-byte `plan.md` is written for that turn.
