@@ -5,7 +5,7 @@ import pytest
 from teddy_executor.core.services.planning_service import PlanningService
 from teddy_executor.core.domain.models.planning_ports import PlanningPorts
 from teddy_executor.core.ports.outbound.config_service import IConfigService
-from teddy_executor.core.ports.outbound.llm_client import ILlmClient
+from teddy_executor.core.ports.outbound.llm_client import ILlmClient, LlmApiError
 from tests.harness.setup.mocking import POSIXPathMock, register_mock
 
 
@@ -33,13 +33,14 @@ def test_planning_service_uses_configured_retries(container: Any) -> None:
 
     service = PlanningService(ports)
 
-    # Act
-    service._perform_generation_with_retry(
-        messages=[], model="test-model", agent_name="pathfinder"
-    )
+    # Act / Assert: all configured attempts run, then the exhausted streak
+    # raises instead of returning the last empty response as though it were a
+    # plan.
+    with pytest.raises(LlmApiError):
+        service._perform_generation_with_retry(
+            messages=[], model="test-model", agent_name="pathfinder"
+        )
 
-    # Assert
-    # 5 attempts expected if PlanningService is updated to use the config
     assert mock_llm.get_completion.call_count == 5
 
 
@@ -110,3 +111,38 @@ def test_single_successful_attempt_is_billed_exactly_once(container: Any) -> Non
     assert mock_llm.get_completion.call_count == 1
     assert mock_llm.get_completion_cost.call_count == 1
     assert turn_cost == pytest.approx(0.25)
+
+
+def test_an_exhausted_empty_streak_raises_instead_of_returning_an_empty_plan(
+    container: Any,
+) -> None:
+    """An unrecoverable empty streak fails loudly, never persisting an empty plan.
+
+    A reasoning-class model can return reasoning-only output (an empty
+    ``message.content``) on every attempt. Returning the last empty string would
+    write a zero-byte ``plan.md`` that the parser then rejects as a
+    plan-quality failure, so the exhausted generation raises instead.
+    """
+    # Arrange
+    mock_config = register_mock(container, IConfigService)
+    mock_llm = register_mock(container, ILlmClient)
+
+    # The default retry count applies when the config supplies none.
+    mock_config.get_setting.side_effect = lambda key, default=None: default
+
+    ports = container.resolve(PlanningPorts)
+
+    empty_response = POSIXPathMock()
+    empty_response.choices = []
+    mock_llm.get_completion.return_value = empty_response
+    mock_llm.get_completion_cost.return_value = 0.0
+
+    service = PlanningService(ports)
+
+    # Act / Assert
+    with pytest.raises(LlmApiError, match="empty plan content after 3"):
+        service._perform_generation_with_retry(
+            messages=[], model="test-model", agent_name="pathfinder"
+        )
+
+    assert mock_llm.get_completion.call_count == 3

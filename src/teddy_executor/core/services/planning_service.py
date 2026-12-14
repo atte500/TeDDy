@@ -322,13 +322,17 @@ class PlanningService(IPlanningUseCase):
                 turn_cost += attempt_cost
 
                 if plan_content and plan_content.strip():
+                    completed = True
                     break
 
                 if attempt < max_retries - 1 and interactor:
                     interactor.display_message(
                         f"[yellow]Empty response received (Attempt {attempt + 1}/{max_retries}). Retrying...[/yellow]"
                     )
-            completed = True
+            if not completed:
+                raise LlmApiError(
+                    f"LLM returned empty plan content after {max_retries} attempt(s)."
+                )
         finally:
             self._close_wait(interactor, hold_wait=hold_wait, completed=completed)
 

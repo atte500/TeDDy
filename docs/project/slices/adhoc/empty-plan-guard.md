@@ -49,12 +49,13 @@ None — the delta is proven in the sandbox replica and the 15-fixture blast rad
 
 ## Deliverables
 - [x] **Migration** - Pre-adapt the 15 fixtures named in Impact to arrange a real completion via `completion_response`, keeping the whole suite green under the current silent-empty behavior.
-- [ ] **Core** - Replace the silent-empty return with an explicit `LlmApiError` on exhaustion in `_perform_generation_with_retry`; update `test_planning_service_uses_configured_retries` to expect the raise and add a focused all-empty regression test; keep the full suite green.
+- [x] **Core** - Replace the silent-empty return with an explicit `LlmApiError` on exhaustion in `_perform_generation_with_retry`; update `test_planning_service_uses_configured_retries` to expect the raise and add a focused all-empty regression test; keep the full suite green.
 - [ ] **Cleanup** - Delete the resolved case file and spike folder; run `git grep` for stale references and resolve any that remain.
 
 ## Implementation Notes
 - Deliverable order deviates from the template's canonical `... Core -> Migration ...` sequence: fixtures are migrated before the Core behavior change because applying the raise first breaks 15 fixtures. Pre-adapting them to a real completion is behavior-neutral and keeps every commit green (migrate -> change -> prune).
 - Migration: each of the 13 `test_planning_service.py` fixtures now sets `env.get_service(ILlmClient).get_completion.return_value = completion_response("# Plan content")` immediately before its act call, so it arranges the same singleton instance the resolved `PlanningService` holds. The logging fixture arranges a structured completion via `completion_response("plan content")`, and the orchestrator-validation fixture arranges `get_token_count`/`get_context_window`/`get_completion_cost`/`get_completion` on its `mock_llm` so the transient replanner writes a real plan. Full suite green (3558 passed, 5 skipped) under the still-current silent-empty behavior.
+- Core: `_perform_generation_with_retry` now sets `completed = True` only in the non-blank success branch and raises the already-imported `LlmApiError("LLM returned empty plan content after N attempt(s).")` after the loop when no attempt produced content. The raise fires before the `finally`, so `_close_wait` erases the wait region with `completed=False` on a failed turn. No signature change; `LlmApiError` is reused from the image-fallback path. `test_planning_service_uses_configured_retries` now wraps the call in `pytest.raises(LlmApiError)` and still asserts the configured 5 attempts; the new `test_an_exhausted_empty_streak_raises_instead_of_returning_an_empty_plan` pins the default 3 attempts and the message. Red confirmed `DID NOT RAISE` on both before the delta; Green passed 4 retry tests and 32 planning-service tests; full suite green (3559 passed, 5 skipped).
 
 ## Verification
 1. **Regression guard:**
