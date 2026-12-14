@@ -4,10 +4,19 @@ from urllib.parse import urlsplit
 
 from teddy_executor.adapters.outbound.suppressed_logging import suppressed_logging
 from teddy_executor.core.domain.models import CachedWebContent
-from teddy_executor.core.domain.models.exceptions import WebContentFetchError
+from teddy_executor.core.domain.models.exceptions import (
+    ImageFormatError,
+    WebContentFetchError,
+)
 from teddy_executor.core.ports.outbound.config_service import IConfigService
 from teddy_executor.core.ports.outbound.pdf_extractor import IPdfExtractor
 from teddy_executor.core.ports.outbound.web_scraper import WebScraper
+from teddy_executor.core.utils.images import (
+    build_image_attachment,
+    image_reference_line,
+    is_animated_gif,
+    sniff_media_type,
+)
 from teddy_executor.core.utils.pdf import is_pdf_source
 
 
@@ -45,9 +54,14 @@ _CAUSE_INFORMATIVENESS = {
 
 @dataclass(frozen=True)
 class _Answered:
-    """A response the origin answered; the body may be empty."""
+    """A response the origin answered; the body may be empty.
+
+    ``raw`` holds the bytes the origin returned, so the fetch edge can classify
+    an image response by its magic bytes before any text extraction.
+    """
 
     body: str
+    raw: bytes = b""
 
 
 @dataclass(frozen=True)
@@ -247,7 +261,7 @@ class WebScraperAdapter(WebScraper):
             try:
                 response = requests.get(url, headers=headers, timeout=5)
                 response.raise_for_status()
-                return _Answered(response.text)
+                return _Answered(response.text, response.content)
             except requests.exceptions.HTTPError as error:
                 status_code = getattr(error.response, "status_code", None)
                 # 403/406 signal a need for UA rotation, not same-UA retry.
@@ -289,16 +303,19 @@ class WebScraperAdapter(WebScraper):
             return _FetchCause.TIMEOUT
         return _FetchCause.CONNECTION_FAILURE
 
-    def _fetch_with_rotation(self, url: str) -> str:
-        """Fetch HTML through the User-Agent rotation, then the trafilatura fallback.
+    def _fetch_with_rotation(self, url: str) -> tuple[str, bytes]:
+        """Fetch a page's decoded body and raw bytes through the UA rotation.
 
-        An answered response stops the rotation at once, even when its body is
-        empty, because the origin answered and an empty body is an extraction
-        outcome rather than a failure. When no User-Agent is answered, the
-        trafilatura fallback is tried unless the recorded cause is an origin
-        status the rotation already treated as terminal (anything but 403/406).
-        If nothing answers, the most informative recorded cause is raised as a
-        host-prefixed ``WebContentFetchError``.
+        The body drives text extraction and ``raw`` carries the origin's bytes so
+        an image response is classified before extraction; the trafilatura
+        fallback yields text alone and leaves ``raw`` empty. An answered response
+        stops the rotation at once, even when its body is empty, because the
+        origin answered and an empty body is an extraction outcome rather than a
+        failure. When no User-Agent is answered, the trafilatura fallback is
+        tried unless the recorded cause is an origin status the rotation already
+        treated as terminal (anything but 403/406). If nothing answers, the most
+        informative recorded cause is raised as a host-prefixed
+        ``WebContentFetchError``.
         """
         user_agents = [
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, Gecko) Chrome/124.0.0.0 Safari/537.36",
@@ -313,7 +330,7 @@ class WebScraperAdapter(WebScraper):
         for ua in user_agents:
             outcome = self._fetch_with_ua(url, ua, max_retries)
             if isinstance(outcome, _Answered):
-                return outcome.body
+                return outcome.body, outcome.raw
             unanswered = _more_informative(unanswered, outcome)
 
         assert unanswered is not None, (
@@ -323,7 +340,7 @@ class WebScraperAdapter(WebScraper):
         if not self._suppresses_fallback(unanswered):
             fallback = self._get_trafilatura().fetch_url(url)
             if fallback:
-                return fallback
+                return fallback, b""
 
         raise WebContentFetchError(self._unanswered_reason(url, unanswered), url=url)
 
@@ -513,46 +530,77 @@ class WebScraperAdapter(WebScraper):
             **_kwargs: Optional extraction hints.
 
         Returns:
-            The extracted text content, verbatim.
+            The extracted text content, verbatim, or the one-line reference for a
+            fetched image. A fetch failure still raises, so both ``str`` consumers
+            (a web READ and the reviewer preview) read text either way.
         """
-        # Suppress logging below CRITICAL to prevent trafilatura's internal
-        # LOGGER messages from reaching the terminal. A counted, thread-safe
-        # scope is required: get_content() runs concurrently (WebContentService
-        # fetches a batch of URLs via a ThreadPoolExecutor), and a bare
-        # logging.disable() enter/restore toggle is racy — the first caller
-        # to exit re-opens the process-global threshold while siblings are
-        # still inside trafilatura.extract(), letting their WARNINGs escape.
-        with suppressed_logging():
-            return self._get_content_impl(url, **_kwargs)
+        outcome = self.fetch_outcome(url, **_kwargs)
+        if outcome.is_image:
+            return image_reference_line(
+                build_image_attachment(url, outcome.image_payload)
+            )
+        return outcome.body
 
     def fetch_outcome(self, url: str, **_kwargs) -> CachedWebContent:
         """Fetches ``url`` and returns its structured outcome.
 
-        This Interface delegate carries the extracted text as a body outcome and
-        lets every fetch failure propagate unchanged. The byte sniffing that
-        recognizes an image response arrives with the adapter's real
-        implementation, so an image today still reads as whatever text the
-        extraction pipeline yields.
-        """
-        return CachedWebContent.of_body(self.get_content(url, **_kwargs))
+        The origin's raw bytes are sniffed before extraction, so an image
+        response is classified by its magic bytes even when the URL hides its
+        format; a text response is extracted to its Markdown body. A fetch
+        failure raises unchanged, so the coordinator records it.
 
-    def _get_content_impl(self, url: str, **_kwargs) -> str:
-        """Internal implementation of get_content (extracted for logging suppression wrapper)."""
+        Suppression wraps the whole fetch: trafilatura's LOGGER messages must not
+        reach the terminal. A counted, thread-safe scope is required because a
+        batch of URLs is fetched concurrently (WebContentService's
+        ThreadPoolExecutor); a bare enter/restore toggle is racy, since the first
+        caller to exit re-opens the process-global threshold while siblings are
+        still inside ``trafilatura.extract()``.
+        """
+        with suppressed_logging():
+            return self._fetch_outcome_impl(url, **_kwargs)
+
+    def _fetch_outcome_impl(self, url: str, **_kwargs) -> CachedWebContent:
+        """Fetch ``url`` and classify it as extracted text or image bytes."""
         if is_pdf_source(url):
-            return self._handle_pdf(url)
+            return CachedWebContent.of_body(self._handle_pdf(url))
 
         # 1. Specialized handling for GitHub raw content
         raw_github_content = self._handle_github_raw(url)
         if raw_github_content is not None:
-            return raw_github_content
+            return CachedWebContent.of_body(raw_github_content)
 
         # 2. Multi-stage Stealth Rotation for general URLs
-        html_content = self._fetch_with_rotation(url)
-        if not html_content:
-            return ""
+        body, raw = self._fetch_with_rotation(url)
+        image = self._sniff_image_outcome(url, raw)
+        if image is not None:
+            return image
+        if not body:
+            return CachedWebContent.of_body("")
 
         # 3. Rendering: GitHub conversations and trafilatura markdown extraction
-        return self._render_html_content(url, html_content)
+        return CachedWebContent.of_body(self._render_html_content(url, body))
+
+    @staticmethod
+    def _sniff_image_outcome(url: str, raw: bytes) -> CachedWebContent | None:
+        """Classify raw response bytes as an image outcome, or None for text.
+
+        The bytes are the only authority: a URL can hide its format in a query
+        string, so no suffix rule can decide. Bytes outside the supported
+        signatures are not an image, so they stay on the text extraction path
+        instead of smuggling an unsupported format to a provider. A multi-frame
+        GIF is refused asking for a still frame, matching the local read path.
+        """
+        if not raw:
+            return None
+        try:
+            media_type = sniff_media_type(raw)
+        except ImageFormatError:
+            return None
+        if media_type == "image/gif" and is_animated_gif(raw):
+            raise ImageFormatError(
+                f"the image at {url} is an animated GIF; supply a still frame"
+            )
+        return CachedWebContent.of_image(media_type, raw)
 
     def _render_html_content(self, url: str, html_content: str) -> str:
         """Converts fetched HTML to markdown, routing GitHub conversations specially."""

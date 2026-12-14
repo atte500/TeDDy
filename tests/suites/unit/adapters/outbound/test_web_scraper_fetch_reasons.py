@@ -19,10 +19,16 @@ HOST = "example.com"
 
 
 class _Response:
-    """A minimal requests response double for the rotation."""
+    """A minimal requests response double for the rotation.
+
+    A real ``requests.Response`` exposes ``.content`` (bytes) beside ``.text``,
+    and the fetch edge sniffs the raw bytes before extraction, so the double
+    mirrors ``.text`` as its UTF-8 bytes.
+    """
 
     def __init__(self, text, status_code, reason=""):
         self.text = text
+        self.content = text.encode("utf-8")
         self.status_code = status_code
         self.reason = reason
 

@@ -73,6 +73,7 @@ class MockResponse:
     def __init__(self):
         self.status_code = 200
         self.text = "<html><body>GitHub Content</body></html>"
+        self.content = self.text.encode("utf-8")
     def raise_for_status(self):
         pass
 

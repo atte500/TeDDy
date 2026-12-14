@@ -5,6 +5,7 @@ against a real temporary directory instead of the in-memory fake the
 coordinator's suite uses.
 """
 
+import base64
 import json
 import threading
 from pathlib import Path
@@ -16,9 +17,11 @@ from teddy_executor.adapters.outbound.web_content_cache_adapter import (
 )
 from teddy_executor.core.domain.models import CachedWebContent
 from teddy_executor.core.domain.models.exceptions import WebContentCacheError
+from tests.harness.setup.png_fixture import build_minimal_png
 
 PDF_URL = "https://example.com/report.pdf"
 OTHER_URL = "https://example.com/other.pdf"
+IMAGE_URL = "https://example.com/iu/?file=.jpg"
 CONCURRENT_WRITERS = 8
 BARRIER_TIMEOUT_SECONDS = 5
 
@@ -128,6 +131,39 @@ def test_merge_persists_a_failure_record(tmp_path):
     assert WebContentCacheAdapter().load_entries(str(session_root)) == {
         PDF_URL: CachedWebContent.of_failure(reason)
     }
+
+
+def test_merge_persists_an_image_record(tmp_path):
+    session_root = tmp_path / "demo"
+    png = build_minimal_png(width=2, height=2)
+
+    WebContentCacheAdapter().merge_entries(
+        str(session_root), {IMAGE_URL: CachedWebContent.of_image("image/png", png)}
+    )
+
+    on_disk = _cache_path(session_root).read_text(encoding="utf-8")
+    assert json.loads(on_disk) == {
+        IMAGE_URL: {
+            "image": {
+                "media_type": "image/png",
+                "payload": base64.b64encode(png).decode("ascii"),
+            }
+        }
+    }
+
+
+def test_an_image_record_round_trips_with_its_bytes(tmp_path):
+    session_root = str(tmp_path / "demo")
+    png = build_minimal_png(width=3, height=4)
+    adapter = WebContentCacheAdapter()
+
+    adapter.merge_entries(
+        session_root, {IMAGE_URL: CachedWebContent.of_image("image/png", png)}
+    )
+
+    assert adapter.load_entries(session_root) == {
+        IMAGE_URL: CachedWebContent.of_image("image/png", png)
+    }, "an image record must survive a base64 + JSON round-trip with its bytes intact"
 
 
 def test_merge_leaves_no_temporary_sibling(tmp_path):

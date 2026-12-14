@@ -56,7 +56,9 @@ def test_pdf_text_layer_ignores_the_configured_read_cap():
 def test_non_pdf_url_is_not_routed_through_the_extractor():
     extractor = FakePdfExtractor()
     adapter = _build_adapter(extractor)
-    adapter._fetch_with_rotation = POSIXPathMock(return_value="<html>page</html>")
+    adapter._fetch_with_rotation = POSIXPathMock(
+        return_value=("<html>page</html>", b"")
+    )
     trafilatura = POSIXPathMock()
     trafilatura.extract.return_value = "markdown body"
     adapter._get_trafilatura = POSIXPathMock(return_value=trafilatura)

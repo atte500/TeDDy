@@ -1,5 +1,6 @@
 """Filesystem implementation of the session content cache port."""
 
+import base64
 import json
 import logging
 import threading
@@ -20,6 +21,9 @@ _TEMP_SUFFIX = ".tmp"
 
 _BODY_KEY = "body"
 _FAILURE_KEY = "failure"
+_IMAGE_KEY = "image"
+_MEDIA_TYPE_KEY = "media_type"
+_PAYLOAD_KEY = "payload"
 
 
 class WebContentCacheAdapter:
@@ -27,8 +31,10 @@ class WebContentCacheAdapter:
 
     The cache filename and the URL-to-record JSON shape live here alone, so no
     core component knows how the session cache is persisted. A record persists as
-    ``{"body": ...}`` or ``{"failure": ...}``; a plain string written by an older
-    version still reads as a body, so an in-flight session keeps its cache.
+    ``{"body": ...}``, ``{"failure": ...}``, or
+    ``{"image": {"media_type": ..., "payload": ...}}`` with the payload base64; a
+    plain string written by an older version still reads as a body, so an
+    in-flight session keeps its cache.
     """
 
     CACHE_FILENAME = ".web_cache.json"
@@ -125,20 +131,63 @@ class WebContentCacheAdapter:
         if not isinstance(value, dict):
             return None
         if set(value) == {_BODY_KEY}:
-            body = value[_BODY_KEY]
-            return CachedWebContent.of_body(body) if isinstance(body, str) else None
+            return self._decode_body_record(value[_BODY_KEY])
         if set(value) == {_FAILURE_KEY}:
-            reason = value[_FAILURE_KEY]
-            if not isinstance(reason, str) or not reason.strip():
-                return None
-            return CachedWebContent.of_failure(reason)
+            return self._decode_failure_record(value[_FAILURE_KEY])
+        if set(value) == {_IMAGE_KEY}:
+            return self._decode_image_record(value[_IMAGE_KEY])
         return None
 
-    def _encode_record(self, record: CachedWebContent) -> dict[str, str]:
+    def _decode_body_record(self, body: object) -> Optional[CachedWebContent]:
+        """Read a stored body back as its outcome, or None when not text."""
+        return CachedWebContent.of_body(body) if isinstance(body, str) else None
+
+    def _decode_failure_record(self, reason: object) -> Optional[CachedWebContent]:
+        """Read a stored failure reason as its outcome, or None when it states nothing."""
+        if not isinstance(reason, str) or not reason.strip():
+            return None
+        return CachedWebContent.of_failure(reason)
+
+    def _encode_record(self, record: CachedWebContent) -> dict[str, object]:
         """Render one outcome record as its single-key on-disk shape."""
         if record.is_failure:
             return {_FAILURE_KEY: record.failure_reason}
+        if record.is_image:
+            return {
+                _IMAGE_KEY: {
+                    _MEDIA_TYPE_KEY: record.image_media_type,
+                    _PAYLOAD_KEY: base64.b64encode(record.image_payload).decode(
+                        "ascii"
+                    ),
+                }
+            }
         return {_BODY_KEY: record.body}
+
+    def _decode_image_record(self, value: object) -> Optional[CachedWebContent]:
+        """Read a stored image payload back as its outcome, or None when malformed.
+
+        The payload is base64 text on disk, so damage includes a non-string
+        payload, one that will not decode, or an empty image; each reads as
+        damage rather than as an outcome carrying no inspectable image.
+        """
+        if not isinstance(value, dict) or set(value) != {
+            _MEDIA_TYPE_KEY,
+            _PAYLOAD_KEY,
+        }:
+            return None
+        media_type = value[_MEDIA_TYPE_KEY]
+        payload = value[_PAYLOAD_KEY]
+        if not isinstance(media_type, str) or not media_type.strip():
+            return None
+        if not isinstance(payload, str):
+            return None
+        try:
+            decoded = base64.b64decode(payload, validate=True)
+        except ValueError:
+            return None
+        if not decoded:
+            return None
+        return CachedWebContent.of_image(media_type, decoded)
 
     def _discard_temp_file(self, temp_path: Path) -> None:
         """Remove a partial write, reporting a failure instead of hiding it."""

@@ -14,7 +14,7 @@ def test_web_scraper_contract_accepts_extraction_hints():
 
     # Mocking internal fetch methods to ensure we don't hit the network and
     # focusing only on the signature validation.
-    scraper._fetch_with_rotation = POSIXPathMock(return_value="<html></html>")
+    scraper._fetch_with_rotation = POSIXPathMock(return_value=("<html></html>", b""))
 
     # Also mock trafilatura since it will attempt to extract from the mock HTML
     mock_trafilatura = POSIXPathMock()
@@ -41,7 +41,9 @@ def test_web_scraper_first_pass_uses_strict_recall_with_comments():
     # Generate 5 lines of markdown
     mock_trafilatura.extract.return_value = "Line 1\nLine 2\nLine 3\nLine 4\nLine 5"
     adapter._get_trafilatura = POSIXPathMock(return_value=mock_trafilatura)
-    adapter._fetch_with_rotation = POSIXPathMock(return_value="<html>Dummy</html>")
+    adapter._fetch_with_rotation = POSIXPathMock(
+        return_value=("<html>Dummy</html>", b"")
+    )
 
     # Act
     adapter.get_content("http://example.com")
@@ -79,7 +81,9 @@ def test_web_scraper_returns_the_extracted_body_verbatim():
     mock_trafilatura = POSIXPathMock()
     mock_trafilatura.extract.return_value = full_content
     adapter._get_trafilatura = POSIXPathMock(return_value=mock_trafilatura)
-    adapter._fetch_with_rotation = POSIXPathMock(return_value="<html>Dummy</html>")
+    adapter._fetch_with_rotation = POSIXPathMock(
+        return_value=("<html>Dummy</html>", b"")
+    )
 
     # Act
     result = adapter.get_content("http://example.com")
@@ -104,7 +108,9 @@ def test_fetch_outcome_returns_a_body_outcome_over_the_extracted_text():
     mock_trafilatura = POSIXPathMock()
     mock_trafilatura.extract.return_value = full_content
     adapter._get_trafilatura = POSIXPathMock(return_value=mock_trafilatura)
-    adapter._fetch_with_rotation = POSIXPathMock(return_value="<html>Dummy</html>")
+    adapter._fetch_with_rotation = POSIXPathMock(
+        return_value=("<html>Dummy</html>", b"")
+    )
 
     outcome = adapter.fetch_outcome("http://example.com")
 
