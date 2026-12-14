@@ -1,5 +1,5 @@
 # Slice: Empty-Plan Generation Guard
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None
 - **Depends On:** None
 - **Specs:** None
