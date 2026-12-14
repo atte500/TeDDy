@@ -249,6 +249,21 @@ jobs:
 - A `.github/workflows/debug.yml` workflow must exist.
 - A probe script must exist at `spikes/debug/probe.sh`.
 
+## Publish Workflow
+
+Releases are published by a separate `.github/workflows/publish.yml`. It exposes two channels across three triggers:
+
+- `workflow_run` (CI completed on `main`) → dev pre-release, only when CI is green.
+- `release` (published) → final manifest version; the workflow polls CI with `gh run list` because a release can target any commit.
+- `workflow_dispatch` → manual force publish. It never waits for CI. `channel: dev` (default) publishes a dev pre-release; `channel: final` publishes the manifest version and requires a `v*` tag at the dispatched commit.
+
+### Manual publish paths
+
+- Normal final release: `gh release create v<version>`. The `release` event publishes the manifest version after its CI wait.
+- Force publish when CI is broken: the project's `publish` command (e.g., `make publish` / `just publish`), which dispatches `workflow_dispatch` and never waits for CI. `CHANNEL=dev` (default) publishes a pre-release; `CHANNEL=final` publishes the manifest version for an already-tagged commit. Run it ONLY with explicit user approval and only when CI infrastructure is genuinely broken — never as a way to bypass failing tests. Trusted publishing cannot run outside Actions.
+
+The workflow needs `id-token: write` for OIDC trusted publishing.
+
 ## Reference
 - [Tooling Template](./tooling.md) for the remote probe command.
 - [GitHub Actions Documentation](https://docs.github.com/en/actions)

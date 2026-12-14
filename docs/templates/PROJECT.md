@@ -28,6 +28,7 @@ Project automation is exposed through a thin command runner (`justfile` recommen
 | `just ci-watch`                         | Monitor remote CI workflows and attribute regressions             |
 | `just logs <run-id> ["<step>"]`         | Extract sanitized CI failure logs                                 |
 | `just probe "<reason>"`                 | Trigger the Remote Probing Protocol for isolated CI diagnostics   |
+| `just publish [channel]`                | Force-publish the pushed HEAD (never waits for CI); explicit user approval only, CI genuinely broken |
 
 When a repetitive task or multi-step command sequence arises, agents must not run long ad-hoc shell commands. Add a dedicated recipe/script in `scripts/`, wire it through the project runner, and document its usage here.
 
@@ -69,7 +70,7 @@ Mandatory Prerequisite: For new projects, Milestone 0 (Project Bootstrapping) mu
 Initialize docs/project/milestones/00-project-bootstrapping.md with:
 - Runtime Standards: Idiomatic packaging, dependency management, and project boilerplate.
 - Project Readme: End-user entry point with overview, prerequisites, and usage.
-- Tooling Entry Points: Test runner and standard commands (test, commit, push, ci-watch, logs, probe) via docs/templates/tooling.md.
+- Tooling Entry Points: Test runner and standard commands (test, commit, push, ci-watch, logs, probe, publish) via docs/templates/tooling.md.
 - Local Quality Gates: Pre-commit auto-fixers and post-commit test gate via docs/templates/pre-commit.md.
 - Continuous Integration: Parallel OS matrix test suite and static analysis jobs via docs/templates/ci.md.
 -->

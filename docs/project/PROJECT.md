@@ -36,10 +36,11 @@ The project `Makefile` is the current automation interface (modular fragments un
 | `make ci-watch` | Monitor and attribute remote CI runs |
 | `make logs RUN=<id> [STEP="<name>"]` | Extract and format failed CI step logs |
 | `make probe REASON="<reason>"` | Trigger the Remote Probing Protocol |
-| `uv run pre-commit run check-bracketed-status-prefix --all-files --hook-stage manual` | Reject a bracketed status prefix (`[SKIPPED] …`) in production console output; CI-only `manual` stage like every structural check |
-| `uv run pre-commit run check-reviewer-formatting --all-files --hook-stage manual` | Reject a `format_*_label` return that embeds its own left gutter and a non-zero `padding` on any selector outside the two reviewer panes; CI-only `manual` stage like every structural check |
+| `make publish [CHANNEL=dev/final]` | Force-publish the pushed HEAD only when CI is genuinely broken and with explicit user approval (never to bypass failing tests); `dev` (default) publishes a pre-release, `final` publishes the manifest version and requires a `v*` tag; never waits for CI |
 
 `make ci-watch` reads a verdict only from a settled run: it polls the run's own `status` until `completed` before reading the conclusion, bounded by `SETTLE_POLLS` (90) × `SETTLE_SLEEP` (10s), and an unsettled run is a fail-safe block naming the run id and the status it last saw. A run in progress reports an empty conclusion through `gh run view --json conclusion`, which is indistinguishable from a missing value, so an empty read is never a verdict.
+
+Structural checks (architecture boundaries and custom anti-pattern guards) run in CI's `manual` pre-commit stage and are enforced there; see `docs/architecture/ARCHITECTURE.md`.
 
 When a repetitive task or multi-step command sequence arises, agents must not run long ad-hoc shell commands. Add a dedicated target to the appropriate `make/*.mk` fragment (or `scripts/` helper) and document its usage and flags in this section.
 
@@ -53,7 +54,7 @@ The release process follows these steps:
 5. **Approval Gate:** Present the proposed release notes, pruned artifacts, and version bump for user review and approval.
 6. **Commit:** Stage changes (including `uv.lock` if it was modified by the version bump build) and commit with `chore(release): bump version to <new_version>`.
 7. **Tag:** Create a local tag with `git tag -a v<new_version> -m "v<new_version>"` and push it with `git push origin v<new_version>`.
-8. **Publish:** Create a GitHub Release using `gh release create v<new_version> --title "v<new_version>" --notes-file docs/project/releases/v<new_version>.md`.
+8. **Publish:** Create a GitHub Release using `gh release create v<new_version> --title "v<new_version>" --notes-file docs/project/releases/v<new_version>.md`. The `release` event publishes the manifest version after its CI wait. If CI infrastructure is genuinely broken and you must publish anyway, force it with `make publish CHANNEL=final`, which skips the CI wait for the already-tagged commit. Run it only with explicit user approval; it is never a way to bypass failing tests.
 
 ## Templates
 

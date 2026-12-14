@@ -22,7 +22,7 @@ This section defines foundational engineering practices. Each entry MUST be a sp
 - **Experimental Code:** The `spikes/` directory is reserved for rapid, isolated experimentation (`debug/`, `prototypes/`) and is explicitly excluded from all quality gates (linters, type checkers, test suites). `src/`, `scripts/`, `tests/`, and project tooling targets (except the remote probe) MUST NOT import or depend on `spikes/`. Spikes may invoke `src/` or `scripts/` to avoid duplicating boilerplate.
 - **Directory Conventions:**
   `docs/architecture/BOUNDARY/LAYER/TYPE/name.md` -> Source path: `src/{pkg}/BOUNDARY/LAYER/TYPE/name.ext` -> Test path: `tests/suites/TEST_TYPE/BOUNDARY/LAYER/TYPE/test_name.ext`. Permanent dev, build, asset, and automation scripts invoked by the project task runner live in `scripts/` and are subject to all quality gates.
-- **Project Tooling Commands:** Standard development and CI operations (`test`, `commit`, `push`, `ci-watch`, `logs`, `probe`) are exposed via the project's task runner (e.g., `justfile` + `scripts/`) and bound in `docs/project/PROJECT.md` (`## Tooling`). See [docs/templates/tooling.md](docs/templates/tooling.md).
+- **Project Tooling Commands:** Standard development and CI operations (`test`, `commit`, `push`, `ci-watch`, `logs`, `probe`, `publish`) are exposed via the project's task runner (e.g., `justfile` + `scripts/`) and bound in `docs/project/PROJECT.md` (`## Tooling`). See [docs/templates/tooling.md](docs/templates/tooling.md).
 
 ## Ubiquitous Language
 

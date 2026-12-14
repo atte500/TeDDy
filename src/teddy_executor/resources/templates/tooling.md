@@ -16,11 +16,12 @@ Every project should expose these standard commands through its chosen runner (`
 | `ci-watch` | Resolves pushed `HEAD` (or explicit commit/base), waits through registration lag, watches all triggered workflows, and attributes blocking failures against the nearest run-bearing ancestor (failing safe on unknown conclusion or job-less base; non-blocking failures never block). |
 | `logs` | Fetches logs for a run ID (`--log-failed`, or filtered by step substring), stripping timestamps, ANSI escapes, and `##[group]` noise. |
 | `probe` | Remote Probing Protocol: commits `spikes/debug/probe.sh` (`--no-verify --allow-empty`), pushes, dispatches `.github/workflows/debug.yml` with a `reason` input, polls by pushed SHA, and downloads `spikes/debug/probe_output.txt`. |
+| `publish` | Manual force publish: dispatches `.github/workflows/publish.yml` via `workflow_dispatch` for the pushed `HEAD` after verifying `HEAD` matches `origin/<branch>`. It never waits for CI. Run it ONLY with explicit user approval and only when CI infrastructure is genuinely broken — never as a way to bypass failing tests. `CHANNEL=dev` (default) publishes a dev pre-release; `CHANNEL=final` publishes the manifest version and requires a `v*` tag at the commit. |
 | `help` | Lists available project commands (native in `just --list`, `task --list`, `mise tasks`). |
 
 ## Modular Recipes vs. `scripts/`
 
-Split large recipe collections across `just/*.just` via `import` if needed for organization, while placing non-trivial multi-step logic (`ci-watch`, `logs`, `probe`, custom extractors) into standalone scripts under `scripts/` (subject to all quality gates):
+Split large recipe collections across `just/*.just` via `import` if needed for organization, while placing non-trivial multi-step logic (`ci-watch`, `logs`, `probe`, `publish`, custom extractors) into standalone scripts under `scripts/` (subject to all quality gates):
 
 - Avoids embedding escaped shell/`awk`/`sed` pipelines inside runner syntax.
 - Eliminates platform shell discrepancies across Linux, macOS, and Windows (no Git Bash, `awk`, or `sed` dependencies when logic runs in the project runtime such as Python).
@@ -61,6 +62,10 @@ logs run step="":
 # Push probe script, dispatch debug workflow, and print probe output
 probe reason:
     uv run python scripts/tooling/probe.py "{{reason}}"
+
+# Force-dispatch the publish workflow for the pushed HEAD and report the run
+publish channel="dev":
+    uv run python scripts/tooling/publish.py "{{channel}}"
 ```
 
 ### Example `probe.sh` Contract

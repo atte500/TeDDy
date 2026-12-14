@@ -6,10 +6,11 @@ MSG ?=
 REASON ?=
 RUN ?=
 STEP ?=
+CHANNEL ?= dev
 
 # Goal validation: Make builds goals in order, so an arbitrary command-line word
 # could trigger unintended execution. Reject multiple goals and unknown goals.
-_KNOWN_GOALS := ci-watch commit help logs probe push test
+_KNOWN_GOALS := ci-watch commit help logs probe publish push test
 _UNKNOWN_GOALS := $(filter-out $(_KNOWN_GOALS),$(MAKECMDGOALS))
 ifneq ($(words $(MAKECMDGOALS)),0)
 ifneq ($(words $(MAKECMDGOALS)),1)

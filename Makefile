@@ -21,6 +21,7 @@ BASE ?=
 -include make/git.mk
 -include make/ci.mk
 -include make/probe.mk
+-include make/publish.mk
 
 .PHONY: help
 help:
@@ -30,4 +31,5 @@ help:
 	@echo "  make push                           - Rebase and push to remote"
 	@echo "  make ci-watch                       - Watch and attribute remote CI runs"
 	@echo "  make probe REASON=\"<reason>\"        - Trigger remote probe workflow"
+	@echo "  make publish [CHANNEL=dev|final]    - Force-dispatch the publish workflow for pushed HEAD (user-approved, CI-broken only)"
 	@echo "  make logs RUN=<id> [STEP=\"<name>\"]  - Extract failed CI step logs"
