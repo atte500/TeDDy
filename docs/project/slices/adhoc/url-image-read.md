@@ -1,5 +1,5 @@
 # Slice: Remote URL Image Read
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None (ad-hoc)
 - **Depends On:** [robust-image-rejection](/docs/project/slices/adhoc/robust-image-rejection.md)
 - **Specs:** [Plan Format](/docs/project/specs/plan-format.md), [Context Payload Format](/docs/project/specs/context-payload-format.md)
@@ -135,6 +135,7 @@ De-risked by `spikes/prototypes/url-image-read/` (12 passing tests). All four Ke
   - **Port docstring de-textified.** `WebScraper.get_content`'s Returns now states it returns the one-line reference line when the response is an image, so an image read returns text either way; its Raises gained `ImageFormatError` for a multi-frame GIF, and `fetch_outcome`'s Raises gained the same so both method contracts match the adapter.
   - **Every `.body` read proven guarded.** `WebContentService` branches `is_failure`/`is_image` before `record.body` (the `fetch_one` render, `_serves_no_content`, and `_resolve_fresh`); `ContextService._project_outcomes` routes an image to the attachment/byte maps before `bodies[url] = record.body`; `WebContentCacheAdapter._encode_record` returns the image shape before `{_BODY_KEY: record.body}`; and the adapter's two `outcome.body` reads sit on `_Answered` (`_fetch_with_rotation`) and behind `is_image` (`get_content`). No consumer assumes a `body` exists.
   - **No conformance shim remained.** A `git grep` for an `of_body(get_content(...))` delegate or placeholder marker returned empty; the real adapter sniffs bytes and `FakeWebScraper` scripts images, so nothing needed pruning.
+  - **Prototype stays until the release prune (Conclusion decision).** The landed prototype at `spikes/prototypes/url-image-read/` — three probes whose assertions are now permanent in the real suite — remains on disk, mirroring the `image-inspection` slice: this slice's Key Unknowns and Implementation Notes cite that folder as its runnable evidence trail, and it is the only referenced prototype folder in the repo, so deleting it now would both orphan those references and make this the sole deleted prototype. Git history is the permanent archive; the release step removes this ad-hoc slice together with its linked prototype.
 
 ## Verification
 
