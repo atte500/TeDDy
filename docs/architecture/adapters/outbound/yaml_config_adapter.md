@@ -41,7 +41,7 @@ None — this is an outbound (driven) adapter.
 - **`get_setting` return:** `Optional[Any]` — the resolved value, the supplied default, or `None`.
 - **`.env` file:** A sibling of the config file, written with quoted values through `dotenv.set_key`.
 - **Interpolation forms:** `${VAR}` (empty string when unresolved), `${VAR:-default}` (fallback value), and `$$` (literal `$`).
-- **Typed schema:** The adapter builds an `AppConfig` from the interpolated merged mapping at construction, so an uncoercible or out-of-range declared value raises `ConfigurationError` at load. Every `llm.*` key bypasses the typed schema and reads from the live mapping.
+- **Typed schema:** The adapter builds an `AppConfig` from the interpolated merged mapping at construction, so an uncoercible or out-of-range declared value raises `ConfigurationError` at load. A key that declares a closed value set — such as `read.image_detail` (`low`/`high`, blank meaning "omit the request key") — additionally rejects a value outside that set with a `ConfigurationError` naming the key and the allowed choices. Every `llm.*` key bypasses the typed schema and reads from the live mapping.
 - **`ConfigurationError`** (`teddy_executor.core.domain.models.exceptions`): Raised on uncoercible config values or post-load duplicate keys.
 
 ## Operations
