@@ -1,5 +1,5 @@
 # Slice: Provider-Aware Image Token Estimate
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None (ad-hoc)
 - **Depends On:** None
 - **Specs:** [Context Payload Format](/docs/project/specs/context-payload-format.md)
