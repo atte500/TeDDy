@@ -1537,11 +1537,11 @@ def _sync_and_display_session_meta(
     """Reads latest turn meta.yaml and clears the per-turn records a new sitting re-evaluates.
 
     ``actual_model`` is cleared so display falls through to the current model,
-    and ``images_unsupported`` is cleared so a provider that gained image
+    ``images_unsupported`` is cleared so a provider that gained image
     capability, or a model switched between sittings, is re-probed instead of
-    staying sticky. The identity banner reflects the EFFECTIVE agent: the
-    ``-a/--agent`` override when one was passed, otherwise the session's
-    persisted ``agent_name``.
+    staying sticky. The identity banner reflects the EFFECTIVE identity: the
+    ``-a/--agent`` and ``--model`` overrides when passed, otherwise the
+    session's persisted ``agent_name`` and ``model_override``.
     """
     session_manager = container.resolve(ISessionManager)
     repository: ISessionRepository = container.resolve(ISessionRepository)
@@ -1563,7 +1563,15 @@ def _sync_and_display_session_meta(
         meta.pop("images_unsupported", None)
         changed = True
 
-    _echo_config_success(container, agent=agent or meta.get("agent_name"), model=model)
+    # The banner mirrors what the planner resolves for the resumed turn: an
+    # explicit --model flag wins, otherwise the session's persisted
+    # model_override (never the stamped per-turn ``model``), then the
+    # configured persona/global model.
+    _echo_config_success(
+        container,
+        agent=agent or meta.get("agent_name"),
+        model=model or meta.get("model_override"),
+    )
 
     # Only an explicit --model writes metadata. A configuration-derived model
     # must never be stamped into the per-turn record: resolution reads

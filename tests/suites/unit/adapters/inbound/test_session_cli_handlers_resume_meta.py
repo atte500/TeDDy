@@ -322,3 +322,174 @@ class TestResumeMetadataUpdate:
             assert saved_data.get("cumulative_cost") == 0.05
         finally:
             handlers._orchestrate_session_loop = original_loop
+
+    def test_resume_banner_shows_the_persisted_model_override(self, capsys):
+        """The resume banner resolves the session's persisted model_override.
+
+        The planner resolves ``resolve_effective_model(meta["model_override"],
+        persona, llm.model)`` for the resumed turn, so the banner must show the
+        same model instead of the configured one.
+        """
+        from teddy_executor.adapters.inbound.session_cli_handlers import (
+            handle_resume_session,
+        )
+
+        container = self._create_mock_container()
+        mocks = container._mocks
+        repo: MagicMock = mocks["repo"]
+        mocks["config"].get_setting.side_effect = lambda key, default=None: {
+            "llm.model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+            "agents": {},
+            "llm.api_key": "sk-test",  # pragma: allowlist secret
+        }.get(key, default)
+        repo.load_meta.return_value = {
+            "model": "openrouter/deepseek/deepseek-chat-v3.1",
+            "model_override": "openrouter/deepseek/deepseek-chat-v3.1",
+            "agent_name": "pathfinder",
+            "cumulative_cost": 0.0,
+        }
+        mocks[
+            "session_manager"
+        ].get_latest_turn.return_value = (
+            ".teddy/sessions/20250101_120000-test-session/01"
+        )
+        mocks[
+            "session_manager"
+        ].resolve_session_from_path.return_value = "20250101_120000-test-session"
+
+        from teddy_executor.adapters.inbound import session_cli_handlers as handlers
+
+        original_loop = handlers._orchestrate_session_loop
+        handlers._orchestrate_session_loop = MagicMock()
+
+        try:
+            handle_resume_session(
+                container=container,
+                path="test-session",
+                require_approval=False,
+                no_copy=True,
+                model=None,
+            )
+        finally:
+            handlers._orchestrate_session_loop = original_loop
+
+        err = capsys.readouterr().err
+        model_line = next(
+            (ln for ln in err.splitlines() if ln.startswith("Model:")), ""
+        )
+        assert model_line == "Model: openrouter/deepseek/deepseek-chat-v3.1", (
+            "The resume banner must show the session's persisted "
+            f"model_override, got: {model_line!r}"
+        )
+
+    def test_resume_banner_shows_the_flagged_model_over_the_override(self, capsys):
+        """An explicit --model flag wins in the resume banner, as in resolution."""
+        from teddy_executor.adapters.inbound.session_cli_handlers import (
+            handle_resume_session,
+        )
+
+        container = self._create_mock_container()
+        mocks = container._mocks
+        repo: MagicMock = mocks["repo"]
+        mocks["config"].get_setting.side_effect = lambda key, default=None: {
+            "llm.model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+            "agents": {},
+            "llm.api_key": "sk-test",  # pragma: allowlist secret
+        }.get(key, default)
+        repo.load_meta.return_value = {
+            "model": "openrouter/deepseek/deepseek-chat-v3.1",
+            "model_override": "openrouter/deepseek/deepseek-chat-v3.1",
+            "agent_name": "pathfinder",
+            "cumulative_cost": 0.0,
+        }
+        mocks[
+            "session_manager"
+        ].get_latest_turn.return_value = (
+            ".teddy/sessions/20250101_120000-test-session/01"
+        )
+        mocks[
+            "session_manager"
+        ].resolve_session_from_path.return_value = "20250101_120000-test-session"
+
+        from teddy_executor.adapters.inbound import session_cli_handlers as handlers
+
+        original_loop = handlers._orchestrate_session_loop
+        handlers._orchestrate_session_loop = MagicMock()
+
+        try:
+            handle_resume_session(
+                container=container,
+                path="test-session",
+                require_approval=False,
+                no_copy=True,
+                model="new-model",
+            )
+        finally:
+            handlers._orchestrate_session_loop = original_loop
+
+        err = capsys.readouterr().err
+        model_line = next(
+            (ln for ln in err.splitlines() if ln.startswith("Model:")), ""
+        )
+        assert model_line == "Model: new-model", (
+            f"An explicit --model flag must win in the banner, got: {model_line!r}"
+        )
+
+    def test_resume_banner_falls_back_to_the_configured_model_without_override(
+        self, capsys
+    ):
+        """Without a persisted override the banner shows the configured model.
+
+        The stamped per-turn ``model`` is not the resolution input, so it must
+        never leak into the banner.
+        """
+        from teddy_executor.adapters.inbound.session_cli_handlers import (
+            handle_resume_session,
+        )
+
+        container = self._create_mock_container()
+        mocks = container._mocks
+        repo: MagicMock = mocks["repo"]
+        mocks["config"].get_setting.side_effect = lambda key, default=None: {
+            "llm.model": "gpt-4o",
+            "agents": {},
+            "llm.api_key": "sk-test",  # pragma: allowlist secret
+        }.get(key, default)
+        repo.load_meta.return_value = {
+            "model": "persona/model",
+            "agent_name": "developer",
+            "cumulative_cost": 0.0,
+        }
+        mocks[
+            "session_manager"
+        ].get_latest_turn.return_value = (
+            ".teddy/sessions/20250101_120000-test-session/01"
+        )
+        mocks[
+            "session_manager"
+        ].resolve_session_from_path.return_value = "20250101_120000-test-session"
+
+        from teddy_executor.adapters.inbound import session_cli_handlers as handlers
+
+        original_loop = handlers._orchestrate_session_loop
+        handlers._orchestrate_session_loop = MagicMock()
+
+        try:
+            handle_resume_session(
+                container=container,
+                path="test-session",
+                require_approval=False,
+                no_copy=True,
+                model=None,
+            )
+        finally:
+            handlers._orchestrate_session_loop = original_loop
+
+        err = capsys.readouterr().err
+        model_line = next(
+            (ln for ln in err.splitlines() if ln.startswith("Model:")), ""
+        )
+        assert model_line == "Model: gpt-4o", (
+            "Without a persisted override the banner must resolve the "
+            f"configured model, got: {model_line!r}"
+        )
