@@ -1,7 +1,7 @@
 # Bug: Retry Notice Fuses With the Transient Waiting Line
 - **Status:** Resolved
 - **Milestone:** None
-- **Vertical Slice:** None
+- **Vertical Slice:** [waiting-suspend](../slices/adhoc/waiting-suspend.md)
 - **Specs:** None
 
 ## Symptoms
@@ -158,11 +158,12 @@ elapsed field the reported transcript shows continuing (`6s` to `1m0s`). Drawing
 interactor console cannot work either: that is exactly what `52f1b28a` removed to keep the transient frames out
 of `history.log`, and the notice must still reach that log.
 
-Fix state: proven in the sandbox replica
-(`spikes/debug/retry-notice-fuses-with-waiting-line/replica_suspending_waiting_indicator.py`, driven by
-`spikes/debug/retry-notice-fuses-with-waiting-line/screen_mre.py`), not applied to production code. The fix
-spans two production modules — the indicator's protocol and implementation plus the interactor's write path —
-so it exceeds the one-production-file bound for direct resolution and is handed to the Developer.
+Fix state: applied. The Developer landed the bracket across the slice
+[waiting-suspend](../slices/adhoc/waiting-suspend.md): `IWaitingIndicator` and `WaitingIndicator` gained
+`suspend`/`resume` (with the extracted `_open_region` and the shared `_release`), and
+`ConsoleInteractorAdapter.display_message` brackets its print with `suspend` → print → `finally: resume`.
+The sandbox replica under `spikes/debug/retry-notice-fuses-with-waiting-line/` proved the mechanism and is
+retired now that the production code and its tests have landed.
 
 ### Affected Components
 - `src/teddy_executor/adapters/outbound/console_waiting_indicator.py`: add `suspend`/`resume` to

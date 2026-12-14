@@ -18,7 +18,7 @@ Implements the `IUserInteractor` outbound port for the terminal. It renders prom
 - **`ConsoleToolingHelper`** (`teddy_executor.adapters.outbound.console_tooling`): Discovers the editor and the diff-viewer command.
 - **`ConsoleAskLoop`** (`teddy_executor.adapters.outbound.console_interactor_ask_loop`): Runs the interactive ask loop with the editor fallback. It classifies editors through the shared `core.utils.editor_names` helper, so a launcher wrapper such as `nvim.CMD` takes the synchronous suspend path. It receives `ISystemEnvironment` and resolves presence through the port.
 - **`console_interactor_helpers`** (`teddy_executor.adapters.outbound.console_interactor_helpers`): Provides the handoff prompt, the preview-file setup, and the terminal-restore helper.
-- [`WaitingIndicator`](./console_waiting_indicator.md): Owns the transient line behind `begin_waiting` and `end_waiting`. It arrives through the optional `waiting_indicator` parameter and defaults to `create_indicator(self._console)`, so production needs no composition change and every existing construction site stays valid.
+- [`WaitingIndicator`](./console_waiting_indicator.md): Owns the transient line behind `begin_waiting`, `end_waiting`, and the `display_message` bracket. It arrives through the optional `waiting_indicator` parameter and defaults to `create_indicator(self._console)`, so production needs no composition change and every existing construction site stays valid.
 
 ## Class Invariants
 - `stdin_ownership`: Every interactive read runs inside the `stdin_owned()` context so the session quit-key listener backs off.
@@ -26,7 +26,8 @@ Implements the `IUserInteractor` outbound port for the terminal. It renders prom
 - `terminal_restore`: The adapter restores the cooked terminal mode before each interaction block and after an external editor exits.
 - `stderr_only`: Prompts and messages write to `stderr`, so `stdout` stays reserved for report output.
 - `ask_loop_presence_source`: `ConsoleAskLoop._is_tty()` returns the injected `ISystemEnvironment.isatty()` answer guarded by `sys.stdin.isatty()`. The port is the authoritative presence source, so the loop and the lifecycle manager agree; the stdin check guards the read capability because prompt_toolkit and `termios` cannot drive a pipe.
-- `waiting_delegation`: `begin_waiting` and `end_waiting` forward to the injected indicator unchanged. The adapter renders no part of the wait, so the transient line has one implementation.
+- `waiting_delegation`: `begin_waiting`, `end_waiting`, and the `display_message` bracket forward to the injected indicator unchanged. The adapter renders no part of the wait, so the transient line has one implementation.
+- `durable_write_bracket`: `display_message` suspends the region, prints, and resumes it in a `finally`, so a durable message never lands in the transient row. Both operations are no-ops when no region is open, so a write outside a wait stays byte-identical; the indicator's own no-region case pins that branch rather than this adapter.
 
 ## Inbound Ports
 None — this is an outbound (driven) adapter.
@@ -52,7 +53,7 @@ None — this is an outbound (driven) adapter.
 - **Postconditions:** Prints a cyan `--- MESSAGE from {agent_name} ---` header, a blank line, then the prompt and any reference files, and returns the response from `ConsoleAskLoop`. On a terminal the prompt body is rendered through `render_message_body`; off-terminal it is echoed raw, so pipeline and redirected output stay byte-identical. The name is rendered verbatim, so the caller supplies the canonical persona (for example `Developer`); an absent or blank name falls back to `TeDDy`. A terminal reply that abandons an opened editor draft deletes the draft file and clears the pending state.
 
 ### `display_message(message) -> None`
-- **Postconditions:** Prints the message to the rich console bound to `stderr`.
+- **Postconditions:** Suspends the waiting region, prints the message to the rich console bound to `stderr`, and resumes the region in a `finally`, so the region is erased before the write and redrawn from its original anchor after it. With no region open both operations are no-ops, so a message written outside a wait is byte-identical.
 
 ### `confirm_plan_review(plan) -> bool`
 - **Postconditions:** Prints the plan summary and returns `True` when the response starts with `y`. Returns `False` on `EOFError` or `Abort`.
