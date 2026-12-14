@@ -63,6 +63,7 @@ Confirmed causal model: a session created with `--model X` persists `model_overr
 4. Proved the fix in a sandbox replica (`replica_session_cli_handlers.py`, `02-resume-banner-model-sandbox-proof.py`): the banner mirrors the planner resolution in both the no-flag (persisted override) and explicit-flag scenarios (`VERDICT: OK`).
 5. Applied the proven one-line fix to production `session_cli_handlers.py` and added three regression tests to `test_session_cli_handlers_resume_meta.py`; the MRE now reports `VERDICT: OK` and the full suite passes via `make test`.
 6. Conclusion: deleted the linked spike folder (`spikes/debug/resume-model-display-mismatch/`) now that the permanent fix and regression tests landed; git history retains the MRE, replica, and sandbox proof.
+7. Scheduled the two approved follow-ups as ad-hoc slices: [telemetry-model-precedence](../slices/adhoc/telemetry-model-precedence.md) and [model-override-controls](../slices/adhoc/model-override-controls.md).
 
 ## Solution
 ### Root Cause
@@ -72,4 +73,5 @@ Confirmed causal model: a session created with `--model X` persists `model_overr
 - `src/teddy_executor/adapters/inbound/session_cli_handlers.py`: `_sync_and_display_session_meta` now forwards the persisted `model_override` when no `--model` flag is given; `_echo_config_success` itself and its `start` caller are unchanged.
 - `tests/suites/unit/adapters/inbound/test_session_cli_handlers_resume_meta.py`: three regression tests pin the banner to the persisted override, the explicit flag, and the configured-model fallback.
 - `PlanningService` and `resolve_effective_model`: unchanged; the planner already honored the persisted override and the banner now agrees.
-- Follow-up (out of scope of this direct fix): `_display_telemetry` in `planning_service.py` still prefers a stamped `meta["model"]` over the freshly resolved `effective_model` when no override exists.
+- Follow-up (out of scope of this direct fix): `_display_telemetry` in `planning_service.py` still prefers a stamped `meta["model"]` over the freshly resolved `effective_model` when no override exists — scheduled as [telemetry-model-precedence](../slices/adhoc/telemetry-model-precedence.md).
+- Follow-up (approved UX polish): the `--model` session-scoped override wording and a way to clear a persisted override — scheduled as [model-override-controls](../slices/adhoc/model-override-controls.md).
