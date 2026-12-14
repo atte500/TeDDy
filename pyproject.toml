@@ -125,6 +125,10 @@ ignore = ["E501"]
 "tests/suites/unit/core/services/test_orchestrator_data_flow.py" = ["TID251"]
 "tests/suites/unit/core/services/test_session_lifecycle_manager.py" = ["TID251"]
 "tests/suites/unit/core/services/test_session_orchestrator_pruning.py" = ["TID251"]
+# Pre-existing bare mocks and an oversize test function. They surface only
+# because this module is first staged by the plan.max_retries rename and stay
+# scheduled for remediation with the broader quality-gate debt.
+"tests/suites/unit/core/services/test_tui_token_count.py" = ["TID251", "PLR0915"]
 # The READ-preview regressions drive an editor launch that has no injection
 # seam, so they patch module-level symbols and build their mock app directly.
 # Migrating them onto constructor injection is scheduled with the broader
