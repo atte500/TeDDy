@@ -5,7 +5,7 @@ from teddy_executor.core.ports.outbound import (
     IConfigService,
     IFileSystemManager,
 )
-from tests.harness.setup.mocking import POSIXPathMock
+from tests.harness.setup.mocking import POSIXPathMock, completion_response
 
 
 def test_generate_plan_logs_token_usage_if_available(env, mock_prompt_manager):
@@ -44,7 +44,7 @@ def test_generate_plan_handles_zero_usage_gracefully(env, mock_prompt_manager):
     mock_fs = env.get_service(IFileSystemManager)
 
     mock_config.get_setting.return_value = "gpt-4"
-    mock_llm_client.get_completion.return_value = "plan content"
+    mock_llm_client.get_completion.return_value = completion_response("plan content")
     mock_llm_client.get_token_count.return_value = 0
     mock_llm_client.get_completion_cost.return_value = 0.0
     mock_fs.path_exists.return_value = False

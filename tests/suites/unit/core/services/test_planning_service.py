@@ -62,6 +62,9 @@ def test_generate_plan_delegates_to_llm_client(env):
     )
 
     # Act
+    env.get_service(ILlmClient).get_completion.return_value = completion_response(
+        "# Plan content"
+    )
     service.generate_plan(user_message="test", turn_dir="01")
 
     # Assert
@@ -98,6 +101,9 @@ def test_generate_plan_returns_plan_path_cost_and_project_context(env):
     mock_context_service.get_context.return_value = expected_context
 
     # Act
+    env.get_service(ILlmClient).get_completion.return_value = completion_response(
+        "# Plan content"
+    )
     result = service.generate_plan(user_message="test", turn_dir="01")
 
     # Assert: contract returns (plan_path, turn_cost, project_context),
@@ -135,6 +141,9 @@ def test_generate_plan_writes_standardized_input_md(env):
     mock_prompt_manager.fetch_system_prompt.return_value = "prompt"
 
     # Act
+    env.get_service(ILlmClient).get_completion.return_value = completion_response(
+        "# Plan content"
+    )
     service.generate_plan(user_message="test", turn_dir="turns/01")
 
     # Assert
@@ -170,6 +179,9 @@ def test_generate_plan_displays_telemetry_before_llm_call(env):
     service = env.get_service(PlanningService)
 
     # Act
+    env.get_service(ILlmClient).get_completion.return_value = completion_response(
+        "# Plan content"
+    )
     service.generate_plan(user_message="test", turn_dir="turns/01")
 
     # Assert
@@ -208,6 +220,9 @@ def test_generate_plan_displays_sentinel_for_unknown_model_telemetry(env):
     service = env.get_service(PlanningService)
 
     # Act
+    env.get_service(ILlmClient).get_completion.return_value = completion_response(
+        "# Plan content"
+    )
     service.generate_plan(user_message="test", turn_dir="turns/01")
 
     # Assert
@@ -246,6 +261,9 @@ def test_generate_plan_displays_sentinel_for_missing_pricing_telemetry(env):
     service = env.get_service(PlanningService)
 
     # Act
+    env.get_service(ILlmClient).get_completion.return_value = completion_response(
+        "# Plan content"
+    )
     service.generate_plan(user_message="test", turn_dir="turns/01")
 
     # Assert
@@ -292,6 +310,9 @@ def test_generate_plan_auto_resolves_context_from_turn_dir_when_missing(env):
     mock_session_manager.resolve_context_paths.return_value = fake_manifests
 
     # Act
+    env.get_service(ILlmClient).get_completion.return_value = completion_response(
+        "# Plan content"
+    )
     service.generate_plan(user_message="test", turn_dir="sessions/S1/02")
 
     # Assert
@@ -345,6 +366,9 @@ def test_generate_plan_hands_the_reviewer_dto_the_model_context_window(env):
     service = env.get_service(PlanningService)
 
     # Act
+    env.get_service(ILlmClient).get_completion.return_value = completion_response(
+        "# Plan content"
+    )
     service.generate_plan(user_message="test", turn_dir="01", context_files={})
 
     # Assert
@@ -379,6 +403,9 @@ def test_generate_plan_suppresses_overwriting_user_request_if_is_replan_is_true(
     )
 
     # Act
+    env.get_service(ILlmClient).get_completion.return_value = completion_response(
+        "# Plan content"
+    )
     service.generate_plan(user_message="Automated validation feedback", turn_dir="02")
 
     # Assert
@@ -412,6 +439,9 @@ def test_generate_plan_overwrites_user_request_if_not_replan(env):
     )
 
     # Act
+    env.get_service(ILlmClient).get_completion.return_value = completion_response(
+        "# Plan content"
+    )
     service.generate_plan(user_message="New user request", turn_dir="01")
 
     # Assert
@@ -555,6 +585,9 @@ def test_generate_plan_does_not_pass_provider_to_llm(env):
     )
 
     # Act
+    env.get_service(ILlmClient).get_completion.return_value = completion_response(
+        "# Plan content"
+    )
     service.generate_plan(user_message="test", turn_dir="01")
 
     # Assert: get_completion must NOT have a 'provider' kwarg
@@ -702,6 +735,9 @@ def test_generate_plan_shows_recorded_cost_for_unpriced_model(env):
 
     service = env.get_service(PlanningService)
 
+    env.get_service(ILlmClient).get_completion.return_value = completion_response(
+        "# Plan content"
+    )
     service.generate_plan(user_message="test", turn_dir="turns/01")
 
     calls = [call[0][0] for call in mock_ui.display_message.call_args_list]
@@ -729,6 +765,9 @@ def test_generate_plan_shows_recorded_zero_cost_for_free_model(env):
 
     service = env.get_service(PlanningService)
 
+    env.get_service(ILlmClient).get_completion.return_value = completion_response(
+        "# Plan content"
+    )
     service.generate_plan(user_message="test", turn_dir="turns/01")
 
     calls = [call[0][0] for call in mock_ui.display_message.call_args_list]

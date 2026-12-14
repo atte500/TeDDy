@@ -26,6 +26,14 @@ def test_session_orchestrator_validation_failure_read_already_in_context(
     # Mock LLM to pass preflight check
     mock_llm = POSIXPathMock()
     mock_llm.validate_config.return_value = []
+    mock_llm.get_token_count.return_value = 50
+    mock_llm.get_context_window.return_value = 128000
+    mock_llm.get_completion_cost.return_value = 0.01
+    mock_choice = POSIXPathMock()
+    mock_choice.message.content = "# Corrected Plan\n- **Status:** Green"
+    mock_response = POSIXPathMock()
+    mock_response.choices = [mock_choice]
+    mock_llm.get_completion.return_value = mock_response
     container.register(ILlmClient, instance=mock_llm)
 
     # Resolve the use case which is mapped to SessionOrchestrator in container.py
