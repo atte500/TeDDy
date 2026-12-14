@@ -425,3 +425,91 @@ def test_a_retry_does_not_reset_the_elapsed_anchor() -> None:
     # actual wait rather than restarting at the retry notice.
     assert len(factory.created) == 1
     assert live.render() == f"{SPINNER_FRAMES[1]} (1m30s) {NEXT_LABEL}"
+
+
+def test_suspend_erases_the_open_region_and_releases_its_hook() -> None:
+    indicator, factory, hooks = _begun_wait()
+    live = factory.created[0]
+    during = len(hooks.registered)
+
+    # Act
+    indicator.suspend()
+
+    # Assert: the region is erased under the same claim the teardown uses, so a
+    # durable write after this lands on a clean line.
+    assert during == 1
+    assert live.stop_count == 1
+    assert hooks.registered == []
+
+
+def test_resume_redraws_from_the_original_anchor() -> None:
+    indicator, factory, clock = _begun_timed_wait()
+
+    clock.advance(12)
+    indicator.suspend()
+
+    # Act
+    indicator.resume()
+
+    # Assert: a fresh region opens from the stored label and the anchor the wait
+    # started with, so the elapsed field keeps growing across the write.
+    assert len(factory.created) == 2
+    resumed = factory.created[1]
+    assert resumed.start_count == 1
+    assert resumed.render() == f"{SPINNER_FRAMES[0]} (12s) {LABEL}"
+
+
+def test_end_while_suspended_leaves_nothing_to_resume() -> None:
+    indicator, factory, hooks = _begun_wait()
+    live = factory.created[0]
+
+    indicator.suspend()
+    indicator.end()
+    indicator.resume()
+
+    # Assert: the wait ended while suspended, so no region redraws and the
+    # already-erased region is never stopped twice.
+    assert len(factory.created) == 1
+    assert live.stop_count == 1
+    assert hooks.registered == []
+
+
+def test_suspend_with_no_open_region_is_a_noop() -> None:
+    indicator, factory, hooks = _indicator(_terminal_console())
+
+    # Act
+    indicator.suspend()
+    indicator.resume()
+
+    # Assert: nothing was open, so nothing is erased, redrawn, or left hooked.
+    assert factory.created == []
+    assert hooks.registered == []
+
+
+def test_begin_while_suspended_supersedes_the_interrupted_wait() -> None:
+    indicator, factory, hooks = _begun_wait()
+
+    indicator.suspend()
+    indicator.begin(NEXT_LABEL)
+    indicator.resume()
+
+    # Assert: a new wait opened and the stale suspended flag cannot redraw a
+    # third region.
+    assert len(factory.created) == 2
+    restored = factory.created[1]
+    assert restored.start_count == 1
+    assert restored.render().endswith(NEXT_LABEL)
+    assert len(hooks.registered) == 1
+
+
+def test_a_failing_stop_during_suspend_never_breaks_the_write(caplog) -> None:
+    indicator, hooks = _failing_indicator("stop")
+    indicator.begin(LABEL)
+
+    # Act / Assert: suspend runs on the durable-write path, so a broken terminal
+    # must not abort the display of a message.
+    with caplog.at_level(logging.DEBUG):
+        indicator.suspend()
+
+    assert "terminal went away" in caplog.text
+    assert hooks.registered == []

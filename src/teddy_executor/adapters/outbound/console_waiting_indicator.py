@@ -190,6 +190,9 @@ class WaitingIndicator:
         self._message = ""
         self._frame = 0
         self._started_at = 0.0
+        # A durable write between ``suspend`` and ``resume`` leaves the region
+        # erased; the flag is what tells ``resume`` to redraw it.
+        self._suspended = False
         # Teardown is reachable from the worker's ``finally`` and from the
         # thread that receives a quit, so ownership transfers under this lock.
         self._lock = threading.Lock()
@@ -201,11 +204,44 @@ class WaitingIndicator:
         """Open the region, or replace its label when one is already open."""
         if not self._console.is_terminal:
             return
+        # A new wait supersedes any interrupted one, so a suspended wait cannot
+        # redraw a region after the caller has moved on.
+        self._suspended = False
         self._message = message
         if self._live is not None:
             return
         self._frame = 0
         self._started_at = self._monotonic()
+        self._open_region()
+
+    def suspend(self) -> None:
+        """Erase the region so a durable write owns a clean line.
+
+        The exit hook goes with the region, so a process exit during the write
+        finds nothing to stop. The elapsed anchor is deliberately untouched:
+        one wait spans the write, so the delay keeps counting from the start.
+        """
+        if self._release() is not None:
+            self._suspended = True
+
+    def resume(self) -> None:
+        """Redraw the region a ``suspend`` erased, from the same anchor."""
+        if not self._suspended:
+            return
+        self._suspended = False
+        self._open_region()
+
+    def end(self) -> None:
+        """Erase the region; a no-op when no region is open."""
+        # Cleared before the guard: a suspended region still ends the wait, and
+        # a later ``resume`` must not reopen what the caller closed.
+        self._suspended = False
+        if self._live is None:
+            return
+        self._teardown()
+
+    def _open_region(self) -> None:
+        """Draw one region from the stored label and elapsed anchor."""
         try:
             live = self._live_factory(presentation_console(self._console), self._render)
             self._live = live
@@ -218,12 +254,6 @@ class WaitingIndicator:
             logger.warning("The waiting indicator could not start: %s", error)
             self._live = None
             self._exit_hooks.unregister(self._teardown_hook)
-
-    def end(self) -> None:
-        """Erase the region; a no-op when no region is open."""
-        if self._live is None:
-            return
-        self._teardown()
 
     def _render(self) -> Text:
         """Return the transient line, advancing one frame per refresh."""
@@ -247,11 +277,19 @@ class WaitingIndicator:
 
     def _teardown(self) -> None:
         """Release the region and the exit hook that guards it."""
+        self._release()
+
+    def _release(self) -> ILiveRegion | None:
+        """Claim the open region, release its hook, and stop it.
+
+        Returns the released region, or ``None`` when none was open, so a caller
+        can distinguish a real erase from a no-op. The lock covers the claim
+        only: holding it across ``stop`` would let a worker frozen inside a
+        terminal write block the exit hook at shutdown.
+        """
         live = self._claim_live()
         if live is None:
-            return
-        # The lock covers the claim only: holding it across ``stop`` would let a
-        # worker frozen inside a terminal write block the exit hook at shutdown.
+            return None
         self._exit_hooks.unregister(self._teardown_hook)
         try:
             live.stop()
@@ -259,3 +297,4 @@ class WaitingIndicator:
             # Teardown runs in a ``finally`` on the worker thread, so raising
             # here would corrupt the error that ended the wait.
             logger.warning("The waiting indicator could not stop cleanly: %s", error)
+        return live
