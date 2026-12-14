@@ -1,9 +1,9 @@
 # Slice: Suspend/Resume the Waiting Region Around Durable Writes
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None
 - **Depends On:** None
 - **Specs:** None
-- **Prototype:** `spikes/debug/retry-notice-fuses-with-waiting-line/` (screen MRE + suspending replica)
+- **Prototype:** None — retired; the sandbox replica and screen MRE landed as production code and its tests.
 - **Component Docs:** [WaitingIndicator](../../architecture/adapters/outbound/console_waiting_indicator.md), [ConsoleInteractor](../../architecture/adapters/outbound/console_interactor.md)
 - **Scope Slug:** `waiting-suspend`
 
