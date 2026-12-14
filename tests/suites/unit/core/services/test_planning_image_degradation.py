@@ -279,3 +279,35 @@ def test_only_the_recorded_digest_is_degraded_leaving_a_different_image(
     assert image_reference_line(recorded) not in sent_text
     assert image_reference_line(fresh) in sent_text
     assert len([part for part in parts if part.get("type") == "image_url"]) == 1
+
+
+def test_an_image_rejected_turn_renders_telemetry_once(  # noqa: PLR0913 - one fixture per arranged dependency
+    service,
+    fake_llm_client,
+    mock_context_service,
+    mock_fs,
+    mock_prompt_manager,
+    mock_user_interactor,
+):
+    meta = {"cumulative_cost": 0.0, "model_override": MODEL}
+    _, attachment = _arrange(mock_context_service, mock_fs, mock_prompt_manager, meta)
+    cause = RuntimeError("No endpoints found that support image input")
+    fake_llm_client.enqueue_error(
+        ImageRejectionCandidateError(MODEL, [attachment.digest], cause)
+    )
+
+    service.generate_plan(
+        user_message="describe it", turn_dir=TURN_DIR, context_files={}
+    )
+
+    # Both completions belong to one turn, so its telemetry block announces the
+    # turn once: the degraded retry continues the request instead of starting a
+    # new one. The `Model:` line is the block's first line and appears in no
+    # other message this turn emits, so counting it counts rendered blocks.
+    assert len(fake_llm_client.completion_calls) == 2
+    telemetry = [
+        call.args[0]
+        for call in mock_user_interactor.display_message.call_args_list
+        if "Model:" in call.args[0]
+    ]
+    assert len(telemetry) == 1

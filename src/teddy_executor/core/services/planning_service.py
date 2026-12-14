@@ -208,6 +208,7 @@ class PlanningService(IPlanningUseCase):
         agent_name: str,
         hold_wait: bool = False,
         attachments: Sequence[ImageAttachment] = (),
+        display_telemetry: bool = True,
     ) -> tuple[Any, int, str, float]:
         """Perform every blocking planning call on the interruptible worker.
 
@@ -228,7 +229,7 @@ class PlanningService(IPlanningUseCase):
         )
         token_count = correct_image_token_total(token_count, model, attachments)
 
-        if self._user_interactor:
+        if self._user_interactor and display_telemetry:
             self._display_telemetry(meta, token_count, model)
 
         self._check_context_budget(token_count, model)
@@ -252,6 +253,7 @@ class PlanningService(IPlanningUseCase):
         agent_name: str,
         hold_wait: bool = False,
         attachments: Sequence[ImageAttachment] = (),
+        display_telemetry: bool = True,
     ) -> tuple[Any, int, str, float]:
         """Run the planning phase on the worker, erasing the wait on a quit.
 
@@ -271,6 +273,7 @@ class PlanningService(IPlanningUseCase):
                     agent_name=agent_name,
                     hold_wait=hold_wait,
                     attachments=attachments,
+                    display_telemetry=display_telemetry,
                 )
             )
         except KeyboardInterrupt:
@@ -465,8 +468,9 @@ class PlanningService(IPlanningUseCase):
         the request retried once. Only a passing confirmation records the image
         as refused, because the retry clearing the failure proves the image was
         the cause; a still-failing retry proves it was innocent and re-raises the
-        original, translated failure. The returned context is the one actually
-        sent.
+        original, translated failure. Only the first attempt announces the turn,
+        so a degraded retry never re-renders the telemetry block. The returned
+        context is the one actually sent.
         """
         full_context = f"{context.header}\n{context.content}"
 
@@ -509,6 +513,7 @@ class PlanningService(IPlanningUseCase):
                         agent_name=agent_name,
                         hold_wait=hold_wait,
                         attachments=context.attachments,
+                        display_telemetry=False,
                     )
                 )
             except (ImageRejectionCandidateError, LlmApiError, ConfigurationError):
