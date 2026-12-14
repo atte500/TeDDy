@@ -19,6 +19,7 @@ read:
 
 plan:
   max_lines: 1500                   # Caps plan lines included in the LLM context window.
+  # max_retries: 3                  # Empty-content plan retries after the first attempt (0 = never regenerate). Independent of llm.max_retries, which stays the provider client's transport-retry knob.
 
 context:
   max_depth: 3                      # Max project tree depth.

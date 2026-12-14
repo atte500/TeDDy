@@ -47,6 +47,8 @@ llm:
   api_base: "http://127.0.0.1:$PORT/v1"
   max_retries: 3
   timeout: 60
+plan:
+  max_retries: 3
 EOF
 
 uv run --project "$REPO_ROOT" teddy start -a developer -m "trigger empty LLM responses"
