@@ -14,6 +14,7 @@ import pytest
 
 from teddy_executor.core.domain.models.project_context import ImageAttachment
 from teddy_executor.core.utils.image_tokens import (
+    FLAT_PER_IMAGE_TOKENS,
     ImageTokenFamily,
     correct_image_token_total,
     estimate_image_tokens,
@@ -103,13 +104,13 @@ def test_text_only_total_is_unchanged():
 
 
 def test_correction_replaces_the_flat_per_image_cost_with_the_estimate():
-    raw = 500 + 85
+    raw = 500 + FLAT_PER_IMAGE_TOKENS
     corrected = correct_image_token_total(raw, "gpt-4o", [_attachment(1024, 1024)])
     assert corrected == 500 + 765
 
 
 def test_correction_scales_with_each_attachment():
-    raw = 500 + 85 * 2
+    raw = 500 + FLAT_PER_IMAGE_TOKENS * 2
     corrected = correct_image_token_total(
         raw, "gpt-4o", [_attachment(1024, 1024), _attachment(1024, 1024)]
     )
@@ -118,6 +119,8 @@ def test_correction_scales_with_each_attachment():
 
 def test_correction_uses_the_resolved_family_estimate():
     corrected = correct_image_token_total(
-        85, "openrouter/~deepseek/deepseek-flash-latest", [_attachment(1024, 1024)]
+        FLAT_PER_IMAGE_TOKENS,
+        "openrouter/~deepseek/deepseek-flash-latest",
+        [_attachment(1024, 1024)],
     )
     assert corrected == 636

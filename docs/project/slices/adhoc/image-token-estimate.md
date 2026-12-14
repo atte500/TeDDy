@@ -73,7 +73,7 @@ And never reports less than the provider could bill
 ## Deliverables
 
 - [x] **Interface** - Define the estimator and family-resolver signatures over dimensions and the model string, with a stated conservative fallback.
-- [ ] **Harness** - Add deterministic image fixtures at known dimensions covering the square tiers, an extreme aspect ratio, a known alias (`openrouter/~deepseek/…`), and an unknown-family model string; encode the Anthropic A4 example and the three documented table rows as regression assertions.
+- [x] **Harness** - Add deterministic image fixtures at known dimensions covering the square tiers, an extreme aspect ratio, a known alias (`openrouter/~deepseek/…`), and an unknown-family model string; encode the Anthropic A4 example and the three documented table rows as regression assertions.
 - [ ] **Core** - Implement the four families and the fallback, wire the estimator into `_count_image_tokens`, and correct the budget total's image contribution so both faces agree.
 - [ ] **Migration** - Update `context_service.md`, `litellm_adapter.md`, and `context-payload-format.md` to describe the family-aware estimate and the provider divergence.
 
@@ -102,6 +102,22 @@ Independent of `url-image-read`, though both benefit from shared image fixtures;
 The contract and its implementation shipped in one step by design: a pure calculator's interface cannot be a separate deliverable without a skeleton return value, and a skeleton `0` would be a forbidden production double that under-reports the spend guard. The Red step was therefore a collection-level `ModuleNotFoundError`, and 29 contract tests (`tests/suites/unit/core/utils/test_image_tokens.py`) now pin the enum members, the resolver's alias/unknown/absent classifications, the four dispatch values (OpenAI 765, Anthropic 1369, DeepSeek 636, Gemini 258 at their anchor geometries), the fallback equalling the most expensive known family across six geometries, and the correction's text-only / single-attachment / multi-attachment / alias cases.
 
 Known gap carried forward: `_count_image_tokens` still buys the flat 85 through `get_token_count`, and `PlanningService` still budgets from the uncorrected total, so the two faces do not yet agree — that is exactly the Core deliverable's scope.
+
+### Harness (delivered)
+
+`tests/harness/setup/image_token_fixtures.py` is the shared fixture surface — pure data, no byte builder:
+
+- `VendorAnchor` — a frozen dataclass pairing a model string, a geometry, the provider's documented token figure, and the source that states it, so each assertion reads as a vendor truth rather than a code-derived oracle.
+- `SQUARE_TIERS` (nine geometries from 200² to 1300²) and `EXTREME_ASPECT_RATIOS` (2048×512, 512×2048, 3000×500) are the values the fixture gate validates for shape; the labeled model strings (`OPENAI_MODEL`, `ANTHROPIC_MODEL`, `GEMINI_MODEL`, the shipped alias `openrouter/~deepseek/deepseek-flash-latest`, and `UNKNOWN_MODEL`) prove alias and fallback resolution.
+- `ANTHROPIC_ANCHORS`, `DEEPSEEK_ANCHORS`, `OPENAI_ANCHORS`, and `GEMINI_ANCHORS` hold the vendor figures transcribed from primary docs; `VENDOR_ANCHORS` concatenates them.
+
+Existing `build_minimal_png(width, height)` already emits bytes at any dimension, so the "known-dimension image fixture" is this geometry+anchor data rather than new byte-building logic — no duplication of `png_fixture.py`.
+
+- **Vendor figures are transcribed, never re-derived.** The anchor suite (`tests/suites/unit/core/utils/test_image_token_vendor_anchors.py`) asserts the estimator reproduces each documented number: Anthropic A4 `(1075,1520)->(924,1307)=1551` and rows `200²->64, 1000²->1296, 1092²->1521`; DeepSeek floor `544²->180`, `1024²->636`, ceiling `1300²->1024`, and a below-floor `100²->180`; OpenAI tiles `512²->255, 1024²->765`, the eight-tile ceiling `2000×768->1445`, and the long-side-clamp `2048×512->765`; Gemini `384²->258, 768²->258, 1024²->1032` and the width-tiling `2048×512->774`. 16 anchors total.
+- **Fixture gate keeps the data honest.** `tests/suites/unit/test_image_token_fixtures_harness.py` (16 cases) asserts the alias resolves to DeepSeek from its token, the unknown name to `FALLBACK`, every square tier is positive and square, every extreme aspect is at least 4:1, and every anchor is well formed with a named source.
+- **The two extreme-aspect anchors pin the edge case the slice named.** Without them the extreme geometries asserted only their own shape; `openai 2048×512->765` and `gemini 2048×512->774` bind them to the tiling ceiling in the Edge Cases section.
+- **`FLAT_PER_IMAGE_TOKENS` is single-sourced.** The correction contract tests import the exported constant instead of re-declaring `85`, so the module and its tests cannot drift.
+- **Gate result:** 32 harness/anchor cases plus the 29 contract cases pass together (61), and the full suite is `3503 passed, 5 skipped`.
 
 ## Verification
 
