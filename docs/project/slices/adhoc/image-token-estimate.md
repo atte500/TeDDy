@@ -1,5 +1,5 @@
 # Slice: Provider-Aware Image Token Estimate
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None (ad-hoc)
 - **Depends On:** None
 - **Specs:** [Context Payload Format](/docs/project/specs/context-payload-format.md)
@@ -72,7 +72,7 @@ And never reports less than the provider could bill
 
 ## Deliverables
 
-- [ ] **Interface** - Define the estimator and family-resolver signatures over dimensions and the model string, with a stated conservative fallback.
+- [x] **Interface** - Define the estimator and family-resolver signatures over dimensions and the model string, with a stated conservative fallback.
 - [ ] **Harness** - Add deterministic image fixtures at known dimensions covering the square tiers, an extreme aspect ratio, a known alias (`openrouter/~deepseek/…`), and an unknown-family model string; encode the Anthropic A4 example and the three documented table rows as regression assertions.
 - [ ] **Core** - Implement the four families and the fallback, wire the estimator into `_count_image_tokens`, and correct the budget total's image contribution so both faces agree.
 - [ ] **Migration** - Update `context_service.md`, `litellm_adapter.md`, and `context-payload-format.md` to describe the family-aware estimate and the provider divergence.
@@ -80,6 +80,7 @@ And never reports less than the provider could bill
 ## Implementation Notes
 De-risked by the `image-token-estimate` prototype (`spikes/prototypes/image-token-estimate/`), which the Harness deliverable should reuse for its fidelity anchors. All four `[Technical]` Key Unknowns are resolved; the slice is unblocked.
 
+- **Full suite was green with the estimator in place.** `make test` reported `3471 passed, 5 skipped` after the pure module and its 29 contract tests landed, so the new seam disturbed no existing surface before any wiring.
 - **Anthropic is patch-based, not ratio-based.** The published `count_image_tokens = ceil(w/28)·ceil(h/28)` after `resized_size(max_edge=1568, max_tokens=1568)` is the whole standard-tier algorithm; `probe_family_and_formula.py` ports it and asserts the doc's own A4 example `(1075,1520)→(924,1307)` and table rows `200²→64, 1000²→1296, 1092²→1521`. Carry those four anchors as regression assertions in the harness. The high-resolution tier (`max_edge=2576, max_tokens=4784`) is opt-in and out of scope; the standard-tier estimate is a lower bound for high-res models.
 - **Budget total is corrected locally.** `litellm.token_counter` charges exactly 85 per `image_url` part for every model and geometry; `get_token_count(messages) − 85·N + Σ family_estimate` preserves the framed text count, so the guardrail path subtracts and replaces in place. `probe_budget_correction.py` proves the marginal is `[85,85,85,85]` and the replacement holds across 64²–2048×512.
 - **Family resolution is an ordered substring match on the model token.** Provider tokens (`deepseek`, `claude`, `anthropic`, `gemini`) precede the bare `gpt`/`openai` tokens so an alias wins over a generic match; an unknown name falls to a geometry-aware `max()` over every known family so a spend guard never under-reports. `o1`/`o3` ride that same fallback.
@@ -87,6 +88,20 @@ De-risked by the `image-token-estimate` prototype (`spikes/prototypes/image-toke
 - **Gemini follows the primary doc.** ≤384² = 258; larger tiled into 768² tiles at 258 each; the tile total is unbounded in the doc, so the tile formula (never a clamp) is the conservative direction.
 
 Independent of `url-image-read`, though both benefit from shared image fixtures; if either ships a dimension-bearing fixture first, the other reuses it.
+
+### Interface (delivered)
+
+`src/teddy_executor/core/utils/image_tokens.py` is the whole seam, pure and adapter-free:
+
+- `ImageTokenFamily` — `Enum` with the four documented families plus `FALLBACK`, so an unknown model is a modeled state rather than a boolean or a `None`.
+- `resolve_image_token_family(model: Optional[str]) -> ImageTokenFamily` — ordered substring scan over the lower-cased model string, provider tokens (`deepseek`, `claude`, `anthropic`, `gemini`) before the bare `gpt`/`chatgpt`/`openai` tokens so an alias wins over a generic match; absent or unrecognized resolves to `FALLBACK`.
+- `estimate_image_tokens(model: Optional[str], width: int, height: int) -> int` — takes the **model string**, not a pre-resolved family, so no call site can resolve the family itself and drift; a native `assert width > 0 and height > 0` enforces the dimension contract (DbC, optimizable under `-O`).
+- `correct_image_token_total(raw_total: int, model: Optional[str], attachments: Sequence[ImageAttachment]) -> int` — returns `raw_total` unchanged for a text-only turn and otherwise `raw_total − 85·N + Σ estimate`, which is the single seam both faces (guardrail total and reviewer per-item figure) must call.
+- `FLAT_PER_IMAGE_TOKENS = 85` is exported so the wiring step and its tests read litellm's measured per-part constant from one source of truth instead of re-declaring it.
+
+The contract and its implementation shipped in one step by design: a pure calculator's interface cannot be a separate deliverable without a skeleton return value, and a skeleton `0` would be a forbidden production double that under-reports the spend guard. The Red step was therefore a collection-level `ModuleNotFoundError`, and 29 contract tests (`tests/suites/unit/core/utils/test_image_tokens.py`) now pin the enum members, the resolver's alias/unknown/absent classifications, the four dispatch values (OpenAI 765, Anthropic 1369, DeepSeek 636, Gemini 258 at their anchor geometries), the fallback equalling the most expensive known family across six geometries, and the correction's text-only / single-attachment / multi-attachment / alias cases.
+
+Known gap carried forward: `_count_image_tokens` still buys the flat 85 through `get_token_count`, and `PlanningService` still budgets from the uncorrected total, so the two faces do not yet agree — that is exactly the Core deliverable's scope.
 
 ## Verification
 
