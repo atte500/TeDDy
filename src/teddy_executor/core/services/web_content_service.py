@@ -13,6 +13,10 @@ from teddy_executor.core.domain.models.exceptions import (
 from teddy_executor.core.ports.outbound.config_service import IConfigService
 from teddy_executor.core.ports.outbound.web_content_cache import IWebContentCache
 from teddy_executor.core.ports.outbound.web_scraper import WebScraper as IWebScraper
+from teddy_executor.core.utils.images import (
+    build_image_attachment,
+    image_reference_line,
+)
 from teddy_executor.core.utils.pdf import cap_extracted_text
 
 logger = logging.getLogger(__name__)
@@ -63,7 +67,8 @@ class WebContentService:
                 stored body is always the full fetched text.
 
         Returns:
-            The URL's body, capped when ``truncate`` is True.
+            The URL's body, capped when ``truncate`` is True, or the one-line
+            reference for a fetched image.
 
         Raises:
             WebContentFetchError: This attempt yielded no content, either because
@@ -79,6 +84,10 @@ class WebContentService:
             self._merge_entries(session_root, {url: record})
         if record.is_failure:
             raise WebContentFetchError(record.failure_reason, url=url)
+        if record.is_image:
+            return image_reference_line(
+                build_image_attachment(url, record.image_payload)
+            )
         body = record.body
         if not truncate:
             return body
@@ -161,17 +170,20 @@ class WebContentService:
 
         A recorded failure is a served outcome, because the session already
         learned why the URL is dead; the fetch surfaces decide separately
-        whether to retry it. A blank body is a miss: an empty block carries no
-        information and the page may extract correctly now, so the record is
-        fetched once more.
+        whether to retry it. A recorded image is likewise served: it carries no
+        text to strip, so it is never re-fetched. A blank body is a miss: an
+        empty block carries no information and the page may extract correctly
+        now, so the record is fetched once more.
         """
-        return not record.is_failure and not record.body.strip()
+        if record.is_failure or record.is_image:
+            return False
+        return not record.body.strip()
 
     def _resolve_fresh(self, url: str) -> CachedWebContent:
         """Resolve one URL, recording a blank extraction as a stated failure.
 
         The scraper port documents that it raises on network and HTTP failures
-        and returns the extracted text otherwise, so that raise surface is
+        and returns a body or image outcome otherwise, so that raise surface is
         expected rather than a defect. One unreachable URL must not abort a
         whole payload, so the failure becomes a record the payload renders as
         ``--- FETCH FAILED: <reason> ---``. An exception whose message states
@@ -190,11 +202,14 @@ class WebContentService:
         the coordinator deliberately tolerates.
         """
         try:
-            body = self._web_scraper.get_content(url)
+            outcome = self._web_scraper.fetch_outcome(url)
         except Exception as exc:  # Documented raise surface of the scraper port.
             reason = str(exc).strip() or type(exc).__name__
             logger.debug("Fetching %s failed; recording the reason: %s", url, reason)
             return CachedWebContent.of_failure(reason)
+        if outcome.is_image:
+            return outcome
+        body = outcome.body
         if not body.strip():
             reason = "the page yielded no extractable text"
             logger.debug(

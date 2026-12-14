@@ -56,14 +56,14 @@ class _ConcurrencyProbeScraper:
         self._in_flight = 0
         self.max_in_flight = 0
 
-    def get_content(self, url: str, **_kwargs: Any) -> str:
+    def fetch_outcome(self, url: str, **_kwargs: Any) -> CachedWebContent:
         with self._lock:
             self._in_flight += 1
             self.max_in_flight = max(self.max_in_flight, self._in_flight)
         self._barrier.wait()
         with self._lock:
             self._in_flight -= 1
-        return self._contents[url]
+        return CachedWebContent.of_body(self._contents[url])
 
 
 def _service(scraper, cache, config=None) -> WebContentService:

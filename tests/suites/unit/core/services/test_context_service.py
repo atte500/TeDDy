@@ -254,12 +254,12 @@ def test_get_context_handles_multiple_urls_with_parallel_fetch(  # noqa: PLR0913
     ]
     mock_web_scraper = container.resolve(IWebScraper)
 
-    def mock_get_content(url: str, **kwargs) -> str:
+    def mock_fetch_outcome(url: str, **kwargs) -> CachedWebContent:
         if "fail" in url:
             raise ConnectionError("Network error")
-        return f"Content for {url}"
+        return CachedWebContent.of_body(f"Content for {url}")
 
-    mock_web_scraper.get_content.side_effect = mock_get_content
+    mock_web_scraper.fetch_outcome.side_effect = mock_fetch_outcome
 
     mock_fs.get_context_paths.return_value = urls
     mock_fs.read_files_in_vault.return_value = {}
@@ -288,7 +288,7 @@ def test_get_context_handles_multiple_urls_with_parallel_fetch(  # noqa: PLR0913
     assert "Content for https://example.com/another" in result.content
 
     # Verify web_scraper was called for each URL exactly once
-    assert mock_web_scraper.get_content.call_count == 3
+    assert mock_web_scraper.fetch_outcome.call_count == 3
 
 
 def test_a_cached_failure_renders_the_recorded_reason(
@@ -667,7 +667,7 @@ def test_get_context_fetches_remote_url_content_via_web_scraper(
     local_content = "# Local Content"
 
     mock_scraper = container.resolve(IWebScraper)
-    mock_scraper.get_content.return_value = scraped_content
+    mock_scraper.fetch_outcome.return_value = CachedWebContent.of_body(scraped_content)
 
     mock_inspector.get_environment_info.return_value = {}
     mock_inspector.get_git_status.return_value = None
@@ -680,7 +680,7 @@ def test_get_context_fetches_remote_url_content_via_web_scraper(
 
     # Assert
     # 1. Scraper should be called for the URL
-    mock_scraper.get_content.assert_called_once_with(url)
+    mock_scraper.fetch_outcome.assert_called_once_with(url)
 
     # 2. Results should contain both contents
     assert scraped_content in result.content

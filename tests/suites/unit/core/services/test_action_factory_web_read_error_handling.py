@@ -45,7 +45,7 @@ def test_web_read_action_propagates_scraper_failure(container: _MockContainer):
     so the dispatcher records an honest FAILURE instead of a success-shaped string.
     """
     mock_scraper = register_mock(container, WebScraper)
-    mock_scraper.get_content.side_effect = RuntimeError("Simulated fetch failure")
+    mock_scraper.fetch_outcome.side_effect = RuntimeError("Simulated fetch failure")
 
     mock_config = register_mock(container, IConfigService)
     mock_config.get_setting.return_value = None

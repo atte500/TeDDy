@@ -386,6 +386,11 @@ class PlanningService(IPlanningUseCase):
         if not context.attachments:
             return full_context
 
+        # ``detail`` is an image-request field, not a completion-level parameter,
+        # so the knob is read only on an image-bearing turn and placed inside the
+        # ``image_url`` object. An unset knob omits the key, keeping the request
+        # shape every existing caller already sends.
+        detail = self._config_service.get_setting("read.image_detail", "")
         content: List[Dict[str, Any]] = [{"type": "text", "text": full_context}]
         for attachment in context.attachments:
             # A URL image's bytes were fetched during assembly and ride on the
@@ -394,12 +399,12 @@ class PlanningService(IPlanningUseCase):
             if data is None:
                 data = self._file_system_manager.read_file_bytes(attachment.path)
             content.append({"type": "text", "text": image_request_label(attachment)})
-            content.append(
-                {
-                    "type": "image_url",
-                    "image_url": {"url": to_data_url(attachment.media_type, data)},
-                }
-            )
+            image_url: Dict[str, Any] = {
+                "url": to_data_url(attachment.media_type, data)
+            }
+            if detail:
+                image_url["detail"] = detail
+            content.append({"type": "image_url", "image_url": image_url})
         return content
 
     def _build_messages(

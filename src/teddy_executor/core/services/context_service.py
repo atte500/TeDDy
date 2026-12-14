@@ -234,11 +234,18 @@ class ContextService(IGetContextUseCase):
         image_attachments = self._read_image_attachments(image_paths)
 
         fetch_failures: Dict[str, str] = {}
+        url_image_data: Dict[str, bytes] = {}
         if urls:
-            bodies, fetch_failures = self._project_outcomes(
-                self._web_content_service.fetch_many(urls, session_root=session_root)
+            bodies, fetch_failures, url_attachments, url_image_data = (
+                self._project_outcomes(
+                    self._web_content_service.fetch_many(
+                        urls, session_root=session_root
+                    )
+                )
             )
             file_contents.update(bodies)
+            image_attachments.update(url_attachments)
+            image_data.update(url_image_data)
 
         content, attachments = self._format_content(
             repo_tree,
@@ -283,6 +290,7 @@ class ContextService(IGetContextUseCase):
             model_name=model_name,
             session_cost=session_cost,
             attachments=attachments,
+            attachment_data=url_image_data,
         )
 
     def _cap_plan_contents(
@@ -332,23 +340,36 @@ class ContextService(IGetContextUseCase):
 
     def _project_outcomes(
         self, outcomes: Mapping[str, CachedWebContent]
-    ) -> tuple[Dict[str, Optional[str]], Dict[str, str]]:
-        """Project fetch outcomes onto a body map and a failure-reason map.
+    ) -> tuple[
+        Dict[str, Optional[str]],
+        Dict[str, str],
+        Dict[str, ImageAttachment],
+        Dict[str, bytes],
+    ]:
+        """Project fetch outcomes onto body, failure, and image maps.
 
         A body outcome contributes its text; a failure outcome contributes no
         body and states its recorded reason, so the section renderer can name the
-        cause instead of implying a mistyped local path. The two maps stay
-        separate so a reason can never be mistaken for fetched content.
+        cause instead of implying a mistyped local path. An image outcome
+        contributes its attachment and raw bytes, so it renders and rides exactly
+        like a local image. The maps stay separate so a body, a reason, and an
+        image can never be mistaken for one another.
         """
         bodies: Dict[str, Optional[str]] = {}
         failures: Dict[str, str] = {}
+        image_attachments: Dict[str, ImageAttachment] = {}
+        image_data: Dict[str, bytes] = {}
         for url, record in outcomes.items():
             if record.is_failure:
                 bodies[url] = None
                 failures[url] = record.failure_reason
+            elif record.is_image:
+                payload = record.image_payload
+                image_attachments[url] = build_image_attachment(url, payload)
+                image_data[url] = payload
             else:
                 bodies[url] = record.body
-        return bodies, failures
+        return bodies, failures, image_attachments, image_data
 
     def _read_pdf_contents(self, pdf_paths: Sequence[str]) -> Dict[str, Optional[str]]:
         """Extract each PDF resource's text layer so no raw bytes are embedded.
