@@ -18,12 +18,16 @@ class WebScraper(Protocol):
             **_kwargs: Optional extraction hints (e.g., include_comments=True).
 
         Returns:
-            The content of the page as a string, verbatim. Capping what a
-            caller receives is the coordinator's job, not the adapter's. An
-            empty string means only that the page was fetched and yielded no
-            extractable text; it never stands in for a fetch that failed.
+            The content of the page as a string, verbatim, or the one-line
+            reference line when the response is an image, so an image read
+            returns text either way. Capping what a caller receives is the
+            coordinator's job, not the adapter's. An empty string means only
+            that the page was fetched and yielded no extractable text; it never
+            stands in for a fetch that failed.
 
         Raises:
+            ImageFormatError: The fetched bytes are a multi-frame GIF, rejected
+                asking for a still frame.
             WebContentFetchError: The URL could not be fetched. The reason
                 leads with the URL host and names the most informative cause:
                 an origin HTTP status, a proxy refusal, a timeout, or a
@@ -53,6 +57,8 @@ class WebScraper(Protocol):
             holding the sniffed media type and raw bytes.
 
         Raises:
+            ImageFormatError: The fetched bytes are a multi-frame GIF, rejected
+                asking for a still frame.
             WebContentFetchError: The URL could not be fetched.
             PdfExtractionError: A fetched PDF payload could not be parsed into
                 its text layer.
