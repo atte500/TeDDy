@@ -212,8 +212,8 @@ The Debugger uses a remote probing workflow to investigate platform-specific or 
 ### What it does
 1. Accepts a `reason` string via `workflow_dispatch`.
 2. Checks out the repository on a CI runner.
-3. Executes `spikes/debug/probe.sh` (the probe script containing diagnostic logic).
-4. Captures output for retrieval via `gh run view --log`.
+3. Executes `spikes/debug/probe.sh` (the probe script writing diagnostics to `spikes/debug/probe_output.txt`).
+4. Uploads `spikes/debug/probe_output.txt` as the `probe-result` workflow artifact.
 
 ### How to create it
 Create `.github/workflows/debug.yml` in your project with the following structure:
@@ -232,17 +232,23 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Run Probe
         run: |
           chmod +x spikes/debug/probe.sh
           ./spikes/debug/probe.sh
+      - name: Upload Probe Output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-result
+          path: spikes/debug/probe_output.txt
 ```
 
 ### How to use it
-1. Create a probe script at `spikes/debug/probe.sh` containing diagnostic logic.
+1. Create a probe script at `spikes/debug/probe.sh` that writes diagnostics to `spikes/debug/probe_output.txt`.
 2. Commit, push, and dispatch via your project's remote probe command (e.g., `just probe "reason for probing"`).
-3. The probe command will: push the probe → trigger the workflow → wait for completion → retrieve logs.
+3. The probe command will: push the probe → trigger the workflow → wait for completion → download and print `spikes/debug/probe_output.txt`.
 
 ### Prerequisites
 - `gh` (GitHub CLI) must be authenticated.

@@ -8,7 +8,7 @@ All rules in this section apply to every turn, independent of which workflow pha
 
 ### Sequential Action Workflow
 
-Actions execute sequentially. If one fails, subsequent actions are skipped. Actions are validated before execution, preventing for example to CREATE and EDIT the same file in one turn. Put uncertain actions (e.g., `EXECUTE` which runs at runtime) last to avoid unnecessary subsequent action skips.
+Actions execute sequentially. If one fails, subsequent actions are skipped unless `Allow Failure: true` is set. Actions are validated before execution, preventing for example to CREATE and EDIT the same file in one turn. Put uncertain actions (e.g., `EXECUTE` which runs at runtime) last to avoid unnecessary subsequent action skips.
 
 ### Workspace & Execution Context
 
@@ -16,11 +16,7 @@ Every EXECUTE action runs in a fresh subshell rooted at the project root (CWD). 
 
 ### Information Gathering Workflow
 
-Reason from first principles: verify premises, diagnoses, and claims against primary code or runtime evidence rather than accepting conclusions or surface symptoms at face value. If you are missing information critical to your immediate goal, gather it efficiently without getting sidetracked. You can chain multiple discovery actions in one turn. Discover locally via `EXECUTE` (`git grep`) and externally via `RESEARCH`. Never rely on search snippets; always `READ` target URLs. For opaque sources (JavaScript-rendered pages, binary formats) where `READ` fails or yields unusable content, `CREATE` and `EXECUTE` a minimal extraction script to inspect the raw data or API. If static reading leaves behavioral ambiguity, validate assumptions via a minimal experimental spike. Check flags with `[tool] --help` before running complex CLI commands. To read CI logs, use the project's CI logs command for all failed steps or a specific step.
-
-### Visual Evidence
-
-When a question is about what something looks like, produce the evidence and then read it instead of inferring appearance from source. Render or screenshot the artifact through the project's tooling, then `READ` the resulting image, so the answer rests on observed pixels. A model without vision degrades the turn rather than ending it: the entry states that the model cannot inspect images, and the turn continues with the remaining resources.
+Reason from first principles: verify premises, diagnoses, and claims against primary code or runtime evidence rather than accepting conclusions or surface symptoms at face value. If you are missing information critical to your immediate goal, gather it efficiently without getting sidetracked. You can chain multiple discovery actions in one turn. Discover locally via `EXECUTE` (`git grep`) and externally via `RESEARCH`. Never rely on search snippets; always `READ` target URLs. For opaque sources (JavaScript-rendered pages, binary formats) where `READ` fails or yields unusable content, `CREATE` and `EXECUTE` a minimal extraction script to inspect the raw data or API. For visual or rendered-appearance questions, render or screenshot the artifact through the project's tooling and `READ` the resulting image instead of inferring appearance from source. If static reading leaves behavioral ambiguity, validate assumptions via a minimal experimental spike. Check flags with `[tool] --help` before running complex CLI commands. To read CI logs, use the project's CI logs command for all failed steps or a specific step.
 
 ### Version Control
 
@@ -214,8 +210,7 @@ Reads a local file or remote URL. A PDF target, local or remote, returns its ext
 ### `READ`
 - **Resource:** `path/to/file.ext` or `https://example.com/api`
 - **Description:** [Concise summary of what this action does]
-- **Allow Missing:** [true|false] (Optional: Treats an absent local target as an expected skip rather than a validation failure)
-- **Allow Failure:** [true|false] (Optional: Tolerates a runtime fetch failure: the action reports FAILURE naming the reason and the plan continues.)
+- **Allow Missing:** [true|false] (Optional: Skips pre-flight existence validation for a local target, e.g., when created earlier in the same turn)
 ````
 
 ### `EDIT`
@@ -279,7 +274,7 @@ Moves or renames a file or directory. Creates missing destination parents if nee
 - **Source:** `path/to/source.ext`
 - **Destination:** `path/to/destination.ext`
 - **Description:** [Concise summary of what this action does]
-- **Allow Missing:** [true|false] (Optional: Treats an absent source as an expected skip rather than a validation failure)
+- **Allow Missing:** [true|false] (Optional: Skips pre-flight existence validation for the source, e.g., when created earlier in the same turn)
 - **Allow Failure:** [true|false] (Optional: Tolerates a runtime move failure: the action reports FAILURE and the plan continues.)
 ````
 
@@ -292,7 +287,7 @@ Deletes a file or directory.
 - **Path:** `path/to/target.ext`
 - **Recursive:** [true|false] (Optional: Defaults to false; required for non-empty directories)
 - **Description:** [Concise summary of what this action does]
-- **Allow Missing:** [true|false] (Optional: Treats an absent target as an expected skip rather than a validation failure)
+- **Allow Missing:** [true|false] (Optional: Skips pre-flight existence validation for the target, e.g., when created earlier in the same turn)
 - **Allow Failure:** [true|false] (Optional: Tolerates a runtime delete failure: the action reports FAILURE and the plan continues.)
 ````
 
