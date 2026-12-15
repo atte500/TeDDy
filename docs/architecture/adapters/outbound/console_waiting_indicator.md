@@ -77,7 +77,7 @@ None — this is an outbound (driven) adapter.
 
 ### `presentation_console(console) -> Console`
 - **Preconditions:** `console` is any rich console.
-- **Postconditions:** Returns the console the transient line draws on. When `console.file` is a `Tee` mirror, the helper unwraps it through `presentation_stream` and returns a new `Console` over that terminal carrying the original width and height; otherwise it returns `console` itself, so the unmirrored path stays the very object the interactor owns.
+- **Postconditions:** Returns the console the transient line draws on. When `console.file` is a `Tee` mirror, the helper unwraps it through `presentation_stream` and returns a new unsized `Console` over that terminal whose width and height follow the live terminal on every refresh; otherwise it returns `console` itself, so the unmirrored path stays the very object the interactor owns.
 - **Exceptions:** None.
 
 ### `format_elapsed(seconds) -> str`

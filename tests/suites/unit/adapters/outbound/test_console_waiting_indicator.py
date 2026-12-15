@@ -25,6 +25,7 @@ from teddy_executor.adapters.outbound.console_waiting_indicator import (
     WaitingIndicator,
     create_live,
     format_elapsed,
+    presentation_console,
 )
 from teddy_executor.core.utils.io import Tee
 
@@ -513,3 +514,29 @@ def test_a_failing_stop_during_suspend_never_breaks_the_write(caplog) -> None:
 
     assert "terminal went away" in caplog.text
     assert hooks.registered == []
+
+
+def test_the_derived_console_follows_a_mid_wait_narrowing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange: no sizing variables at construction, so rich leaves the derived
+    # console unpinned and re-reads the terminal on every refresh.
+    monkeypatch.delenv("COLUMNS", raising=False)
+    monkeypatch.delenv("LINES", raising=False)
+    monkeypatch.setenv("TERM", "xterm-256color")
+    terminal = sys.stderr
+    with Tee(io.StringIO()):
+        console = Console(stderr=True, force_terminal=True, width=80, height=25)
+        surface = presentation_console(console)
+
+        # Act: the terminal narrows after the wait opened.
+        monkeypatch.setenv("COLUMNS", "28")
+        monkeypatch.setenv("LINES", "10")
+
+        # Assert: the drawing console tracks the live terminal instead of the
+        # snapshot the injected console carried when the region opened, so rich
+        # wraps and erases the frame at the new width.
+        assert surface is not console
+        assert surface.file is terminal
+        assert surface.width == 28 - surface.legacy_windows
+        assert surface.height == 10

@@ -159,13 +159,16 @@ def presentation_console(console: Console) -> Console:
     ``history.log``. The region therefore draws on the terminal behind that
     mirror, while the banner, the telemetry, and the retry notices keep writing
     through the console the adapter owns. An unmirrored console is returned
-    unchanged, so a run without a ``Tee`` stays byte-identical.
+    unchanged, so a run without a ``Tee`` stays byte-identical. The derived
+    console is left unsized on purpose: rich re-reads the terminal size on
+    every refresh, so the region follows a mid-wait resize instead of keeping
+    the width captured when it opened.
     """
     stream = console.file
     terminal = presentation_stream(stream)
     if terminal is stream:
         return console
-    return Console(file=terminal, width=console.width, height=console.height)
+    return Console(file=terminal)
 
 
 class WaitingIndicator:
