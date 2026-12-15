@@ -19,7 +19,7 @@ read:
 
 plan:
   max_lines: 1500                   # Caps plan lines included in the LLM context window.
-  # max_retries: 3                  # Empty-content plan retries after the first attempt (0 = never regenerate). Independent of llm.max_retries, which stays the provider client's transport-retry knob.
+  max_retries: 3                    # Empty-content plan retries after the first attempt.
 
 context:
   max_depth: 3                      # Max project tree depth.
@@ -33,8 +33,8 @@ checks:
   templates: true                   # Warn when local docs/templates/ differ from bundled defaults.
   update: true                      # Warn when a newer TeDDy release is available on PyPI.
 
-# update:
-#   index_url: ""                   # Override the PyPI JSON endpoint for the update check (a fork's index or a static version.json); empty uses official PyPI.
+update:
+  index_url: ""                     # Override the PyPI JSON endpoint for the update check (a fork's index or a static version.json); empty uses official PyPI.
 
 yolo_default: false                 # When true, skips the plan review by default; overridden per-command by -n / --no-yolo.
 
