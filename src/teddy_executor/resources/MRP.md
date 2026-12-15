@@ -204,7 +204,7 @@ Creates a new file; never a directory. Creates missing destination parents if ne
 
 ### `READ`
 
-Reads a local file or remote URL. A PDF target, local or remote, returns its extracted text layer. An image target returns a one-line reference naming its media type, dimensions, size, and digest, and the image is attached directly after a label naming it.
+Reads a local file or remote URL. A PDF target, local or remote, returns its extracted text layer. An image target attaches the image; a model that cannot inspect images reports that it is not shown.
 
 ````markdown
 ### `READ`
