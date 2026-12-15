@@ -10,6 +10,7 @@ from tests.harness.setup.mocking import (
 
 @pytest.fixture
 def mock_config(container):
+    from teddy_executor.core.domain.models.config_schema import DEFAULT_APP_CONFIG
     from teddy_executor.core.ports.outbound import IConfigService
 
     mock = register_mock(container, IConfigService)
@@ -17,6 +18,7 @@ def mock_config(container):
         "llm.api_key": "sk-test-key",  # pragma: allowlist secret
         "llm.model": "gpt-4o",
         "llm": {},
+        "plan.max_retries": DEFAULT_APP_CONFIG.plan.max_retries,
     }.get(key, default)
     return mock
 

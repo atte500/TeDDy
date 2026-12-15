@@ -241,14 +241,18 @@ class TestEnvironment(RealAdapterMixin):
         mock.get_token_usage.return_value = TokenUsage()
 
     def _apply_config_defaults(self, mock: Any) -> None:
+        from teddy_executor.core.domain.models.config_schema import DEFAULT_APP_CONFIG
+
         mock.get_config_path.return_value = ".teddy/config.yaml"
 
         # The harness mock pins `editor` to the "disabled" sentinel so that
         # preflight editor validation is inert for CLI-driving tests (it never
-        # prompts). Every other key mirrors IConfigService.get_setting by
-        # returning the caller-supplied default. Tests that exercise editor
-        # behaviour override this explicitly (e.g. the `_configure_editor`
-        # get_setting.side_effect helper).
+        # prompts). `plan.max_retries` answers the schema default so a planning
+        # turn never reads None for the declared retry bound. Every other key
+        # mirrors IConfigService.get_setting by returning the caller-supplied
+        # default. Tests that exercise editor behaviour override this
+        # explicitly (e.g. the `_configure_editor` get_setting.side_effect
+        # helper).
         def _get_setting(key: str, default: Any = None) -> Any:
             if key == "editor":
                 return "disabled"
@@ -257,6 +261,8 @@ class TestEnvironment(RealAdapterMixin):
                 # test opts into a TTY via with_tty(True); otherwise the
                 # interactive key prompt would consume the test's piped input.
                 return "sk-test-key"  # pragma: allowlist secret
+            if key == "plan.max_retries":
+                return DEFAULT_APP_CONFIG.plan.max_retries
             return default
 
         mock.get_setting.side_effect = _get_setting

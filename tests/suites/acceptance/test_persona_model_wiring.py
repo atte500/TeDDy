@@ -15,6 +15,7 @@ from tests.harness.drivers.cli_adapter import CliTestAdapter
 from tests.harness.drivers.plan_builder import MarkdownPlanBuilder
 from tests.harness.setup.test_environment import TestEnvironment
 from tests.suites.acceptance.helpers import mock_response, setup_project
+from teddy_executor.core.domain.models.config_schema import DEFAULT_APP_CONFIG
 from teddy_executor.core.ports.outbound import IConfigService, ILlmClient
 
 PERSONA_MODEL = "anthropic/claude-sonnet-4-5"
@@ -34,6 +35,8 @@ def _configure_persona_config(env) -> None:
             return "sk-test-key"  # pragma: allowlist secret
         if key == "editor":
             return "disabled"
+        if key == "plan.max_retries":
+            return DEFAULT_APP_CONFIG.plan.max_retries
         return default
 
     config.get_setting.side_effect = _get_setting

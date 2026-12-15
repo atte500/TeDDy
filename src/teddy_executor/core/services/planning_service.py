@@ -291,8 +291,7 @@ class PlanningService(IPlanningUseCase):
         hold_wait: bool = False,
     ) -> tuple[Any, str, float]:
         """Implements retry loop for empty LLM content."""
-        max_retries_val = self._config_service.get_setting("plan.max_retries")
-        max_retries = int(max_retries_val) if max_retries_val is not None else 3
+        max_retries = int(self._config_service.get_setting("plan.max_retries"))
         max_attempts = max_retries + 1
         response = None
         plan_content = ""
