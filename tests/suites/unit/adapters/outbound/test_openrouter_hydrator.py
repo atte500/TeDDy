@@ -152,18 +152,8 @@ def test_hydrator_handles_string_typed_pricing(httpserver: Any):
     assert metadata is None
 
 
-class TestPersistentRegistryCache:
-    """Logic: persistent registry cache behind the injected cache_path.
-
-    Payload {version, fetched_at_epoch, models}; TTL 7 days default via
-    IConfigService (boundary: now - fetched_at_epoch >= ttl is expired);
-    corrupt/missing -> empty -> refetch; atomic writes (no .tmp
-    residue); network fetch only on miss/expiry. cache_path=None
-    preserves the legacy network-only behavior.
-    """
-
-    MODEL_ID = "deepseek/deepseek-v4-flash"
-    DEFAULT_TTL_SECONDS = 7 * 24 * 3600
+class _RegistryCacheTestBase:
+    """Shared cache fixtures and hydrator factory for registry-cache test classes."""
 
     @pytest.fixture
     def cache(self):
@@ -182,6 +172,20 @@ class TestPersistentRegistryCache:
         )
         hydrator.API_URL = httpserver.url_for("/api/v1/models")
         return hydrator
+
+
+class TestPersistentRegistryCache(_RegistryCacheTestBase):
+    """Logic: persistent registry cache behind the injected cache_path.
+
+    Payload {version, fetched_at_epoch, models}; TTL 7 days default via
+    IConfigService (boundary: now - fetched_at_epoch >= ttl is expired);
+    corrupt/missing -> empty -> refetch; atomic writes (no .tmp
+    residue); network fetch only on miss/expiry. cache_path=None
+    preserves the legacy network-only behavior.
+    """
+
+    MODEL_ID = "deepseek/deepseek-v4-flash"
+    DEFAULT_TTL_SECONDS = 7 * 24 * 3600
 
     def test_fresh_cache_served_without_network(self, cache, config, httpserver):
         cache.write_fresh(OPENROUTER_MODELS_RESPONSE["data"])
@@ -339,30 +343,12 @@ def test_hydrator_returns_none_for_non_numeric_cache_rate(httpserver: Any):
     assert metadata is None
 
 
-class TestRefetchOnCacheMiss:
+class TestRefetchOnCacheMiss(_RegistryCacheTestBase):
     """A within-TTL cache lacking the requested model refetches the network once."""
 
     MODEL_ID = "deepseek/deepseek-v4-flash"
     ABSENT_MODEL_ID = "fresh/new-model"
     STALE_CATALOG = [{"id": "other/model", "context_length": 1000, "pricing": {}}]
-
-    @pytest.fixture
-    def cache(self):
-        with FakeRegistryCache() as fake:
-            yield fake
-
-    @pytest.fixture
-    def config(self):
-        config = POSIXPathMock(spec=IConfigService)
-        config.get_setting.return_value = None
-        return config
-
-    def _hydrator(self, cache, config, httpserver):
-        hydrator = OpenRouterMetadataHydrator(
-            cache_path=cache.cache_path, config_service=config
-        )
-        hydrator.API_URL = httpserver.url_for("/api/v1/models")
-        return hydrator
 
     def test_fresh_cache_miss_refetches_and_resolves(self, cache, config, httpserver):
         cache.write_fresh(self.STALE_CATALOG)
