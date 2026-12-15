@@ -1,45 +1,31 @@
-import os
-import tempfile
+"""Coverage for the ``m`` (message) branch of ``confirm_action``.
 
-import pytest
-from unittest.mock import MagicMock, patch
-from teddy_executor.adapters.outbound.console_interactor import ConsoleInteractorAdapter
+Pressing ``m`` at the approval prompt opens the editor for a free-text
+instruction and re-prompts. The captured text rides back with the approval, so
+the caller can fold the user's note into the pending action.
+"""
+
+from teddy_executor.adapters.outbound.console_interactor import (
+    ConsoleInteractorAdapter,
+)
 from teddy_executor.core.domain.models.plan import ActionData
+from tests.harness.setup.mocking import POSIXPathMock
 
 
-@pytest.mark.skip(reason="m support not yet implemented in this slice")
-def test_confirm_action_supports_m_for_message(monkeypatch):
-    # Ensure no environment pollution affects this test
-    monkeypatch.delenv("TEDDY_TEST_MOCK_EDITOR_OUTPUT", raising=False)
+def test_confirm_action_captures_message_on_m_then_approves(mock_env, monkeypatch):
+    """Pressing ``m`` captures the editor text, re-prompts, then approves."""
+    # The editor seam returns authored text without launching a real editor.
+    monkeypatch.setenv("TEDDY_TEST_MOCK_EDITOR_OUTPUT", "New user instruction")
+    config = POSIXPathMock()
+    config.get_setting.return_value = None
+    interactor = ConsoleInteractorAdapter(system_env=mock_env, config_service=config)
+    action = ActionData(type="execute", params={})
 
-    # Setup
-    mock_env = MagicMock()
-    # Mock system_env to avoid real IO
-    mock_env.create_temp_file.return_value = os.path.join(
-        tempfile.gettempdir(), "fake.md"
-    )
-    mock_env.get_env.return_value = "nano"
+    # First the user asks to add a message, then approves the action.
+    responses = iter(["m", "y"])
+    monkeypatch.setattr("typer.prompt", lambda *_args, **_kwargs: next(responses))
 
-    interactor = ConsoleInteractorAdapter(mock_env, MagicMock())
-    action = ActionData(type="EXECUTE", params={}, description="test")
+    approved, message = interactor.confirm_action(action, "Approve?")
 
-    # Mock typer.prompt to simulate user entering 'm' then 'y'
-    # First prompt: 'm' (to add message)
-    # Second prompt: 'y' (to approve after message added)
-    prompts = iter(["m", "y"])
-    monkeypatch.setattr("typer.prompt", lambda _, **__: next(prompts))
-
-    # Mock editor content reading
-    # We need to mock 'open' to simulate reading the message from the temp file
-    mock_open = MagicMock()
-    mock_open.return_value.__enter__.return_value.read.return_value = (
-        "New user instruction"
-    )
-
-    with patch("builtins.open", mock_open):
-        approved, message = interactor.confirm_action(action, "Approve?")
-
-    # Assertions
-    # This should fail initially because 'm' is not handled
     assert approved is True
     assert message == "New user instruction"
