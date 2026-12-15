@@ -85,11 +85,11 @@ A compact index of upcoming, completed, and archived milestones. Detailed requir
 - **Depends On:** None
 - **Specs:** None
 
-### [TUI & UX Enhancements](milestones/04-tui-ux-enhancements.md)
-- **Status:** `COMPLETED`
+### TUI & UX Enhancements
+- **Status:** `ARCHIVED`
 - **Goal:** Enhance interactive TUI visibility and navigation, add MOVE/DELETE actions, and show waiting feedback.
 - **Depends On:** None
-- **Specs:** [interactive-session-workflow](specs/interactive-session-workflow.md)
+- **Specs:** None
 
 ### [Quality Gate & Debt Reconciliation](milestones/05-quality-gate-debt-reconciliation.md)
 - **Status:** `PLANNED`

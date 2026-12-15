@@ -1,7 +1,7 @@
 # Slice: Collapse the Action-Type Registration Surface
 - **Status:** Planned
 - **Milestone:** [Milestone 6: Cross-Cutting Consolidation](/docs/project/milestones/06-cross-cutting-consolidation.md)
-- **Depends On:** [04-11-move-delete-actions](./04-11-move-delete-actions.md), [05-06-action-registration-matrix](./05-06-action-registration-matrix.md)
+- **Depends On:** 04-11-move-delete-actions, [05-06-action-registration-matrix](./05-06-action-registration-matrix.md)
 - **Specs:** [Plan Format](/docs/project/specs/plan-format.md), [Plan Format Validation](/docs/project/specs/plan-format-validation.md)
 - **Prototype:** None
 - **Component Docs:** [MarkdownPlanParser](/docs/architecture/core/services/markdown_plan_parser.md), [ActionFactory](/docs/architecture/core/services/action_factory.md), [PlanValidator](/docs/architecture/core/services/plan_validator.md), `MarkdownPlanBuilder`
