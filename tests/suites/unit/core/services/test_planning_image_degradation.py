@@ -193,7 +193,7 @@ def test_a_candidate_strips_the_image_retries_and_records_the_digest(
     assert image_reference_line(attachment) not in input_writes[-1][0][1]
 
 
-def test_a_failed_confirmation_re_raises_the_translated_original(
+def test_a_failed_confirmation_surfaces_its_own_failure(
     service,
     fake_llm_client,
     mock_context_service,
@@ -203,18 +203,21 @@ def test_a_failed_confirmation_re_raises_the_translated_original(
     meta = {"cumulative_cost": 0.0, "model_override": MODEL}
     _, attachment = _arrange(mock_context_service, mock_fs, mock_prompt_manager, meta)
     cause = RuntimeError("No endpoints found that support image input")
+    retry_error = LlmApiError("confirmation still failed")
     fake_llm_client.enqueue_error(
         ImageRejectionCandidateError(MODEL, [attachment.digest], cause)
     )
-    fake_llm_client.enqueue_error(LlmApiError("confirmation still failed"))
+    fake_llm_client.enqueue_error(retry_error)
 
     with pytest.raises(LlmApiError) as excinfo:
         service.generate_plan(
             user_message="describe it", turn_dir=TURN_DIR, context_files={}
         )
 
-    # The image was innocent, so the original failure is translated and re-raised.
-    assert excinfo.value.__cause__ is cause
+    # The confirmation's own failure surfaces instead of the superseded image
+    # rejection: the retry carried no image, so its fault is reported as itself.
+    assert excinfo.value is retry_error
+    assert excinfo.value.__cause__ is not cause
     assert MODEL not in meta.get("images_unsupported", {})
     assert len(fake_llm_client.completion_calls) == 2
 
@@ -311,3 +314,128 @@ def test_an_image_rejected_turn_renders_telemetry_once(  # noqa: PLR0913 - one f
         if "Model:" in call.args[0]
     ]
     assert len(telemetry) == 1
+
+
+def test_a_rejection_on_the_retry_is_translated_from_its_own_cause(
+    service,
+    fake_llm_client,
+    mock_context_service,
+    mock_fs,
+    mock_prompt_manager,
+):
+    png = build_minimal_png(width=4, height=3)
+    first = ImageAttachment(
+        path="artifacts/first.png",
+        media_type="image/png",
+        width=4,
+        height=3,
+        byte_size=len(png),
+        digest="sha256:" + hashlib.sha256(b"first").hexdigest(),
+    )
+    second = ImageAttachment(
+        path="artifacts/second.png",
+        media_type="image/png",
+        width=4,
+        height=3,
+        byte_size=len(png),
+        digest="sha256:" + hashlib.sha256(b"second").hexdigest(),
+    )
+    content = (
+        f"### [first.png](/artifacts/first.png)\n{image_reference_line(first)}\n"
+        f"### [second.png](/artifacts/second.png)\n{image_reference_line(second)}"
+    )
+    mock_context_service.get_context.return_value = ProjectContext(
+        header=HEADER, content=content, attachments=[first, second]
+    )
+    mock_fs.read_file_bytes.return_value = png
+    meta = {"cumulative_cost": 0.0, "model_override": MODEL}
+    mock_prompt_manager.resolve_message.return_value = "describe them"
+    mock_prompt_manager.resolve_agent_metadata.return_value = (
+        "developer",
+        meta,
+        "meta.yaml",
+    )
+    mock_prompt_manager.fetch_system_prompt.return_value = "system-prompt"
+    mock_prompt_manager.log_telemetry.return_value = 0.0
+    first_cause = RuntimeError("first refusal")
+    second_cause = RuntimeError("second refusal")
+    fake_llm_client.enqueue_error(
+        ImageRejectionCandidateError(MODEL, [first.digest], first_cause)
+    )
+    fake_llm_client.enqueue_error(
+        ImageRejectionCandidateError(MODEL, [second.digest], second_cause)
+    )
+
+    with pytest.raises(LlmApiError) as excinfo:
+        service.generate_plan(
+            user_message="describe them", turn_dir=TURN_DIR, context_files={}
+        )
+
+    # The retry still sent the second image, so that rejection's own provider
+    # cause is the real failure and is translated to a domain error.
+    assert str(excinfo.value) == f"LLM Completion failed: {second_cause}"
+    assert excinfo.value.__cause__ is second_cause
+    assert MODEL not in meta.get("images_unsupported", {})
+    assert len(fake_llm_client.completion_calls) == 2
+
+
+def test_an_image_retry_keeps_the_wait_region_open(  # noqa: PLR0913 - one fixture per arranged dependency
+    service,
+    fake_llm_client,
+    mock_context_service,
+    mock_fs,
+    mock_prompt_manager,
+    mock_user_interactor,
+):
+    meta = {"cumulative_cost": 0.0, "model_override": MODEL}
+    _, attachment = _arrange(mock_context_service, mock_fs, mock_prompt_manager, meta)
+    events: list[str] = []
+    mock_user_interactor.begin_waiting.side_effect = lambda _message: events.append(
+        "begin"
+    )
+    mock_user_interactor.end_waiting.side_effect = lambda: events.append("end")
+    cause = RuntimeError("No endpoints found that support image input")
+    fake_llm_client.enqueue_error(
+        ImageRejectionCandidateError(MODEL, [attachment.digest], cause)
+    )
+
+    service.generate_plan(
+        user_message="describe it", turn_dir=TURN_DIR, context_files={}
+    )
+
+    # One wait region spans the image attempt and the text-only retry: the
+    # retry's begin_waiting relabels the open region instead of erasing and
+    # redrawing the spinner, so no end lands between the two begins.
+    assert events == ["begin", "begin", "end"]
+
+
+def test_a_failed_image_retry_closes_the_wait_region(  # noqa: PLR0913 - one fixture per arranged dependency
+    service,
+    fake_llm_client,
+    mock_context_service,
+    mock_fs,
+    mock_prompt_manager,
+    mock_user_interactor,
+):
+    meta = {"cumulative_cost": 0.0, "model_override": MODEL}
+    _, attachment = _arrange(mock_context_service, mock_fs, mock_prompt_manager, meta)
+    events: list[str] = []
+    mock_user_interactor.begin_waiting.side_effect = lambda _message: events.append(
+        "begin"
+    )
+    mock_user_interactor.end_waiting.side_effect = lambda: events.append("end")
+    cause = RuntimeError("No endpoints found that support image input")
+    fake_llm_client.enqueue_error(
+        ImageRejectionCandidateError(MODEL, [attachment.digest], cause)
+    )
+    fake_llm_client.enqueue_error(LlmApiError("confirmation still failed"))
+
+    with pytest.raises(LlmApiError):
+        service.generate_plan(
+            user_message="describe it", turn_dir=TURN_DIR, context_files={}
+        )
+
+    # The kept region never leaks: the retry's close and the fallback guard's
+    # idempotent close erase it before the error propagates.
+    assert events.count("begin") == 2
+    assert events[-1] == "end"

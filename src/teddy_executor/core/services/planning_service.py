@@ -3,7 +3,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 from teddy_executor.core.domain.models import ProjectContext
 from teddy_executor.core.domain.models.exceptions import (
-    ConfigurationError,
     ImageRejectionCandidateError,
 )
 from teddy_executor.core.domain.models.project_context import ImageAttachment
@@ -297,6 +296,7 @@ class PlanningService(IPlanningUseCase):
         plan_content = ""
         turn_cost = 0.0
         completed = False
+        keep_region_for_retry = False
         interactor = self._user_interactor
 
         # One wait spans every attempt, so the indicator neither flickers
@@ -336,21 +336,40 @@ class PlanningService(IPlanningUseCase):
                 raise LlmApiError(
                     f"LLM returned empty plan content after {max_attempts} attempt(s)."
                 )
+        except ImageRejectionCandidateError:
+            # The image fallback retries immediately on this rejection, so the
+            # region stays open: the retry's ``begin_waiting`` only relabels the
+            # open region instead of erasing and redrawing the spinner.
+            keep_region_for_retry = True
+            raise
         finally:
-            self._close_wait(interactor, hold_wait=hold_wait, completed=completed)
+            self._close_wait(
+                interactor,
+                hold_wait=hold_wait,
+                completed=completed,
+                keep_region=keep_region_for_retry,
+            )
 
         return response, plan_content, turn_cost
 
     @staticmethod
-    def _close_wait(interactor: Any, *, hold_wait: bool, completed: bool) -> None:
-        """Erase the wait region unless a successful hold leaves it open.
+    def _close_wait(
+        interactor: Any,
+        *,
+        hold_wait: bool,
+        completed: bool,
+        keep_region: bool = False,
+    ) -> None:
+        """Erase the wait region unless a hold or an image retry owns it.
 
         A held generation that succeeds leaves the region open for the caller to
-        erase once the plan is visible; a raised failure or interrupt leaves
-        ``completed`` false, so the region is erased here before the error
-        propagates.
+        erase once the plan is visible, and a candidate image rejection leaves it
+        open because the fallback retries immediately — so the retry's
+        ``begin_waiting`` only relabels the open region rather than erasing and
+        redrawing the spinner. A raised failure or interrupt leaves ``completed``
+        false, so the region is erased here before the error propagates.
         """
-        if interactor is None or (hold_wait and completed):
+        if interactor is None or keep_region or (hold_wait and completed):
             return
         interactor.end_waiting()
 
@@ -467,8 +486,11 @@ class PlanningService(IPlanningUseCase):
         reason that is not authentication — the named digests are stripped and
         the request retried once. Only a passing confirmation records the image
         as refused, because the retry clearing the failure proves the image was
-        the cause; a still-failing retry proves it was innocent and re-raises the
-        original, translated failure. Only the first attempt announces the turn,
+        the cause; a still-failing retry surfaces its own failure instead of the
+        original cause, so an unrelated fault is reported as itself, and a second
+        rejection is translated from its own provider cause. The first attempt
+        leaves the wait region open across the retry, so the spinner is relabelled
+        instead of erased and redrawn. Only the first attempt announces the turn,
         so a degraded retry never re-renders the telemetry block. The returned
         context is the one actually sent.
         """
@@ -497,31 +519,41 @@ class PlanningService(IPlanningUseCase):
                 )
             )
         except ImageRejectionCandidateError as candidate:
-            full_context, context = self._degrade_image_context(
-                full_context, context, model, candidate.digests
-            )
-            messages = self._prepare_generation_request(
-                turn_path, system_prompt, full_context, context
-            )
             try:
-                response, token_count, plan_content, turn_cost = (
-                    self._run_interruptible_generation(
-                        messages,
-                        model,
-                        meta,
-                        llm_overrides,
-                        agent_name=agent_name,
-                        hold_wait=hold_wait,
-                        attachments=context.attachments,
-                        display_telemetry=False,
-                    )
+                full_context, context = self._degrade_image_context(
+                    full_context, context, model, candidate.digests
                 )
-            except (ImageRejectionCandidateError, LlmApiError, ConfigurationError):
-                # The image was innocent: surface the original provider failure,
-                # translated to a domain-level error, never a raw library type.
-                raise LlmApiError(
-                    f"LLM Completion failed: {candidate.cause}"
-                ) from candidate.cause
+                messages = self._prepare_generation_request(
+                    turn_path, system_prompt, full_context, context
+                )
+                try:
+                    response, token_count, plan_content, turn_cost = (
+                        self._run_interruptible_generation(
+                            messages,
+                            model,
+                            meta,
+                            llm_overrides,
+                            agent_name=agent_name,
+                            hold_wait=hold_wait,
+                            attachments=context.attachments,
+                            display_telemetry=False,
+                        )
+                    )
+                except ImageRejectionCandidateError as second_candidate:
+                    # The retry still sent an image the model refused, so that
+                    # rejection's provider cause is the real failure; translate it
+                    # to a domain error rather than letting a raw library type
+                    # escape.
+                    raise LlmApiError(
+                        f"LLM Completion failed: {second_candidate.cause}"
+                    ) from second_candidate.cause
+            except BaseException:
+                # The first attempt left the wait region open for this retry, so
+                # any failure here must erase it before the error propagates; an
+                # already-closed region makes this a no-op.
+                if self._user_interactor:
+                    self._user_interactor.end_waiting()
+                raise
             self._record_rejected_digests(meta, model, candidate.digests)
 
         return response, token_count, plan_content, turn_cost, context
