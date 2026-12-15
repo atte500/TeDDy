@@ -337,3 +337,65 @@ def test_hydrator_returns_none_for_non_numeric_cache_rate(httpserver: Any):
 
     # Assert
     assert metadata is None
+
+
+class TestRefetchOnCacheMiss:
+    """A within-TTL cache lacking the requested model refetches the network once."""
+
+    MODEL_ID = "deepseek/deepseek-v4-flash"
+    ABSENT_MODEL_ID = "fresh/new-model"
+    STALE_CATALOG = [{"id": "other/model", "context_length": 1000, "pricing": {}}]
+
+    @pytest.fixture
+    def cache(self):
+        with FakeRegistryCache() as fake:
+            yield fake
+
+    @pytest.fixture
+    def config(self):
+        config = POSIXPathMock(spec=IConfigService)
+        config.get_setting.return_value = None
+        return config
+
+    def _hydrator(self, cache, config, httpserver):
+        hydrator = OpenRouterMetadataHydrator(
+            cache_path=cache.cache_path, config_service=config
+        )
+        hydrator.API_URL = httpserver.url_for("/api/v1/models")
+        return hydrator
+
+    def test_fresh_cache_miss_refetches_and_resolves(self, cache, config, httpserver):
+        cache.write_fresh(self.STALE_CATALOG)
+        httpserver.expect_request("/api/v1/models").respond_with_json(
+            OPENROUTER_MODELS_RESPONSE
+        )
+        hydrator = self._hydrator(cache, config, httpserver)
+
+        metadata = hydrator.get_metadata(self.MODEL_ID)
+
+        assert metadata is not None
+        assert metadata["context_window"] == 1048576
+        assert len(httpserver.log) == 1
+        assert cache.read_payload()["models"] == OPENROUTER_MODELS_RESPONSE["data"]
+
+    def test_refetch_is_one_shot_for_genuinely_absent_model(
+        self, cache, config, httpserver
+    ):
+        cache.write_fresh(self.STALE_CATALOG)
+        httpserver.expect_request("/api/v1/models").respond_with_json(
+            OPENROUTER_MODELS_RESPONSE
+        )
+        hydrator = self._hydrator(cache, config, httpserver)
+
+        assert hydrator.get_metadata(self.ABSENT_MODEL_ID) is None
+        assert hydrator.get_metadata(self.ABSENT_MODEL_ID) is None
+        assert len(httpserver.log) == 1
+
+    def test_network_loaded_catalog_does_not_refetch(self, cache, config, httpserver):
+        httpserver.expect_request("/api/v1/models").respond_with_json(
+            OPENROUTER_MODELS_RESPONSE
+        )
+        hydrator = self._hydrator(cache, config, httpserver)
+
+        assert hydrator.get_metadata(self.ABSENT_MODEL_ID) is None
+        assert len(httpserver.log) == 1

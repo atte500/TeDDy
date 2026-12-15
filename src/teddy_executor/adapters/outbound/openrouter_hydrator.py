@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 
 import requests
@@ -33,24 +34,33 @@ class OpenRouterMetadataHydrator(IOpenRouterHydrator):
         config_service: Optional[IConfigService] = None,
     ) -> None:
         self._cached_models: Optional[List[Dict[str, Any]]] = None
+        self._catalog_from_cache = False
+        self._refetch_attempted = False
+        self._refetch_lock = threading.Lock()
         self.cache_path = cache_path
         self.config_service = config_service
 
     def _fetch_models(self) -> List[Dict[str, Any]]:
-        """Fetches the live catalog from OpenRouter with a timeout."""
+        """Returns the catalog from the memo, the persistent cache, or the network."""
         if self._cached_models is not None:
             return self._cached_models
 
         cached = self._load_persistent_cache()
         if cached is not None:
             self._cached_models = cached
+            self._catalog_from_cache = True
             return cached
 
+        return self._fetch_from_network()
+
+    def _fetch_from_network(self) -> List[Dict[str, Any]]:
+        """Fetches the live catalog from OpenRouter, memoizes it, and persists it."""
         try:
             response = requests.get(self.API_URL, timeout=self.TIMEOUT)
             response.raise_for_status()
             data = response.json()
             self._cached_models = data.get("data", [])
+            self._catalog_from_cache = False
             self._persist_cache(self._cached_models)
             return self._cached_models or []
         except (requests.RequestException, ValueError):
@@ -107,34 +117,49 @@ class OpenRouterMetadataHydrator(IOpenRouterHydrator):
             logger.warning("Failed to persist model registry cache", exc_info=True)
 
     def get_metadata(self, model_id: str) -> Optional[Dict[str, Any]]:
-        """
-        Returns metadata for a model, stripping suffixes if necessary.
-        """
-        models = self._fetch_models()
-        if not models:
-            return None
-
-        # Strip openrouter/ prefix if present to match catalog IDs
-        clean_id = model_id.removeprefix("openrouter/")
-
-        # Strip colon-based routing shortcuts (e.g., :nitro, :floor)
-        # OpenRouter appends these to route requests; they must be removed before ID lookup.
-        clean_id = re.sub(r":[^/:]+$", "", clean_id)
-
-        # 1. Try exact match
-        metadata = self._find_model(models, clean_id)
-        if metadata:
+        """Returns metadata for a model, refetching once if a cached catalog misses."""
+        clean_id = self._normalize_model_id(model_id)
+        metadata = self._lookup_metadata(self._fetch_models(), clean_id)
+        if metadata is not None:
             return metadata
 
-        # 2. Try suffix stripping (e.g. -20240525)
-        # Matches patterns like -20240525 or -202405251230
+        if not self._claim_refetch():
+            return None
+
+        refreshed = self._fetch_from_network()
+        if not refreshed:
+            return None
+        return self._lookup_metadata(refreshed, clean_id)
+
+    def _normalize_model_id(self, model_id: str) -> str:
+        """Strips the provider prefix and the trailing routing-shortcut suffix."""
+        clean_id = model_id.removeprefix("openrouter/")
+        return re.sub(r":[^/:]+$", "", clean_id)
+
+    def _lookup_metadata(
+        self, models: List[Dict[str, Any]], clean_id: str
+    ) -> Optional[Dict[str, Any]]:
+        """Finds the model by exact ID, then by a stripped date-suffix ID."""
+        metadata = self._find_model(models, clean_id)
+        if metadata is not None:
+            return metadata
         stripped_id = re.sub(r"-\d{8,12}$", "", clean_id)
         if stripped_id != clean_id:
-            metadata = self._find_model(models, stripped_id)
-            if metadata:
-                return metadata
-
+            return self._find_model(models, stripped_id)
         return None
+
+    def _claim_refetch(self) -> bool:
+        """Claims the one-shot miss-refetch when a stale cache can justify it.
+
+        The claim is atomic, fires at most once per instance, and only when the
+        held catalog came from the persistent cache — a catalog already fetched
+        from the network means the miss is genuine, so a second fetch is wasted.
+        """
+        with self._refetch_lock:
+            if self._refetch_attempted or not self._catalog_from_cache:
+                return False
+            self._refetch_attempted = True
+            return True
 
     def _find_model(
         self, models: List[Dict[str, Any]], model_id: str

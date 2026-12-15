@@ -16,7 +16,8 @@ Implements the adapter-layer `IOpenRouterHydrator` port, resolving live model me
 - **`IOpenRouterHydrator`** (`teddy_executor.adapters.outbound.litellm_adapter`): The adapter-layer protocol this component implements.
 
 ## Class Invariants
-- `catalog_memoized_per_instance`: The first successful catalog load stores the list in `_cached_models`; later calls return it without reading the cache file or the network.
+- `catalog_memoized_per_instance`: The first successful catalog load stores the list in `_cached_models`; later calls reuse it without reading the cache file, and only the single cache-miss refetch can replace it.
+- `refetch_once_on_cache_miss`: A lookup that misses on a catalog served from the persistent cache claims exactly one network refetch and retries under an atomic one-shot flag; a catalog already fetched from the network in this process never refetches.
 - `cache_disabled_by_default`: A `None` `cache_path` keeps the network-only behaviour, so zero-argument construction neither reads nor writes a cache file.
 - `cache_never_fatal`: An unreadable cache is treated as a miss and a persist failure logs a warning; neither propagates.
 - `empty_catalog_never_persisted`: Persistence returns early on an empty catalog, so a failed fetch cannot replace a usable cache with an empty list.
@@ -39,18 +40,18 @@ Implements the adapter-layer `IOpenRouterHydrator` port, resolving live model me
 
 ### `__init__(cache_path: Optional[Path] = None, config_service: Optional[IConfigService] = None) -> None`
 - **Postconditions:** Both dependencies are stored verbatim on the public `cache_path` and `config_service` attributes, with no implicit default, so the composition root supplies the real values.
-- **Postconditions:** `_cached_models` starts as `None`, meaning the catalog has not been loaded.
+- **Postconditions:** `_cached_models` starts as `None`, meaning the catalog has not been loaded; `_catalog_from_cache` and `_refetch_attempted` start `False`, so the one-shot cache-miss refetch is available until it is claimed.
 
 ### `get_metadata(model_id: str) -> Optional[Dict[str, Any]]`
 - **Preconditions:** `model_id` names a model and may carry an `openrouter/` prefix or a trailing colon routing suffix.
-- **Postconditions:** Returns the metadata of the matching catalog entry, or `None` when the catalog is empty, no ID matches, or a pricing value cannot be converted to `float`.
+- **Postconditions:** Returns the metadata of the matching catalog entry, or `None` when no ID matches after at most one cache-miss refetch, the catalog stays empty, or a pricing value cannot be converted to `float`.
 - **Exceptions:** None raised.
 
 ## Model ID resolution
 Two decorations are removed before the lookup: the `openrouter/` provider prefix and a trailing colon routing suffix (`:nitro`, `:floor`, or any other shortcut OpenRouter appends). A miss on the cleaned ID triggers one retry with a trailing eight-to-twelve digit date suffix removed, so a pinned snapshot such as `deepseek/deepseek-v4-flash-20260423` resolves to its catalog base ID.
 
 ## Catalog cache lifecycle
-Catalog resolution walks three sources in order: the in-memory list, then the persistent cache when the entry is within TTL, then a network fetch whose result is persisted. `_resolve_ttl_seconds` reads `llm.registry_cache_ttl_days` through `IConfigService` and falls back to `DEFAULT_TTL_DAYS` when the setting is unset or not an integer. Persistence writes a sibling `.tmp` file and installs it with `os.replace`, so a concurrent reader never observes a partial write.
+Catalog resolution walks three sources in order: the in-memory list, then the persistent cache when the entry is within TTL, then a network fetch whose result is persisted. `_resolve_ttl_seconds` reads `llm.registry_cache_ttl_days` through `IConfigService` and falls back to `DEFAULT_TTL_DAYS` when the setting is unset or not an integer. Persistence writes a sibling `.tmp` file and installs it with `os.replace`, so a concurrent reader never observes a partial write. A lookup that misses against a catalog served from the persistent cache triggers one network refetch and a second lookup before returning `None`, because a within-TTL cache can predate the requested model; when the catalog was already fetched from the network, the miss is genuine and no refetch fires.
 
 ## Failure handling
 An unreadable cache — missing, unparseable, or missing a required key — is debug-logged with its traceback and treated as a cache miss followed by a refetch. A network or payload failure during the fetch collapses to an empty catalog without a log line, so the adapter above observes the failure only as `None`. Persistence failures log a warning and leave the previous cache untouched.
