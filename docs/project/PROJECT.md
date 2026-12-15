@@ -20,7 +20,7 @@ TeDDy's mission is to apply the **UNIX philosophy** to AI development and create
 This section defines the conventions for our project management artifacts.
 
 - **Artifact Lifecycle:** Work flows from `Spec` -> `Milestone` -> `Slice`.
-- **Archiving Policy:** Delete linked spike folders once permanent code and tests land. At each release, delete completed ad-hoc slices, resolved case files, and completed milestones together with their slice files, marking archived milestones `_(archived)_` in the Roadmap without links. Git history serves as the permanent archive.
+- **Archiving Policy:** Delete linked spike folders once permanent code and tests land. At each release, delete completed ad-hoc slices, resolved case files, and completed milestones together with their slice files, marking archived milestones with status `ARCHIVED` in the Roadmap without links. Git history serves as the permanent archive.
 - **Artifact Numbering:** Milestone slices (`MM-NN`) are numbered sequentially within their milestone. Ad-hoc slices (`slices/adhoc/{slice-slug}.md`) and case files (`debugging/{bug-slug}.md`) use descriptive slugs without numeric prefixes.
 - **Spec Organization:** Specification documents live in a single flat directory `docs/project/specs/` and are reserved strictly for **permanent system invariants** — formats, protocols (e.g. the MRP), schemas, and architectural boundaries. Feature goals, requirements, and acceptance criteria belong in Milestone documents (`docs/project/milestones/`), not in specs. There is no ephemeral `specs/features/` lifecycle.
 
@@ -49,7 +49,7 @@ When a repetitive task or multi-step command sequence arises, agents must not ru
 The release process follows these steps:
 1. **Triage:** Determine the scope (patch, minor, major) by reviewing `git log v<last_tag>..HEAD` for conventional commits.
 2. **Release Notes:** Create a new file at `docs/project/releases/v<new_version>.md` summarizing features and fixes from the commit log. Record net user-visible outcomes only. Group related changes under one high-level entry instead of listing commits separately. Omit changes that cancel each other out within the release window.
-3. **Artifact Pruning:** Delete completed ad-hoc slices, resolved case files, and completed milestones together with their slice files, updating finished Roadmap entries to `_(archived)_` without links.
+3. **Artifact Pruning:** Delete completed ad-hoc slices, resolved case files, and completed milestones together with their slice files, updating finished Roadmap entries to status `ARCHIVED` without links.
 4. **Version Bump:** Update the `version` field in `pyproject.toml`. Confirm the README badges still match `pyproject.toml` (the Python requirement and the license); the PyPI version badge is dynamic and needs no update.
 5. **Approval Gate:** Present the proposed release notes, pruned artifacts, and version bump for user review and approval.
 6. **Commit:** Stage changes (including `uv.lock` if it was modified by the version bump build) and commit with `chore(release): bump version to <new_version>`.
@@ -77,10 +77,10 @@ These files live in `docs/templates/` and are created or refreshed by `teddy ini
 
 ## Roadmap
 
-A compact index of upcoming and completed milestones. Detailed requirements, guidelines, and slices live in each milestone document (`docs/project/milestones/`). Entries are ordered by priority (milestone numbers are stable IDs, not execution order); the next milestone is the first planned entry with all dependencies completed, and multiple milestones may be in progress concurrently when their boundaries do not overlap.
+A compact index of upcoming, completed, and archived milestones. Detailed requirements, guidelines, and slices live in each milestone document (`docs/project/milestones/`). Entries are ordered by priority (milestone numbers are stable IDs, not execution order); the next milestone is the first planned entry with all dependencies completed, and multiple milestones may be in progress concurrently when their boundaries do not overlap.
 
-### Foundational Refactors _(archived)_
-- **Status:** `COMPLETED`
+### Foundational Refactors
+- **Status:** `ARCHIVED`
 - **Goal:** Extract prompt blueprints to templates, centralize MRP, and add editor discovery.
 - **Depends On:** None
 - **Specs:** None
