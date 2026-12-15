@@ -42,7 +42,7 @@ def _register_llm(container: Any, max_retries: int = 3) -> POSIXPathMock:
     mock_config = register_mock(container, IConfigService)
     mock_llm = register_mock(container, ILlmClient)
     mock_config.get_setting.side_effect = lambda key, default=None: (
-        max_retries if key in ("llm.max_retries", "plan.max_retries") else default
+        max_retries if key == "plan.max_retries" else default
     )
     mock_llm.get_completion_cost.return_value = 0.0
     return mock_llm

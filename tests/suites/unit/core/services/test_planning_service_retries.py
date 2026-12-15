@@ -17,7 +17,7 @@ def test_planning_service_uses_configured_retries(container: Any) -> None:
     # Configure the mock before resolving the graph, because graph
     # construction builds the tree generator, which reads the config.
     def mock_get_setting(key: str, default: Any = None) -> Any:
-        if key in ("llm.max_retries", "plan.max_retries"):
+        if key == "plan.max_retries":
             return 5
         return default
 
@@ -51,7 +51,7 @@ def test_retry_loop_accumulates_cost_across_billed_attempts(container: Any) -> N
     mock_llm = register_mock(container, ILlmClient)
 
     mock_config.get_setting.side_effect = lambda key, default=None: (
-        3 if key in ("llm.max_retries", "plan.max_retries") else default
+        3 if key == "plan.max_retries" else default
     )
 
     ports = container.resolve(PlanningPorts)
@@ -87,7 +87,7 @@ def test_single_successful_attempt_is_billed_exactly_once(container: Any) -> Non
     mock_llm = register_mock(container, ILlmClient)
 
     mock_config.get_setting.side_effect = lambda key, default=None: (
-        3 if key in ("llm.max_retries", "plan.max_retries") else default
+        3 if key == "plan.max_retries" else default
     )
 
     ports = container.resolve(PlanningPorts)
@@ -129,7 +129,7 @@ def test_an_exhausted_empty_streak_raises_instead_of_returning_an_empty_plan(
 
     # Three retries (the schema default) are exhausted without a plan.
     mock_config.get_setting.side_effect = lambda key, default=None: (
-        3 if key in ("llm.max_retries", "plan.max_retries") else default
+        3 if key == "plan.max_retries" else default
     )
 
     ports = container.resolve(PlanningPorts)

@@ -56,7 +56,6 @@ class TestSystemPromptTokenPropagation:
         # Mock config
         mock_config.get_setting.side_effect = lambda key, default=None: {
             "llm.model": "gpt-4o",
-            "llm.max_retries": 3,
             "plan.max_retries": 3,
         }.get(key, default)
 
