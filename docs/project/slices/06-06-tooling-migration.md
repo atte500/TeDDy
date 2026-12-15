@@ -16,6 +16,7 @@ Move the whole command surface onto `just`, with every recipe delegating to a te
 - **Blast radius is small, and measured:** no `make` invocation exists in `.github/` or `.githooks/`; CI runs `uv run pytest` directly and the post-commit gate is `.githooks/post-commit.py`. Deleting the Makefile therefore breaks no workflow and no hook. What must change with it is the developer interface plus the two documents that declare the bound commands.
 - **Current surface, measured:** `Makefile` and five fragments (`base`, `ci`, `git`, `probe`, `test`) expose six targets — `commit` and `push` in `git.mk`, `ci-watch` and `logs` in `ci.mk`, `probe` in `probe.mk`, `test` in `test.mk` — plus `help` in the root. Three of them (`ci-watch`, `logs`, `probe`) share a `_preflight` prerequisite that survives as a real step in the helper layer.
 - **The defect to fix while moving:** `ci-watch` and `probe` share a registration wait of `RETRY_POLLS` (10) × `RETRY_SLEEP` (2) — about 20 seconds — and on a repository pushing at this rate that window regularly expires before GitHub registers a run that did exist, so the session blocks on a false `no run registered` fail-safe. The migrated helper sizes the wait for an active trunk-based repository, exposes the default as configuration, shares one implementation between both consumers, and pins with a unit test that the fail-safe fires only after the full window expires.
+- **The commit filter misses a queued run (measured 2026-12-15 while shipping v0.3.1):** the wait window is not the only source of the false `no run registered` block. While the release CI run `49571579643` for commit `0c5ef7dd` sat `queued`, `gh run list --commit` and the REST `head_sha` filter both returned zero rows (`total_count: 0`), yet `gh run list --workflow CI` and the workflow-scoped REST listing showed that run with the matching `headSha` immediately; the commit-filtered rows appeared only after the run completed. Discovery must therefore fall back to the workflow-scoped listing matched on `headSha`, because the run exists and only GitHub's commit index lags.
 - **Attribution survives the move:** `make/ci.mk` reads failing job names from the `gh run view --json jobs` payload instead of hardcoding them, resolving the current run and comparing its failing set against the nearest run-bearing ancestor. The helper keeps that contract, which is what lets [05-04](./05-04-ci-gate-split.md) split the workflow without touching the watcher.
 - **The tooling template prescribes the shape:** one recipe per standard command, delegating heavy logic to `scripts/`, because embedded shell and `awk` pipelines break on Windows and cannot be unit-tested. `just` needs no `.PHONY`, loads `.env` in one directive, and turns `just --list` into `help`.
 - **Output bounding is part of the requirement, not polish:** long sweeps today duplicate blocks and truncate their own heredoc tail, and an agent reads the tail to decide whether a command succeeded.
@@ -29,6 +30,15 @@ Move the whole command surface onto `just`, with every recipe delegating to a te
 Given a push whose workflow registers after 40 seconds
 When the ci-watch helper waits for registration
 Then it finds the run and watches it
+And the fail-safe never fires
+```
+
+> As a maintainer, I want a run that GitHub has not commit-indexed yet to still be found.
+
+```gherkin
+Given a run registered for the pushed commit that the commit filter does not return
+When the ci-watch helper waits for registration
+Then it finds the run through the workflow-scoped listing matched on headSha
 And the fail-safe never fires
 ```
 
@@ -61,6 +71,7 @@ Then it names test, commit, push, ci-watch, logs, and probe, each with a descrip
 ## Edge Cases
 - **Fail-safe timing**: If the window is configurable, then the default is sized for an active repository rather than the current 20 seconds, because a too-short window converts a slow registration into a false failure and a too-long one delays every session.
 - **Both consumers**: If the wait is shared, then `probe` uses the same implementation and the same default, because two windows drift and the defect returns in the one nobody watches.
+- **Commit-index lag**: If the commit-filtered lookup returns no rows while a run for the pushed SHA is registered, then discovery falls back to the workflow-scoped listing filtered by `headSha`, because a queued run can predate GitHub's commit index and the run must be found rather than the filter trusted.
 - **Unknown conclusion**: If a run's conclusion is missing, then attribution fails safe by declaring it blocking, because an unread run is not a green run.
 - **Non-blocking failures**: If a job is marked advisory, then its failure never blocks, because [05-04](./05-04-ci-gate-split.md) makes that distinction the point of the split.
 - **Dual surface**: If the `justfile` lands while `Makefile` survives, then two command surfaces exist and agents will call the stale one, so the Makefile and its fragments are deleted in the same commit.
@@ -75,7 +86,7 @@ Then it names test, commit, push, ci-watch, logs, and probe, each with a descrip
 
 ## Impact
 1. `[NEW]` `justfile` — six described recipes (`test`, `commit`, `push`, `ci-watch`, `logs`, `probe`) whose default lists them, each delegating to `scripts/tooling/`.
-2. `[NEW]` `scripts/tooling/ci_watch.py` — run resolution, registration wait, workflow watching, and blocking attribution against the nearest run-bearing ancestor.
+2. `[NEW]` `scripts/tooling/ci_watch.py` — run resolution (commit-filtered first, then the workflow-scoped listing matched on `headSha`), registration wait, workflow watching, and blocking attribution against the nearest run-bearing ancestor.
 3. `[NEW]` `scripts/tooling/ci_logs.py` — failed-step extraction with timestamps, ANSI escapes, and group markers stripped.
 4. `[NEW]` `scripts/tooling/commit.py` and `scripts/tooling/probe.py` — the staged auto-fix commit cycle and the debug-workflow dispatch.
 5. `[NEW]` A shared preflight and output-bounding helper — fail fast on a missing prerequisite, cap what a sweep prints, and never cut a block mid-way.
@@ -110,3 +121,6 @@ Then it names test, commit, push, ci-watch, logs, and probe, each with a descrip
 5. **Zero-install path:**
    In a shell where `just` is not on `PATH`, run `uvx --from rust-just just test`.
    Verify the suite runs.
+6. **Commit-index fallback:**
+   Run the discovery unit test against a recorded payload whose commit-filtered listing is empty and whose workflow-scoped listing names the run.
+   Verify the helper resolves the run instead of blocking.
