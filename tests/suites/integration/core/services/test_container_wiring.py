@@ -128,25 +128,69 @@ def test_composition_root_embeds_a_local_pdf_as_extracted_text(monkeypatch, tmp_
     assert "--- FILE NOT FOUND ---" not in context.content
 
 
-def test_container_shares_one_interactor_across_the_session_funnel(container):
-    """One interactor (and thus one WaitingIndicator) serves the whole funnel.
+def test_container_shares_one_waiting_indicator_across_the_session_funnel(container):
+    """One WaitingIndicator serves the whole funnel through transient interactors.
 
     The planner opens the transient wait; the session orchestrator erases it
-    after the header. Both must reach the SAME adapter, or the erase lands on a
-    closed indicator and the held region leaks under the printed header in
-    production. A single-instance mock in the harness hides a transient scope,
-    so this pins the real composition graph instead.
+    after the header. Both must reach the SAME indicator, or the erase lands on
+    a closed one and the held region leaks under the printed header in
+    production. The interactors stay transient so each resolve snapshots a fresh
+    config view after the editor gate persists the choice.
     """
+    from teddy_executor.adapters.outbound.console_waiting_indicator import (
+        IWaitingIndicator,
+    )
     from teddy_executor.core.domain.models.planning_ports import (
         PlanningPorts,
         SessionPorts,
     )
     from teddy_executor.core.ports.outbound.user_interactor import IUserInteractor
 
-    shared = container.resolve(IUserInteractor)
+    indicator = container.resolve(IWaitingIndicator)
     planning_ui = container.resolve(PlanningPorts).ui
     session_ui = container.resolve(SessionPorts).user_interactor
 
-    assert container.resolve(IUserInteractor) is shared
-    assert planning_ui is shared
-    assert session_ui is shared
+    assert container.resolve(IWaitingIndicator) is indicator
+    assert container.resolve(IUserInteractor) is not container.resolve(IUserInteractor)
+    assert planning_ui is not session_ui
+    assert planning_ui._waiting_indicator is indicator
+    assert session_ui._waiting_indicator is indicator
+
+
+def test_interactor_resolved_after_editor_save_finds_the_saved_editor(
+    monkeypatch, tmp_path
+):
+    """An interactor resolved after the editor gate reads the persisted editor.
+
+    Regression: the interactor was a singleton holding a config snapshot taken
+    during preflight while the editor was still unconfigured, so the response
+    prompt on a first session reported the editor disabled even after the gate
+    saved the choice.
+    """
+    from teddy_executor.core.ports.outbound.system_environment import (
+        ISystemEnvironment,
+    )
+    from teddy_executor.core.ports.outbound.user_interactor import IUserInteractor
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("VISUAL", raising=False)
+    monkeypatch.delenv("EDITOR", raising=False)
+    container = create_container()
+
+    # Preflight resolves an interactor while the editor is unconfigured.
+    pre_save = container.resolve(IUserInteractor)
+    assert pre_save._config_service.get_setting("editor") == ""
+
+    # The editor gate persists the choice through a fresh transient config.
+    container.resolve(IConfigService).set_setting("editor", "nvim")
+
+    stub_env = POSIXPathMock(spec=ISystemEnvironment)
+    stub_env.get_env.side_effect = lambda name: None
+    stub_env.which.side_effect = lambda name: (
+        "/usr/bin/nvim" if name == "nvim" else None
+    )
+    container.register(ISystemEnvironment, instance=stub_env)
+    post_save = container.resolve(IUserInteractor)
+
+    assert post_save._config_service.get_setting("editor") == "nvim"
+    assert post_save._tooling.find_editor() == ["/usr/bin/nvim"]

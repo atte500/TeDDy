@@ -9,6 +9,8 @@ from teddy_executor.core.domain.models.config_schema import DEFAULT_APP_CONFIG
 
 def register_infrastructure(container: punq.Container) -> None:
     """Registers core OS and infrastructure adapters."""
+    from rich.console import Console
+
     from teddy_executor.core.ports.outbound import (
         IConfigService,
         IEnvironmentInspector,
@@ -20,12 +22,18 @@ def register_infrastructure(container: punq.Container) -> None:
         ISystemEnvironment,
         ITimeService,
         IUserInteractor,
+        IWebContentCache,
         IWebScraper,
         IWebSearcher,
     )
     from teddy_executor.adapters.outbound.console_interactor import (
         ConsoleInteractorAdapter,
     )
+    from teddy_executor.adapters.outbound.console_waiting_indicator import (
+        IWaitingIndicator,
+        create_indicator,
+    )
+    from teddy_executor.core.utils.message_renderer import inline_code_theme
     from teddy_executor.adapters.outbound.litellm_adapter import (
         LiteLLMAdapter,
         IOpenRouterHydrator,
@@ -57,7 +65,6 @@ def register_infrastructure(container: punq.Container) -> None:
         WebContentCacheAdapter,
     )
     from teddy_executor.adapters.outbound.web_scraper_adapter import WebScraperAdapter
-    from teddy_executor.core.ports.outbound import IWebContentCache
     from teddy_executor.adapters.outbound.web_searcher_adapter import WebSearcherAdapter
     from teddy_executor.adapters.outbound.yaml_config_adapter import YamlConfigAdapter
 
@@ -127,20 +134,29 @@ def register_infrastructure(container: punq.Container) -> None:
     )
 
     # Documented exception to the transient convention: one process owns one
-    # terminal, so the SAME adapter (and thus the SAME WaitingIndicator) must
-    # serve the whole session funnel. The planner opens the transient wait while
-    # the session orchestrator and lifecycle funnel erase it after the plan
-    # header prints. Under a transient scope each resolve builds a fresh adapter
-    # with its own private indicator, so that erase lands on a closed region and
-    # the held wait leaks under the printed header in production. Mirrors the
+    # terminal, so the SAME WaitingIndicator must serve the whole session
+    # funnel. The planner opens the transient wait while the session
+    # orchestrator and lifecycle funnel erase it after the plan header prints;
+    # the erase must reach the same indicator or it lands on a closed region and
+    # the held wait leaks under the printed header in production. The interactor
+    # itself stays transient so each resolve snapshots the persisted config
+    # (the one-time editor gate writes the choice mid-session). Mirrors the
     # InterruptGuard / IQuitKeyListener process-global singleton precedent.
+    container.register(
+        IWaitingIndicator,
+        factory=lambda: create_indicator(
+            Console(theme=inline_code_theme(), stderr=True)
+        ),
+        scope=punq.Scope.singleton,
+    )
     container.register(
         IUserInteractor,
         factory=lambda: ConsoleInteractorAdapter(
             system_env=container.resolve(ISystemEnvironment),
             config_service=container.resolve(IConfigService),
+            waiting_indicator=container.resolve(IWaitingIndicator),
         ),
-        scope=punq.Scope.singleton,
+        scope=punq.Scope.transient,
     )
 
     container.register(

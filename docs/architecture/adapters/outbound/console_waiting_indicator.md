@@ -7,7 +7,7 @@
 Owns the single transient stderr line drawn while a model generates a plan. It opens a rich live region, renders one spinner frame per refresh, erases the region on completion, and brackets a durable write with an erase-then-redraw so a message never lands in the region's row. A slow generation looks alive while the settled output stays byte-identical.
 
 ## Consumers
-- [`ConsoleInteractorAdapter`](./console_interactor.md): Forwards `begin_waiting`, `end_waiting`, and the `display_message` bracket to it, so the waiting surface has one implementation.
+- [`ConsoleInteractorAdapter`](./console_interactor.md): Forwards `begin_waiting`, `end_waiting`, and the `display_message` bracket to it, so the waiting surface has one implementation. The composition root registers `IWaitingIndicator` as the process-global singleton and injects it into each transient interactor, so the wait the planner opens and the erase the session funnel performs reach the same region even when the adapters are distinct instances.
 
 ## Dependencies
 - **`rich.console.Console`**: The injected console whose `is_terminal` gates every render.
