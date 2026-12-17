@@ -135,15 +135,17 @@ class EmptyContentLitellmProvider:
 
     A reasoning-class model can return reasoning-only output, leaving
     ``message.content`` empty while the response itself is well formed. Every
-    completion is recorded so a caller can count the requests the planning retry
-    loop actually issued and prove the loop stopped at its resolved attempt
-    total. Pricing and window metadata stay empty, so the adapter reads the
-    response as authored rather than through a hydrated registry.
+    completion is recorded so a caller observes the requests the code under test
+    actually issued, and the reported completion cost is configurable so a
+    caller can assert the billed spend of a failed turn. Pricing and window
+    metadata stay empty, so the adapter reads the response as authored rather
+    than through a hydrated registry.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, response_cost: float = 0.0) -> None:
         self.completion_calls: List[Dict[str, Any]] = []
         self.model_cost: Dict[str, Dict[str, Any]] = {}
+        self._response_cost = response_cost
 
     def validate_environment(self, model: str) -> Dict[str, Any]:
         return {"missing_keys": []}
@@ -156,10 +158,10 @@ class EmptyContentLitellmProvider:
 
     def completion(self, **kwargs: Any) -> Any:
         self.completion_calls.append(kwargs)
-        return _empty_completion(kwargs.get("model"))
+        return _empty_completion(kwargs.get("model"), self._response_cost)
 
 
-def _empty_completion(model: Any) -> Any:
+def _empty_completion(model: Any, response_cost: float = 0.0) -> Any:
     """Build a well-formed completion whose single choice carries empty content."""
     return SimpleNamespace(
         choices=[
@@ -171,5 +173,5 @@ def _empty_completion(model: Any) -> Any:
             completion_tokens=0,
             prompt_tokens_details=SimpleNamespace(cached_tokens=0),
         ),
-        _hidden_params={"response_cost": 0.0},
+        _hidden_params={"response_cost": response_cost},
     )
