@@ -1,0 +1,88 @@
+# Slice: Record Empty Model Responses as Validation Failures
+- **Status:** Planned
+- **Milestone:** None (ad-hoc slice)
+- **Depends On:** None
+- **Specs:** None
+- **Prototype:** None
+- **Component Docs:** [PlanningService](/docs/architecture/core/services/planning_service.md), [IConfigService](/docs/architecture/core/ports/outbound/config_service.md)
+- **Scope Slug:** `empty-response`
+
+## Goal
+Record an empty model completion as a finalized validation-failure turn carrying a canonical hint, persist its billed cost, and auto-replan like any validation failure — while removing the empty-content retry loop and retiring the `plan.max_retries` config key.
+
+## Context
+- `PlanningService.generate_plan` currently retries an empty or whitespace-only completion `plan.max_retries + 1` times in `_perform_generation_with_retry`, re-sending identical messages each attempt. The "Empty response received (Attempt N/M)" notice is console-only and never reaches the model. On exhaustion it raises `LlmApiError` before `plan.md` is written and before `log_telemetry`/`update_meta`, so the turn leaves only `input.md`, resume reads it as EMPTY, and the billed cost of the attempts is discarded.
+- `SessionLifecycleManager.trigger_replan` builds a plan-less failure report (`SessionReplanner.build_failure_report`), finalizes the turn with `is_validation_failure=True` (reading `turn_cost` from `meta.yaml`), transitions to the next turn, then calls `trigger_replan_turn` to plan it synchronously. `SessionOrchestrator._prepare_plan_parsing` already routes a missing `plan.md` through this with `original_plan_content=""`, so a plan-less failure report has an established precedent.
+- `SessionPlanner.trigger_new_plan` and `SessionReplanner.trigger_replan_turn` are the only production callers of `generate_plan`. Both run inside the CLI turn loop (`_orchestrate_session_loop`), which continues after a validation-failure report and is bounded by `SessionLoopGuard` (`max_turns` / `max_cost`).
+- `execution_report.md.j2` renders `validation_result` entries under `## Validation Errors:`; `finalize_turn` appends the report to the next turn's context before `trigger_replan_turn` plans, so the hint reaches the model on the replan turn through the usual route.
+- Existing hint convention: `**Hint:** <sentence>` appended in validation messages (the structural parser hint reads "Parsing often fails due to improper Code Block Formatting.").
+- Config surfaces: `core/domain/models/config_schema.py` (`PlanConfig.max_retries` + `_FieldSpec("plan.max_retries", …)`), `resources/config/config.yaml` (`plan.max_retries`), harness defaults/mocks, and architecture docs. `llm.max_retries` is the unrelated provider-transport key and stays.
+
+## Scenarios
+> As a TeDDy user, I want an empty model response recorded as a failed turn with actionable feedback so that I can see what happened, keep accurate cost, and let the session recover automatically.
+
+```gherkin
+Given a session turn whose LLM returns an empty completion
+When the turn is planned
+Then the turn's report.md records a validation failure containing the empty-response hint
+And the turn's billed cost is persisted in meta.yaml
+And the session automatically plans the next turn
+```
+
+```gherkin
+Given an empty-response failure turn has been recorded
+When the model returns a valid plan on the replan turn
+Then the session executes that plan without a manual resume
+```
+
+## Edge Cases
+- **Single attempt only**: If the model returns an empty or whitespace-only completion, then planning makes exactly one provider call (no retry), because the empty-content retry loop is removed.
+- **Cost persisted before recording**: If the single attempt returns empty content but reports a cost, then `turn_cost` is written to the turn's `meta.yaml` before the failure is raised, because the failed turn must record what was billed.
+- **Hint in report**: If an empty response is recorded, then `report.md`'s `## Validation Errors:` section contains the canonical hint, because the model reads it from the replan context.
+- **Hedged observation plus directive**: The hint reads `Empty model response. **Hint:** This often happens due to exhausting the model's thinking budget. Focus on the highest-priority item only for this turn.` — an observation, not an asserted cause, matching the existing structural-hint style.
+- **Failed-turn file set**: The failure report is finalized through the existing `trigger_replan` seam, so the failed turn folder holds `input.md`, `meta.yaml`, an empty `plan.md`, and `report.md`, and the turn resolves `COMPLETE_TURN` because `get_session_state` checks `report.md` before `plan.md`.
+- **Empty plan.md keeps turn-context references valid**: Because `transition_to_next_turn` adds the finalized turn's `plan.md` and `report.md` paths to the next turn's `turn.context` without an existence check, the empty `plan.md` keeps that reference pointing at an existing file and renders as an empty `### Turn 1: Plan` block under Session History.
+- **Console parity**: The empty response enters the same `trigger_replan` seam as any other validation failure, so the console prints the same "Validation failed... replanning" line; session-mode report output is silent (`silent=True`), so the hint reaches the model only through `report.md` context, not the console.
+- **Nested replan generation also empty**: If `trigger_replan_turn`'s own generation returns empty, then it does not crash the session; it leaves the next turn with an empty `plan.md` and the CLI loop's next iteration retries planning under `SessionLoopGuard`.
+- **Repeated attempts in one turn accumulate cost**: If more than one planning attempt lands in the same turn directory, then `meta.yaml`'s `turn_cost` sums them rather than overwriting, so cost stays honest.
+- **Non-empty unaffected**: A non-empty completion still writes `plan.md` and keeps the image-rejection fallback behavior unchanged.
+- **Retired key**: `plan.max_retries` no longer exists in the schema or template; `llm.max_retries` and the web-scraper retry settings remain untouched.
+- **Existing configs keep loading**: An existing `.teddy/config.yaml` that still carries `plan.max_retries` loads without error, because `construct_app_config` ignores undeclared keys; no migration prompt or validation rejection is needed.
+
+## Key Unknowns
+None — all domain decisions were settled with the user, and the seams and contracts were verified by reading the codebase.
+
+## Impact
+1. `[NEW]` `EmptyModelResponseError(TeddyError)` in `core/domain/models/exceptions.py` — carries the canonical empty-response hint; the single source of the wording.
+2. `[EXTEND]` `PlanningService.generate_plan` — remove the empty-content retry loop, keep one generation attempt, persist telemetry/meta cost for that attempt regardless of content, write `plan.md` for the single attempt (empty content included), and raise `EmptyModelResponseError` when the content is empty.
+3. `[EXTEND]` `SessionLifecycleManager._handle_planning_and_execution` — catch `EmptyModelResponseError` from `trigger_new_plan` and route it through `trigger_replan` with `title="Empty Model Response"` and the hint error, returning the failure report so the CLI loop continues.
+4. `[EXTEND]` `SessionReplanner.trigger_replan_turn` — tolerate a nested `EmptyModelResponseError`, leaving the next turn's plan empty for the loop to retry.
+5. `[MIGRATE]` Config and docs — retire `plan.max_retries` from `config_schema.PlanConfig`, `_FieldSpec`, `resources/config/config.yaml`, harness defaults/mocks, tests, and architecture docs (`planning_service.md`, `config_service.md`, `litellm_adapter.md`). The only production surfaces producing the empty-response artifact are `SessionPlanner.trigger_new_plan` (session start/resume) and `SessionReplanner.trigger_replan_turn` (auto-replan), both migrated above.
+6. `[PRUNE]` Retry-loop code and tests — delete the empty-content retry structure, the "Empty response received (Attempt…)" notice and its tests, and the retry-specific unit/acceptance cases.
+
+## Deliverables
+- [ ] **Interface** - Add `EmptyModelResponseError(TeddyError)` in `core/domain/models/exceptions.py` whose message is the canonical empty-response hint.
+- [ ] **Harness** - Update shared doubles and fixtures: keep `EmptyContentLitellmProvider`, remove every `plan.max_retries` answer from `tests/harness/setup/mocks.py` and `tests/harness/setup/test_environment.py`, and adjust any factory seeding the retired key.
+- [ ] **Wiring** - Through the real `PlanningService` + `LiteLLMAdapter` and the session lifecycle, drive an empty completion and assert the recorded validation failure, the hint in `report.md`, persisted `turn_cost`, the empty `plan.md`, and the auto-replan turn — replacing the current retry-wiring acceptance assertions.
+- [ ] **Core** - Rework `PlanningService.generate_plan` to a single attempt, persist cost/meta before raising `EmptyModelResponseError`, and write `plan.md` for that attempt (empty content included) before the raise; catch the error in `SessionLifecycleManager._handle_planning_and_execution` to invoke `trigger_replan` with `title="Empty Model Response"`; make `SessionReplanner.trigger_replan_turn` tolerate a nested empty response; ensure per-turn cost sums repeated attempts.
+- [ ] **Migration** - Retire `plan.max_retries` across schema, `_FieldSpec`, `resources/config/config.yaml`, tests, and architecture docs, leaving `llm.max_retries` intact.
+- [ ] **Cleanup** - Delete the empty-content retry loop remnants, the console retry notice, and the superseded retry unit tests.
+
+## Implementation Notes
+- Single-source the hint string as the exception's default message; do not restate it in templates, the replanner, or the lifecycle catch.
+- The primary structural change is reordering `PlanningService` so `log_telemetry`/`update_meta` persist the attempt's cost and the empty `plan.md` is written before the empty-response raise; removing the retry loop reduces `_perform_generation_with_retry` to a single attempt.
+- The lifecycle catch passes `title="Empty Model Response"` to `trigger_replan`; the default report title would otherwise be `Unknown Plan`.
+
+## Verification
+1. **Config key retired:**
+   Run `grep -n "max_retries" .teddy/config.yaml` in an initialized workspace.
+   Verify output contains only the `llm.max_retries` line and no `plan.max_retries`.
+2. **Empty response recorded with hint:**
+   Trigger a session turn whose model returns an empty completion, then run `grep -n -A4 "Validation Errors" .teddy/sessions/*/01/report.md`.
+   Verify the report header reads `# Execution Report: Empty Model Response`, the hint text (observation + directive) appears, and `.teddy/sessions/*/01/` holds `input.md`, `meta.yaml`, an empty `plan.md`, and `report.md`.
+3. **Cost persisted:**
+   Run `grep -n "turn_cost" .teddy/sessions/*/01/meta.yaml`.
+   Verify a non-zero cost is recorded for the failed turn.
+4. **Auto-replan continues:**
+   Observe the CLI after the validation-failure notice.
+   Confirm the session proceeds to plan the next turn without a manual resume.
