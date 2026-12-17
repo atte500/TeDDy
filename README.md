@@ -434,9 +434,10 @@ The tool itself is not monetized. If your team needs custom agent architectures,
 
 ## Learn More
 
-- [Project Roadmap & Vision](https://github.com/atte500/teddy/blob/main/docs/project/PROJECT.md)
+- [Project Roadmap](https://github.com/atte500/teddy/blob/main/docs/project/PROJECT.md)
 - [System Architecture](https://github.com/atte500/teddy/blob/main/docs/architecture/ARCHITECTURE.md)
-- [Agent Prompt Templates](https://github.com/atte500/teddy/tree/main/src/teddy_executor/resources/config/prompts)
+- [Agent Prompts](https://github.com/atte500/teddy/tree/main/src/teddy_executor/resources/config/prompts)
+- [Doc Templates](https://github.com/atte500/teddy/tree/main/docs/templates)
 
 ---
 
