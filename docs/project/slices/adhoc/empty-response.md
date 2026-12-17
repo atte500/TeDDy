@@ -1,5 +1,5 @@
 # Slice: Record Empty Model Responses as Validation Failures
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None (ad-hoc slice)
 - **Depends On:** None
 - **Specs:** None
