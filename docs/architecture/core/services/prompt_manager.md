@@ -30,6 +30,7 @@ Implements the `IPromptManager` outbound port. It resolves agent prompts, compos
 - `mrp_fail_fast`: A missing `MRP.md` resource raises `FileNotFoundError` rather than returning a degraded prompt.
 - `usage_int_coercion`: `update_meta` coerces `prompt_tokens` and `cached_tokens` to `int` inside its numeric guard and defaults absent usage to a zeroed `TokenUsage`, so a provider that reports nothing persists `0` rather than a mock repr or a guess.
 - `casefolded_stem_lookup`: Both lookups select a prompt file through `match_prompt_stem` rather than by building a filename from the agent name, because the session keeps the casing it recorded and a case-insensitive filesystem would answer a wrong guess instead of failing.
+- `turn_cost_accumulation`: `update_meta` adds the attempt's `turn_cost` to any already-recorded value in `meta`, so repeated planning attempts in the same turn directory accumulate their billed cost instead of overwriting the earlier attempt.
 
 ## Inbound Ports
 None — this is a concrete implementation of an outbound port.
@@ -62,4 +63,4 @@ None — this is a concrete implementation of an outbound port.
 
 ### `update_meta(meta, response, token_count, turn_cost, meta_file_path, token_usage=None) -> None`
 - **Preconditions:** `meta` is a dictionary; `meta_file_path` is writable; `token_usage` is a `TokenUsage` or `None`, where `None` means a zeroed one.
-- **Postconditions:** Records cost, token count, the provider's `prompt_tokens` and `cached_tokens`, the configured model, the actual serving model, and the finish reason, then persists the scrubbed metadata. The sixth parameter is additive and defaulted, so the five-argument call sites stay valid.
+- **Postconditions:** Adds the attempt's `turn_cost` to any value already present in `meta`, records token count, the provider's `prompt_tokens` and `cached_tokens`, the configured model, the actual serving model, and the finish reason, then persists the scrubbed metadata. The sixth parameter is additive and defaulted, so the five-argument call sites stay valid.

@@ -85,11 +85,11 @@ class ConsoleInteractorAdapter(IUserInteractor):
     def display_message(self, message: str) -> None:
         """Displays a message using Rich console to ensure consistent coloring.
 
-        A message can be written while the transient waiting line is open (the
-        empty-response retry notice is), and the region draws on a console other
-        than this one, so nothing erases it first. Bracketing the write claims a
-        clean line and redraws the region afterwards; both operations are no-ops
-        when no region is open, so a write without a wait is byte-identical.
+        A message can be written while the transient waiting line is open, and
+        the region draws on a console other than this one, so nothing erases it
+        first. Bracketing the write claims a clean line and redraws the region
+        afterwards; both operations are no-ops when no region is open, so a
+        write without a wait is byte-identical.
         """
         self._waiting_indicator.suspend()
         try:

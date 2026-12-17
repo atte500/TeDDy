@@ -84,6 +84,7 @@ Architectural components organized by layer. Include only Ports (`core/ports/`),
 - **[SessionOrchestrator](./core/services/session_orchestrator.md):** A wrapper service implementing the "Turn Transition Algorithm" and "Auto-Naming" logic.
 - **[SessionPlanner](./core/services/session_planner.md):** Handles interactive turn planning and dynamic session renaming.
 - **[SessionPruningService](./core/services/session_pruning_service.md):** Applies the auto-pruning heuristics (validation-failure pruning, the retention ceiling, the Turn-scope budget) to session context.
+- **[SessionReplanner](./core/services/session_replanner.md):** Builds validation-failure reports, gathers failed resources, and triggers the replan turn while tolerating a nested empty completion.
 - **[MarkdownPlanParser](./core/services/markdown_plan_parser.md):** A service that parses a Markdown plan string into a `Plan` domain object using a strict, single-pass AST traversal.
 - **[Action Parser Strategies](./core/services/action_parser_strategies.md):** A set of strategy functions for parsing specific action types within a plan.
 - **[Parser Metadata](./core/services/parser_metadata.md):** Specialized logic for extracting parameters from metadata lists and messages during plan parsing.

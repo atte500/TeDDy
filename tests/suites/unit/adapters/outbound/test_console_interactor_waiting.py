@@ -108,11 +108,11 @@ def test_display_message_brackets_the_print_with_the_waiting_region() -> None:
     console = RecordingConsole(indicator)
     adapter = _adapter(indicator, console)
 
-    # Act: an empty-response notice written while the region is open.
-    adapter.display_message("Empty response received (Attempt 1/3). Retrying...")
+    # Act: write a message while the region is open.
+    adapter.display_message("A message written while the region is open.")
 
     # Assert: the region is erased before the write and redrawn in the
-    # ``finally``, so the notice owns a clean line and the wait survives it.
+    # ``finally``, so the message owns a clean line and the wait survives it.
     assert console.bracket_at_print == (1, 0)
     assert indicator.suspends == 1
     assert indicator.resumes == 1

@@ -54,7 +54,7 @@ def _service(env: Any) -> tuple[PlanningService, POSIXPathMock]:
 
 
 def _run_generation(service: PlanningService) -> None:
-    """Drive the retry loop as the responding agent."""
+    """Drive the single completion attempt as the responding agent."""
     service._perform_generation_with_retry(
         messages=[], model="test-model", agent_name=AGENT
     )

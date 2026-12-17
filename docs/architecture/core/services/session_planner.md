@@ -38,4 +38,5 @@ None — the planner is a concrete service consumed through the session ports bu
 ### `trigger_new_plan(turn_dir, message=None) -> tuple[str, Optional[ProjectContext]]`
 - **Preconditions:** `turn_dir` is the current turn directory.
 - **Postconditions:** Returns `(session_name, gathered_context)`. The `ProjectContext` gathered by `PlanningService.generate_plan` is threaded to the caller instead of being discarded, enforcing the single-gather-per-turn contract. It requests the hold (`hold_wait=True`) so a successful generation leaves the transient wait region open for the caller to erase once the plan is visible; a cancelled plan closes it here.
-- **Exceptions:** None raised by the planner itself.
+- **Exceptions:**
+  - `EmptyModelResponseError`: Propagated unchanged from `PlanningService.generate_plan` when the completion is empty or whitespace-only; the lifecycle manager catches it and routes the turn through `trigger_replan`. The planner raises nothing of its own.

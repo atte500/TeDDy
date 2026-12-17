@@ -157,8 +157,8 @@ def presentation_console(console: Console) -> Console:
     the way the interactor builds one resolves its file at write time, so
     drawing on it would send every refresh of the transient line into
     ``history.log``. The region therefore draws on the terminal behind that
-    mirror, while the banner, the telemetry, and the retry notices keep writing
-    through the console the adapter owns. An unmirrored console is returned
+    mirror, while the banner and the telemetry keep writing through the console
+    the adapter owns. An unmirrored console is returned
     unchanged, so a run without a ``Tee`` stays byte-identical. The derived
     console is left unsized on purpose: rich re-reads the terminal size on
     every refresh, so the region follows a mid-wait resize instead of keeping

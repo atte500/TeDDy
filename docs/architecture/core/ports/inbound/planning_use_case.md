@@ -8,7 +8,7 @@ Declares the contract for generating an AI plan for a turn from the assembled co
 
 ## Consumers
 - [`SessionPlanner`](../../services/session_planner.md): Calls `generate_plan` to start a turn's planning phase, requesting the held wait region it erases once the plan is visible.
-- `SessionReplanner`: Calls `generate_plan` to plan the corrected turn after a validation failure, without the hold.
+- [`SessionReplanner`](../../services/session_replanner.md): Calls `generate_plan` to plan the corrected turn after a validation failure, without the hold.
 - [Composition Root](/src/teddy_executor/container.py): Binds the port to `PlanningService`.
 
 ## Dependencies
@@ -31,6 +31,7 @@ None declared by the port itself.
 
 ### `generate_plan(user_message, turn_dir, context_files=None, *, hold_wait=False) -> tuple[str, float, ProjectContext]`
 - **Preconditions:** `turn_dir` names the directory receiving the turn's artifacts.
-- **Postconditions:** Writes `input.md` and `plan.md` for the turn and returns `(plan_path, turn_cost, project_context)`. With `context_files` omitted, the implementation resolves the session and turn manifests from `turn_dir`. A raised failure or interrupt still erases the transient wait; with `hold_wait` set, a successful generation leaves the region open for the caller to erase once the plan is visible.
+- **Postconditions:** Writes `input.md` and `plan.md` for the turn and returns `(plan_path, turn_cost, project_context)`. With `context_files` omitted, the implementation resolves the session and turn manifests from `turn_dir`. An empty or whitespace-only completion is not retried: its billed cost and empty `plan.md` persist before `EmptyModelResponseError` is raised. A raised failure or interrupt still erases the transient wait; with `hold_wait` set, a successful generation leaves the region open for the caller to erase once the plan is visible.
 - **Exceptions:**
   - `ConfigurationError`: The active configuration fails the preflight check, or the request exceeds the model's context window.
+  - `EmptyModelResponseError`: The completion returned empty or whitespace-only content; raised after the attempt's cost and empty `plan.md` persist, so the caller records a billed validation-failure turn.

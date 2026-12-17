@@ -19,7 +19,7 @@ Implements the `IRunPlanUseCase` inbound port as a decorator-style service that 
 - [`IPlanParser`](../ports/inbound/plan_parser.md): Parses raw plan content.
 - [`IUserInteractor`](../ports/outbound/user_interactor.md): Prompts the user when a plan is interrupted.
 - [SessionLifecycleManager](/src/teddy_executor/core/services/session_lifecycle_manager.py): Owns the resume funnel, the tee guard, finalization, and replan triggers.
-- [SessionReplanner](/src/teddy_executor/core/services/session_replanner.py): Builds failure reports for non-session runs.
+- [`SessionReplanner`](./session_replanner.md): Builds failure reports for non-session runs.
 - [`ContextService`](./context_service.md): Gathers context when the turn arrives without one.
 - [`IConfigService`](../ports/outbound/config_service.md): Supplies the `agents` block and the configured model for the fallback context path.
 - [`ILlmClient`](../ports/outbound/llm_client.md): Reports the context window and token counts.

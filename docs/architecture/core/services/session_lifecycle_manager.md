@@ -17,8 +17,8 @@ Injected as one `SessionPorts` bundle (`core/domain/models/planning_ports.py`), 
 - [`IFileSystemManager`](../ports/outbound/file_system_manager.md): Writes `report.md` and removes the in-flight marker.
 - [`IMarkdownReportFormatter`](../ports/outbound/markdown_report_formatter.md): Renders the report body.
 - [`IUserInteractor`](../ports/outbound/user_interactor.md): Asks the presence-gated resume prompts.
-- `SessionPlanner`: Starts a turn's planning phase.
-- `SessionReplanner`: Builds the validation-failure report and triggers the replan turn.
+- [`SessionPlanner`](./session_planner.md): Starts a turn's planning phase.
+- [`SessionReplanner`](./session_replanner.md): Builds the validation-failure report and triggers the replan turn.
 - [`IPlanParser`](../ports/inbound/plan_parser.md): Parses a pending or awaiting plan (optional).
 - `ITimeService`: Injected clock (optional).
 - [`IExecutionReportAssembler`](../ports/outbound/execution_report_assembler.md): Assembles a synthesized report (optional).
@@ -31,6 +31,7 @@ Injected as one `SessionPorts` bundle (`core/domain/models/planning_ports.py`), 
 - `tee_single_install`: `tee_active` records whether the history-log tee is installed, so planning output is captured exactly once per session.
 - `presence_gates_prompts`: Every resume prompt is gated on `isatty()` plus the `pipeline` flag, never on plan approval.
 - `held_wait_never_leaks`: The transient wait opened during planning may be held open so the orchestrator erases it once the plan is visible. Two non-success arms still close it — the planner erases its own region before returning `CANCELLED`, and this turn handler's `except BaseException` calls `end_waiting()` and re-raises — so a failure between planning and the orchestrator's post-header erase cannot leave the transient line on screen. The erase is unbalanced-safe, so a failure that arrives after the region already closed re-erasing is harmless.
+- `empty_response_replans`: When `trigger_new_plan` raises `EmptyModelResponseError`, the turn handler calls `end_waiting()` and routes through `trigger_replan` with `title="Empty Model Response"` and `is_session=True`, so the empty completion is recorded as a validation-failure turn carrying the canonical hint and the replan turn is planned.
 
 ## Inbound Ports
 None — concrete service with no inbound port. [`SessionOrchestrator`](./session_orchestrator.md) is the mixin-free caller, and its own port (`IRunPlanUseCase`) is what the CLI depends on.
@@ -42,6 +43,7 @@ None — concrete service with no inbound port. [`SessionOrchestrator`](./sessio
 - **`SessionState`** (str Enum, [`session_manager`](../ports/outbound/session_manager.md)): The resume state machine's input; this service branches on `READY`, `PENDING_PLAN`, and `COMPLETE_TURN`.
 - **`EXECUTION_STARTED_MARKER`** (str constant, [`session_manager`](../ports/outbound/session_manager.md)): The turn-scoped in-flight filename that tells a mid-execution kill from a never-dispatched turn.
 - **`InvalidPlanError`** (from `core/ports/inbound/plan_parser.py`, inheriting `TeddyError`): A structurally invalid pending plan, propagated to the CLI boundary.
+- **`EmptyModelResponseError`** (from `core/domain/models/exceptions.py`, inheriting `TeddyError`): An empty or whitespace-only completion caught in the turn handler and routed through `trigger_replan` as a validation failure titled `Empty Model Response`.
 
 ## Operations
 

@@ -17,8 +17,8 @@ def test_generate_plan_logs_token_usage_if_available(env, mock_prompt_manager):
     mock_fs = env.get_service(IFileSystemManager)
 
     mock_config.get_setting.return_value = "gpt-4"
-    # A valid structured response breaks the retry loop on the first attempt,
-    # so exactly one 0.015 cost is logged (see retry-cost accumulation).
+    # A valid structured response completes the single attempt, so exactly one
+    # 0.015 cost is logged.
     success_choice = POSIXPathMock()
     success_choice.message.content = "plan content"
     success_response = POSIXPathMock()

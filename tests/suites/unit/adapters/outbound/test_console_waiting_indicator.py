@@ -422,8 +422,8 @@ def test_a_retry_does_not_reset_the_elapsed_anchor() -> None:
     clock.advance(90)
     indicator.begin(NEXT_LABEL)
 
-    # Assert: one region spans every attempt, so the field measures the user's
-    # actual wait rather than restarting at the retry notice.
+    # Assert: the open region is relabelled in place, so the field measures the
+    # user's actual wait rather than restarting at the relabel.
     assert len(factory.created) == 1
     assert live.render() == f"{SPINNER_FRAMES[1]} (1m30s) {NEXT_LABEL}"
 
