@@ -18,6 +18,7 @@ from teddy_executor.adapters.outbound.yaml_config_adapter import YamlConfigAdapt
 from teddy_executor.core.domain.models.config_schema import (
     DEFAULT_APP_CONFIG,
     AutoPruningConfig,
+    PlanConfig,
     construct_app_config,
     is_declared_key,
     read_declared_value,
@@ -160,40 +161,30 @@ def test_nested_plan_max_lines_overrides_the_default():
     assert config.plan.max_lines == 200
 
 
-# --- Plan empty-content retry bound ---
+# --- Retired plan retry key ---
+
+_RETIRED_PLAN_RETRY_KEY = "plan.max_retries"
 
 
-def test_default_plan_retry_bound_is_three():
-    """The shipped plan retry bound defaults to three retries after the first try."""
-    assert DEFAULT_APP_CONFIG.plan.max_retries == 3
+def test_retired_plan_retry_key_is_no_longer_declared():
+    """The empty-content retry loop is gone, so the schema stops declaring its key.
+
+    A user who keeps the line in ``config.yaml`` gets it dropped silently, the
+    same tolerance every undeclared key already receives.
+    """
+    assert not is_declared_key(_RETIRED_PLAN_RETRY_KEY)
+    assert not hasattr(PlanConfig(), "max_retries")
 
 
-def test_nested_plan_retry_bound_overrides_the_default():
-    """A nested override replaces the plan retry bound."""
+def test_legacy_config_carrying_the_retired_plan_retry_key_still_loads():
+    """An existing config carrying ``plan.max_retries`` loads without error.
+
+    The value is ignored rather than rejected, so the typed view matches the
+    defaults; a non-default value proves the retired line is truly dropped.
+    """
     config = construct_app_config({"plan": {"max_retries": 5}})
 
-    assert config.plan.max_retries == 5
-
-
-def test_string_plan_retry_bound_is_coerced():
-    """A clean integer string coerces to the declared retry bound."""
-    config = construct_app_config({"plan": {"max_retries": "2"}})
-
-    assert config.plan.max_retries == 2
-
-
-def test_zero_plan_retry_bound_is_accepted():
-    """Zero retries is valid: one attempt runs and regeneration is forbidden."""
-    config = construct_app_config({"plan": {"max_retries": 0}})
-
-    assert config.plan.max_retries == 0
-
-
-@pytest.mark.parametrize("value", [-1, -5])
-def test_negative_plan_retry_bound_raises_naming_the_key(value):
-    """A negative retry bound is rejected, naming the key."""
-    with pytest.raises(ConfigurationError, match=r"plan\.max_retries"):
-        construct_app_config({"plan": {"max_retries": value}})
+    assert config == DEFAULT_APP_CONFIG
 
 
 @pytest.mark.parametrize(

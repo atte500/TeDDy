@@ -33,7 +33,7 @@ PLAN_CONTENT = "# Plan\nContent"
 TURN_DIR = "sessions/20260101_120000-demo/02"
 
 
-def _register_llm(container: Any, max_retries: int = 3) -> POSIXPathMock:
+def _register_llm(container: Any) -> POSIXPathMock:
     """Register the config and LLM doubles the planning turn reads.
 
     Registration precedes graph resolution, because building the graph reads
@@ -41,16 +41,14 @@ def _register_llm(container: Any, max_retries: int = 3) -> POSIXPathMock:
     """
     mock_config = register_mock(container, IConfigService)
     mock_llm = register_mock(container, ILlmClient)
-    mock_config.get_setting.side_effect = lambda key, default=None: (
-        max_retries if key == "plan.max_retries" else default
-    )
+    mock_config.get_setting.side_effect = lambda key, default=None: default
     mock_llm.get_completion_cost.return_value = 0.0
     return mock_llm
 
 
-def _service(env: Any, max_retries: int = 3) -> tuple[PlanningService, POSIXPathMock]:
+def _service(env: Any) -> tuple[PlanningService, POSIXPathMock]:
     """Arrange the planning graph whose completion answers successfully."""
-    mock_llm = _register_llm(env.container, max_retries=max_retries)
+    mock_llm = _register_llm(env.container)
     mock_llm.get_completion.return_value = completion_response(PLAN_CONTENT)
     return PlanningService(env.container.resolve(PlanningPorts)), mock_llm
 

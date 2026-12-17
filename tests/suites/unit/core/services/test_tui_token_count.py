@@ -54,10 +54,9 @@ class TestSystemPromptTokenPropagation:
         mock_llm.validate_config.return_value = []
 
         # Mock config
-        mock_config.get_setting.side_effect = lambda key, default=None: {
-            "llm.model": "gpt-4o",
-            "plan.max_retries": 3,
-        }.get(key, default)
+        mock_config.get_setting.side_effect = lambda key, default=None: (
+            "gpt-4o" if key == "llm.model" else default
+        )
 
         # Mock session manager
         mock_session.resolve_context_paths.return_value = {"Default": []}

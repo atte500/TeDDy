@@ -38,8 +38,6 @@ def _build(env, *, agents, global_model, meta):
             return agents
         if key == "llm.model":
             return global_model
-        if key == "plan.max_retries":
-            return 1
         return default
 
     config.get_setting.side_effect = _get_setting
