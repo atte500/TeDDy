@@ -235,7 +235,9 @@ class PromptManager(IPromptManager):
     ) -> None:
         usage = token_usage if token_usage is not None else TokenUsage()
         try:
-            meta["turn_cost"] = float(turn_cost)
+            # Repeated planning attempts in the same turn directory accumulate
+            # their billed cost instead of overwriting the earlier attempt.
+            meta["turn_cost"] = float(meta.get("turn_cost", 0.0)) + float(turn_cost)
             meta["token_count"] = int(token_count)
             meta["prompt_tokens"] = int(usage.prompt_tokens)
             meta["cached_tokens"] = int(usage.cached_tokens)

@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 from teddy_executor.core.domain.models import ProjectContext
+from teddy_executor.core.domain.models.exceptions import EmptyModelResponseError
 from teddy_executor.core.domain.models.planning_ports import PlanningPorts
 from teddy_executor.core.ports.inbound.get_context_use_case import IGetContextUseCase
 from teddy_executor.core.ports.outbound import (
@@ -772,3 +773,31 @@ def test_generate_plan_shows_recorded_zero_cost_for_free_model(env):
 
     calls = [call[0][0] for call in mock_ui.display_message.call_args_list]
     assert any("• Session Cost:" in c and "$0.0000" in c for c in calls)
+
+
+def test_generate_plan_treats_whitespace_only_completion_as_empty(env):
+    """Whitespace-only content is an empty model response: the completion is
+    recorded and then rejected, matching the empty-content path."""
+    mock_prompt_manager = env.mock_port(IPromptManager)
+    env.mock_port(ILlmClient)
+    mock_context_service = env.mock_port(IGetContextUseCase)
+
+    service = env.get_service(PlanningService)
+
+    mock_prompt_manager.resolve_message.return_value = "test-message"
+    mock_prompt_manager.resolve_agent_metadata.return_value = (
+        "pathfinder",
+        {},
+        "meta.yaml",
+    )
+    mock_prompt_manager.fetch_system_prompt.return_value = "system-prompt"
+    mock_context_service.get_context.return_value = ProjectContext(
+        header="H", content="C", scoped_paths={}, git_status=""
+    )
+
+    env.get_service(ILlmClient).get_completion.return_value = completion_response(
+        "   \n\t  "
+    )
+
+    with pytest.raises(EmptyModelResponseError):
+        service.generate_plan(user_message="test", turn_dir="01")

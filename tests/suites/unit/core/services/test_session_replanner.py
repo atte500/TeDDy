@@ -3,6 +3,7 @@
 import pytest
 
 from teddy_executor.core.domain.models import ProjectContext
+from teddy_executor.core.domain.models.exceptions import EmptyModelResponseError
 from teddy_executor.core.services.session_replanner import SessionReplanner
 
 
@@ -31,6 +32,17 @@ class RecordingPlanningService:
             0.0,
             ProjectContext(header="", content="", scoped_paths={}, git_status=""),
         )
+
+
+class EmptyResponsePlanningService:
+    """Fails the replan turn's generation with an empty model response."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str | None, str]] = []
+
+    def generate_plan(self, user_message: str | None, turn_dir: str):
+        self.calls.append((user_message, turn_dir))
+        raise EmptyModelResponseError()
 
 
 @pytest.fixture
@@ -109,6 +121,19 @@ class TestTriggerReplanTurnDelegation:
         next turn directory with no separate user message, because the failed
         turn's report and plan already carry the correction context."""
         planning_service = RecordingPlanningService()
+        replanner = SessionReplanner(
+            file_system_manager=DummyFileSystemManager(),
+            planning_service=planning_service,
+        )
+
+        replanner.trigger_replan_turn("session/02")
+
+        assert planning_service.calls == [(None, "session/02")]
+
+    def test_nested_empty_response_is_tolerated(self) -> None:
+        """A nested empty completion must not crash the session loop: the
+        replan turn keeps its empty plan.md and the loop retries planning."""
+        planning_service = EmptyResponsePlanningService()
         replanner = SessionReplanner(
             file_system_manager=DummyFileSystemManager(),
             planning_service=planning_service,

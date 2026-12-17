@@ -1,11 +1,15 @@
+import logging
 from datetime import datetime, timezone
 from typing import Any, Sequence
 
+from teddy_executor.core.domain.models.exceptions import EmptyModelResponseError
 from teddy_executor.core.domain.models.execution_report import (
     ExecutionReport,
     RunStatus,
     RunSummary,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class SessionReplanner:
@@ -48,8 +52,24 @@ class SessionReplanner:
         )
 
     def trigger_replan_turn(self, next_turn_dir: str) -> None:
-        """Requests a corrected plan in the next turn directory."""
-        self._planning_service.generate_plan(user_message=None, turn_dir=next_turn_dir)
+        """Requests a corrected plan in the next turn directory.
+
+        A nested empty completion is tolerated rather than propagated: the next
+        turn keeps its empty ``plan.md`` and the CLI turn loop retries planning
+        on its next iteration, bounded by ``SessionLoopGuard``.
+        """
+        try:
+            self._planning_service.generate_plan(
+                user_message=None, turn_dir=next_turn_dir
+            )
+        except EmptyModelResponseError as exc:
+            # The empty plan stays on disk for the loop to retry; record the
+            # tolerated failure instead of crashing the session.
+            logger.warning(
+                "Replan generation for %s returned an empty response: %s",
+                next_turn_dir,
+                exc,
+            )
 
     def gather_failed_resources(
         self, errors: list, is_session: bool = False

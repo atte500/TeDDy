@@ -1,6 +1,9 @@
-import pytest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Optional
+
+import pytest
+import yaml
 
 from teddy_executor.core.services.prompt_manager import PromptManager
 
@@ -415,3 +418,25 @@ def test_compose_system_prompt_skips_mrp_when_response_format_present(
     # Assert
     assert result == legacy
     assert "<mrp>SHARED_PROTOCOL</mrp>" not in result
+
+
+def test_update_meta_accumulates_turn_cost_in_same_turn_directory(
+    prompt_manager, mock_fs
+):
+    """A repeated planning attempt in the same turn directory adds its cost to
+    the persisted turn_cost instead of overwriting the earlier attempt's bill."""
+    meta = {"agent_name": "pathfinder", "turn_cost": 0.25}
+    response = SimpleNamespace(model="model-x", choices=[])
+    meta_file_path = "turns/01/meta.yaml"
+
+    prompt_manager.update_meta(
+        meta,
+        response,
+        token_count=10,
+        turn_cost=0.42,
+        meta_file_path=meta_file_path,
+    )
+
+    assert meta["turn_cost"] == pytest.approx(0.67)
+    written = yaml.safe_load(mock_fs.write_file.call_args[0][1])
+    assert written["turn_cost"] == pytest.approx(0.67)
