@@ -119,3 +119,20 @@ class InvalidSessionNameError(TeddyError):
         super().__init__(f"Invalid session name '{fragment}': {reason}")
         self.fragment = fragment
         self.reason = reason
+
+
+class EmptyModelResponseError(TeddyError):
+    """Raised when a model completion returns empty or whitespace-only content.
+
+    The default message is the single source of the canonical observation plus
+    directive hint: the failure report and the replan context both carry it.
+    """
+
+    DEFAULT_MESSAGE = (
+        "Empty model response. **Hint:** This often happens due to exhausting "
+        "the model's thinking budget. Focus on the highest-priority item only "
+        "for this turn."
+    )
+
+    def __init__(self, message: str = DEFAULT_MESSAGE):
+        super().__init__(message)
