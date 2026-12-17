@@ -62,16 +62,17 @@ None — all domain decisions were settled with the user, and the seams and cont
 
 ## Deliverables
 - [ ] **Interface** - Add `EmptyModelResponseError(TeddyError)` in `core/domain/models/exceptions.py` whose message is the canonical empty-response hint.
-- [ ] **Harness** - Update shared doubles and fixtures: keep `EmptyContentLitellmProvider`, remove every `plan.max_retries` answer from `tests/harness/setup/mocks.py` and `tests/harness/setup/test_environment.py`, and adjust any factory seeding the retired key.
+- [ ] **Harness** - Extend the shared `EmptyContentLitellmProvider` so it reports a configurable non-zero completion cost (the Wiring test asserts the persisted `turn_cost`). Do not remove the `plan.max_retries` harness answers yet: production `PlanningService` still reads `plan.max_retries` until Core, so removing them at this commit would raise `TypeError` in planning-driving tests.
 - [ ] **Wiring** - Through the real `PlanningService` + `LiteLLMAdapter` and the session lifecycle, drive an empty completion and assert the recorded validation failure, the hint in `report.md`, persisted `turn_cost`, the empty `plan.md`, and the auto-replan turn — replacing the current retry-wiring acceptance assertions.
 - [ ] **Core** - Rework `PlanningService.generate_plan` to a single attempt, persist cost/meta before raising `EmptyModelResponseError`, and write `plan.md` for that attempt (empty content included) before the raise; catch the error in `SessionLifecycleManager._handle_planning_and_execution` to invoke `trigger_replan` with `title="Empty Model Response"`; make `SessionReplanner.trigger_replan_turn` tolerate a nested empty response; ensure per-turn cost sums repeated attempts.
-- [ ] **Migration** - Retire `plan.max_retries` across schema, `_FieldSpec`, `resources/config/config.yaml`, tests, and architecture docs, leaving `llm.max_retries` intact.
+- [ ] **Migration** - Retire `plan.max_retries` across schema, `_FieldSpec`, `resources/config/config.yaml`, harness answers (`tests/harness/setup/mocks.py`, `tests/harness/setup/test_environment.py`, and any factory seeding the retired key), tests, and architecture docs, leaving `llm.max_retries` intact.
 - [ ] **Cleanup** - Delete the empty-content retry loop remnants, the console retry notice, and the superseded retry unit tests.
 
 ## Implementation Notes
 - Single-source the hint string as the exception's default message; do not restate it in templates, the replanner, or the lifecycle catch.
 - The primary structural change is reordering `PlanningService` so `log_telemetry`/`update_meta` persist the attempt's cost and the empty `plan.md` is written before the empty-response raise; removing the retry loop reduces `_perform_generation_with_retry` to a single attempt.
 - The lifecycle catch passes `title="Empty Model Response"` to `trigger_replan`; the default report title would otherwise be `Unknown Plan`.
+- Plan-audit re-partition: the `plan.max_retries` harness answers are removed in Migration, not Harness, because real `PlanningService` tests read `int(get_setting("plan.max_retries"))` (no default) until the Core deliverable stops reading the key; removing them earlier would raise `TypeError` at the Harness commit.
 
 ## Verification
 1. **Config key retired:**
