@@ -14,7 +14,7 @@ Core engineering philosophy, quality standards, and foundational rules that dict
 Defines the high-level artifact lifecycle and conventions for project management documents.
 
 - **Artifact Lifecycle:** Features flow from a Milestone, which defines the goal and requirements for work needing architectural design, to Vertical Slices, which deliver end-to-end increments. Standalone changes within existing boundaries use an ad-hoc Vertical Slice directly without a Milestone, and Specs are reserved for permanent cross-cutting contracts that outlive a single milestone.
-- **Archiving Policy:** Delete linked spike folders once permanent code and tests land. At each release, delete completed ad-hoc slices, resolved case files, completed milestones together with their slice files, and empty the `spikes/` folder, marking archived milestones with status `ARCHIVED` in the Roadmap without links. Git history serves as the permanent archive.
+- **Archiving Policy:** Delete linked spike folders once permanent code and tests land. At each release, delete completed ad-hoc slices, resolved case files, completed milestones together with their slice files, and empty the `spikes/` folder except for any spike folder still linked from an upcoming slice or milestone, marking archived milestones with status `ARCHIVED` in the Roadmap without links. Git history serves as the permanent archive.
 - **Artifact Numbering:** Milestone slices (`MM-NN`) are numbered sequentially within their milestone. Ad-hoc slices (`slices/adhoc/{slice-slug}.md`) and case files (`debugging/{bug-slug}.md`) use descriptive slugs without numeric prefixes.
 
 ## Tooling
@@ -37,7 +37,7 @@ The project release lifecycle:
 
 1. **Triage:** Determine semantic version bump (patch, minor, major) by inspecting conventional commits since the last tag.
 2. **Release Notes:** Write notes at `docs/project/releases/v<version>.md` capturing net user-facing outcomes.
-3. **Artifact Pruning:** Delete completed ad-hoc slices, resolved case files, completed milestones together with their slice files, and empty the `spikes/` folder, updating finished Roadmap entries to status `ARCHIVED` without links.
+3. **Artifact Pruning:** Delete completed ad-hoc slices, resolved case files, completed milestones together with their slice files, and empty the `spikes/` folder except for any spike folder still linked from an upcoming slice or milestone, updating finished Roadmap entries to status `ARCHIVED` without links.
 4. **Version Bump:** Update the project manifest version field.
 5. **Approval Gate:** Present release notes, pruned artifacts, and version bump for user approval.
 6. **Commit:** Commit version bump and cleanup with `chore(release): bump version to <version>`.
