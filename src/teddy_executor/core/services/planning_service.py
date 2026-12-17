@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 from teddy_executor.core.domain.models import ProjectContext
 from teddy_executor.core.domain.models.exceptions import (
+    EmptyModelResponseError,
     ImageRejectionCandidateError,
 )
 from teddy_executor.core.domain.models.project_context import ImageAttachment
@@ -195,6 +196,12 @@ class PlanningService(IPlanningUseCase):
             token_usage=token_usage,
         )
 
+        # An empty completion is a validation failure, not a transport error:
+        # the attempt's cost and empty plan are persisted before the raise so
+        # the lifecycle seam records the turn and replans from the hint.
+        if not (plan_content and plan_content.strip()):
+            raise EmptyModelResponseError()
+
         return plan_path, cost_val, context
 
     def _run_planning_phase(  # noqa: PLR0913  # hold_wait threads the wait seam
@@ -289,9 +296,14 @@ class PlanningService(IPlanningUseCase):
         agent_name: str,
         hold_wait: bool = False,
     ) -> tuple[Any, str, float]:
-        """Implements retry loop for empty LLM content."""
-        max_retries = int(self._config_service.get_setting("plan.max_retries"))
-        max_attempts = max_retries + 1
+        """Perform the single completion attempt for a turn.
+
+        The wait region brackets the one provider call and is erased in a
+        ``finally`` unless a held successful generation leaves it open for the
+        caller. Image-rejection candidates keep the region open because the
+        fallback retries immediately, relabelling the open region instead of
+        erasing and redrawing the spinner.
+        """
         response = None
         plan_content = ""
         turn_cost = 0.0
@@ -299,47 +311,25 @@ class PlanningService(IPlanningUseCase):
         keep_region_for_retry = False
         interactor = self._user_interactor
 
-        # One wait spans every attempt, so the indicator neither flickers
-        # between the retry notice and the next completion nor survives a
-        # failure: the ``finally`` erases it before the error propagates. A
-        # held generation that succeeds leaves the region open for the caller,
-        # which erases it once the plan is visible.
         if interactor:
             interactor.begin_waiting(waiting_label(agent_name))
         try:
-            for attempt in range(max_attempts):
-                # The overlay key is added only when the persona configures one, so a
-                # project without an ``agents`` block issues the same call shape as
-                # before this feature existed.
-                completion_kwargs: Dict[str, Any] = {
-                    "messages": messages,
-                    "model": model,
-                }
-                if llm_overrides:
-                    completion_kwargs["llm_overrides"] = llm_overrides
-                response = self._llm_client.get_completion(**completion_kwargs)
-                plan_content = self._extract_plan_content(response)
-                attempt_cost = self._llm_client.get_completion_cost(
-                    response, model_override=model
-                )
-                turn_cost += attempt_cost
-
-                if plan_content and plan_content.strip():
-                    completed = True
-                    break
-
-                if attempt < max_attempts - 1 and interactor:
-                    interactor.display_message(
-                        f"[yellow]Empty response received (Attempt {attempt + 1}/{max_attempts}). Retrying...[/yellow]"
-                    )
-            if not completed:
-                raise LlmApiError(
-                    f"LLM returned empty plan content after {max_attempts} attempt(s)."
-                )
+            # The overlay key is added only when the persona configures one, so a
+            # project without an ``agents`` block issues the same call shape as
+            # before this feature existed.
+            completion_kwargs: Dict[str, Any] = {
+                "messages": messages,
+                "model": model,
+            }
+            if llm_overrides:
+                completion_kwargs["llm_overrides"] = llm_overrides
+            response = self._llm_client.get_completion(**completion_kwargs)
+            plan_content = self._extract_plan_content(response)
+            turn_cost = self._llm_client.get_completion_cost(
+                response, model_override=model
+            )
+            completed = bool(plan_content and plan_content.strip())
         except ImageRejectionCandidateError:
-            # The image fallback retries immediately on this rejection, so the
-            # region stays open: the retry's ``begin_waiting`` only relabels the
-            # open region instead of erasing and redrawing the spinner.
             keep_region_for_retry = True
             raise
         finally:

@@ -6,7 +6,7 @@ global ``litellm`` module, which the architecture rules forbid.
 """
 
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 
 class FakeLitellmProvider:
@@ -112,7 +112,7 @@ def _request_carries_image(messages: Any) -> bool:
     return False
 
 
-def _text_completion(content: str, model: Any) -> Any:
+def _text_completion(content: str, model: Any, response_cost: float = 0.0) -> Any:
     """Build a minimal, well-formed completion response for a text-only request."""
     return SimpleNamespace(
         choices=[
@@ -126,7 +126,7 @@ def _text_completion(content: str, model: Any) -> Any:
             completion_tokens=0,
             prompt_tokens_details=SimpleNamespace(cached_tokens=0),
         ),
-        _hidden_params={"response_cost": 0.0},
+        _hidden_params={"response_cost": response_cost},
     )
 
 
@@ -175,3 +175,40 @@ def _empty_completion(model: Any, response_cost: float = 0.0) -> Any:
         ),
         _hidden_params={"response_cost": response_cost},
     )
+
+
+class ScriptedLitellmProvider:
+    """A litellm seam that answers completions from a fixed script.
+
+    Each entry pairs the completion's content with the cost the provider reports
+    for it, so a caller can prove both the request sequence and each attempt's
+    billed spend. The script is consumed in order and an exhausted script fails
+    loudly, so an unexpected extra request surfaces as a defect instead of a
+    silent repeat.
+    """
+
+    def __init__(self, script: Sequence[tuple[str, float]]) -> None:
+        self._script = list(script)
+        assert self._script, "ScriptedLitellmProvider requires at least one step."
+        self._next = 0
+        self.completion_calls: List[Dict[str, Any]] = []
+        self.model_cost: Dict[str, Dict[str, Any]] = {}
+
+    def validate_environment(self, model: str) -> Dict[str, Any]:
+        return {"missing_keys": []}
+
+    def get_llm_provider(self, model: str) -> Any:
+        return ("openai", model, None, None)
+
+    def token_counter(self, model: str, messages: Any) -> int:
+        return 0
+
+    def completion(self, **kwargs: Any) -> Any:
+        self.completion_calls.append(kwargs)
+        assert self._next < len(self._script), (
+            "ScriptedLitellmProvider received an unexpected completion "
+            f"request #{self._next + 1}."
+        )
+        content, response_cost = self._script[self._next]
+        self._next += 1
+        return _text_completion(content, kwargs.get("model"), response_cost)

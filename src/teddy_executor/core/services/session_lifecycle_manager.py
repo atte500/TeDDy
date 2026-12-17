@@ -8,6 +8,7 @@ from teddy_executor.core.domain.models.execution_report import (
     ActionStatus,
     ExecutionReport,
 )
+from teddy_executor.core.domain.models.exceptions import EmptyModelResponseError
 from teddy_executor.core.domain.models.plan import ActionType
 from teddy_executor.core.domain.models.report_assembly_data import ReportAssemblyData
 
@@ -751,6 +752,20 @@ class SessionLifecycleManager:
                 pipeline=pipeline,
             )
             return (new_name, report)
+        except EmptyModelResponseError as err:
+            # An empty completion is a validation failure like any other: the
+            # shared replan seam records the failed turn with the canonical
+            # hint, persists its cost, and plans the next turn so the loop
+            # continues.
+            self._user_interactor.end_waiting()
+            report = self.trigger_replan(
+                plan_path=(Path(turn_dir) / "plan.md").as_posix(),
+                errors=[str(err)],
+                original_plan_content="",
+                title="Empty Model Response",
+                is_session=True,
+            )
+            return (Path(turn_dir).parent.name, report)
         except BaseException:
             # A held wait region opened during planning must never leak if
             # planning or execution raises before the orchestrator erases it at

@@ -1,11 +1,11 @@
 """Unit tests: the waiting bracketing around the model call.
 
-``PlanningService`` brackets its retry loop with ``begin_waiting`` and a
-``finally``-guarded ``end_waiting``, so an adapter renders activity for exactly
-the duration of the completion and the wait always ends: on the first
-successful attempt, across a retry, and when the completion raises. The label
-names the persona that is answering, so the transient line stays informative
-without repeating the turn/session banner above it.
+``PlanningService`` brackets its single completion attempt with ``begin_waiting``
+and a ``finally``-guarded ``end_waiting``, so an adapter renders activity for
+exactly the duration of the completion and the wait always ends whether the
+attempt succeeds or raises. The label names the persona that is answering, so
+the transient line stays informative without repeating the turn/session banner
+above it.
 """
 
 import threading
@@ -34,7 +34,7 @@ TURN_DIR = "sessions/20260101_120000-demo/02"
 
 
 def _register_llm(container: Any, max_retries: int = 3) -> POSIXPathMock:
-    """Register the config and LLM doubles the retry loop reads.
+    """Register the config and LLM doubles the planning turn reads.
 
     Registration precedes graph resolution, because building the graph reads
     the config through the tree generator.
@@ -200,30 +200,6 @@ def test_a_completed_wait_is_erased_exactly_once(env: Any) -> None:
     # Assert: the interrupt handler does not fire on a clean completion, so a
     # successful turn still owns exactly one erase.
     interactor.end_waiting.assert_called_once_with()
-
-
-def test_a_retry_stays_inside_one_wait(env: Any) -> None:
-    order: list[str] = []
-    service, mock_llm = _service(env)
-
-    empty_response = POSIXPathMock()
-    empty_response.choices = []
-    mock_llm.get_completion.side_effect = [
-        empty_response,
-        completion_response(PLAN_CONTENT),
-    ]
-
-    interactor = env.get_mock_user_interactor()
-    _record_wait_order(interactor, order)
-
-    # Act
-    _run_generation(service)
-
-    # Assert: one region covers every attempt, so the indicator never flickers
-    # between the retry notice and the next completion.
-    assert mock_llm.get_completion.call_count == 2
-    assert order == ["begin", "end"]
-    _assert_single_wait(interactor)
 
 
 def _drive_held_turn(service: PlanningService) -> None:
