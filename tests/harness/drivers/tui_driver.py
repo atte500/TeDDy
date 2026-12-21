@@ -38,6 +38,7 @@ class TuiDriver:
         agent_catalog: Any = None,
         session_manager: Any = None,
         config_service: Any = None,
+        web_content_service: Any = None,
     ):
         self.editor_launch_suffixes: list[str] = []
         if mock_editor_output is not None:
@@ -50,6 +51,7 @@ class TuiDriver:
             console_tooling=console_tooling or spec_mock(ConsoleToolingHelper),
             action_dispatcher=action_dispatcher or spec_mock(ActionDispatcher),
             project_context=project_context,
+            web_content_service=web_content_service,
             agent_catalog=agent_catalog,
             session_manager=session_manager,
             config_service=config_service,

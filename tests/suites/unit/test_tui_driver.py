@@ -133,3 +133,18 @@ async def test_find_node_fails_loudly_when_no_node_matches(mock_env, mock_fs):
     async with driver.interaction() as pilot:
         with pytest.raises(AssertionError, match="no node in the tree matched"):
             driver.find_node(pilot, lambda data: data == HISTORY_LABEL)
+
+
+def test_driver_forwards_the_injected_web_content_service(mock_env, mock_fs):
+    """The driver hands an injected coordinator straight to the reviewer app."""
+    coordinator = object()
+
+    driver = TuiDriver(
+        plan=reviewer_plan(),
+        system_env=mock_env,
+        file_system=mock_fs,
+        project_context=reviewer_project_context("none"),
+        web_content_service=coordinator,
+    )
+
+    assert driver.app._web_content_service is coordinator

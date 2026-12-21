@@ -1,5 +1,5 @@
 # Slice: Remote URL Preview in the Context Panel
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None
 - **Depends On:** None
 - **Specs:** None
@@ -47,11 +47,11 @@ None.
 3. [MIGRATE] Context preview rendering — reuse the cached URL body under `read.max_lines`, notifying a recorded failure reason.
 
 ## Deliverables
-- [ ] **Harness** - Extend `TuiDriver` to forward an injected `web_content_service` into `ReviewerApp`.
+- [x] **Harness** - Extend `TuiDriver` to forward an injected `web_content_service` into `ReviewerApp`.
 - [ ] **Adapter** - Implement the URL preview branch in the reviewer's `e` dispatch, opening the fetched content in a file through `WebContentService.fetch_one` and its session cache.
 
 ## Implementation Notes
-None yet.
+- **Harness:** `TuiDriver.__init__` accepts an optional keyword-only `web_content_service` and forwards it unchanged into `ReviewerApp`, which already stores it on `_web_content_service`. `test_tui_driver.py` pins the forwarding with a sentinel coordinator so the seam is observable without mounting the TUI.
 
 ## Verification
 1. **Cached URL preview:**
