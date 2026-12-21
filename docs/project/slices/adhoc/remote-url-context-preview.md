@@ -16,6 +16,7 @@ Make the reviewer's `e` binding on a `ContextItem` naming a remote URL fetch the
 - The reviewer already holds `_web_content_service`, and `_resolve_read_resource` already implements the READ URL preview pattern: fetch through `WebContentService.fetch_one(resource, session_root=...)`, then write the content to a temp file for viewing.
 - `WebContentService.fetch_one` merges a fresh fetch into the session cache on a miss and serves a cache hit without network, so the preview's fetch is saved to the cache without extra reviewer code.
 - Decision: pressing `e` on a remote-URL context row opens the fetched content in a file, and the content is saved to the session cache.
+- `TuiDriver` forwards `project_context`, `console_tooling`, `agent_catalog`, `session_manager`, and `config_service` into `ReviewerApp` but not `web_content_service`, so the harness needs an additive forwarding seam before the adapter branch is drivable.
 
 ## Scenarios
 > As a user reviewing a plan whose context includes a remote URL, I want `e` on that row to open the fetched content in a file rather than report the file as missing.
@@ -41,12 +42,13 @@ Then the fetched content is stored in the session cache
 None.
 
 ## Impact
-1. [EXTEND] Reviewer context-node `e` dispatch (`open_context_node` / `_context_target_path` in `textual_plan_reviewer_previews.py`) — branch on a URL `ContextItem` and route its preview through `WebContentService.fetch_one`.
-2. [MIGRATE] Context preview rendering — reuse the cached URL body under `read.max_lines`, notifying a recorded failure reason.
+1. [EXTEND] `TuiDriver` (`tests/harness/drivers/tui_driver.py`) — forward an optional `web_content_service` into `ReviewerApp` so reviewer tests drive the coordinator hermetically.
+2. [EXTEND] Reviewer context-node `e` dispatch (`open_context_node` / `_context_target_path` in `textual_plan_reviewer_previews.py`) — branch on a URL `ContextItem` and route its preview through `WebContentService.fetch_one`.
+3. [MIGRATE] Context preview rendering — reuse the cached URL body under `read.max_lines`, notifying a recorded failure reason.
 
 ## Deliverables
-- [ ] **Adapter** - Implement the URL preview branch in the reviewer's `e` dispatch, opening the fetched content in a file through `WebContentService` and its session cache.
-- [ ] **Tests** - Cover URL preview opening the fetched content in a file, an uncached fetch storing into the cache, a fetch failure notifying its recorded reason, and unchanged local-path behavior.
+- [ ] **Harness** - Extend `TuiDriver` to forward an injected `web_content_service` into `ReviewerApp`.
+- [ ] **Adapter** - Implement the URL preview branch in the reviewer's `e` dispatch, opening the fetched content in a file through `WebContentService.fetch_one` and its session cache.
 
 ## Implementation Notes
 None yet.
