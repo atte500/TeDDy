@@ -1,5 +1,5 @@
 # Slice: EDIT on a Directory Crashes Validation
-- **Status:** Planned
+- **Status:** Completed
 - **Milestone:** None
 - **Depends On:** None
 - **Specs:** [Plan Validation](/docs/project/specs/plan-format-validation.md)
@@ -37,11 +37,13 @@ None.
 1. [EXTEND] `EditActionValidator.validate` — bring the `read_raw_file` call inside the error-translation `try` (or guard the directory target first) so an `OSError` becomes a `ValidationError`.
 
 ## Deliverables
-- [ ] **Fix** - Translate the directory-read `OSError` in `EditActionValidator.validate` into a `ValidationError` naming the EDIT target.
-- [ ] **Tests** - Cover a directory EDIT target producing a `ValidationError` (not a crash), keeping missing-target and regular-file behavior unchanged.
+- [x] **Fix** - Translate the directory-read `OSError` in `EditActionValidator.validate` into a `ValidationError` naming the EDIT target.
+- [x] **Tests** - Cover a directory EDIT target producing a `ValidationError` (not a crash), keeping missing-target and regular-file behavior unchanged.
 
 ## Implementation Notes
-None yet.
+- Mirrored the READ directory guard in `EditActionValidator.validate`: a directory target raises `PlanValidationError` inside the existing translation block and yields `Path to edit is a directory, not a file: <path>` with an EDIT-specific hint, so the `OSError` never escapes validation.
+- Added `test_validate_edit_action_rejects_directory_target` in `tests/suites/unit/core/services/test_validator_edit.py`, asserting the `ValidationError` names the target and that `read_raw_file` is never called.
+- Recorded the directory-EDIT postcondition in `docs/architecture/core/services/plan_validator.md`. Full suite green: 3579 passed, 4 skipped.
 
 ## Verification
 1. Validate a plan with an EDIT whose `File Path` names a directory; confirm a `ValidationError` naming the target rather than a traceback, and confirm the full suite stays green.

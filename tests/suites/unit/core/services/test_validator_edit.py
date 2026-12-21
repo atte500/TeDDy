@@ -276,3 +276,21 @@ class TestEditDiagnosticFenceBounding:
         assert len(errors) == 1
         assert "`" * 10_001 not in errors[0].message
         assert "**FIND Block:**\n```\nhello\n```\n" in errors[0].message
+
+
+def test_validate_edit_action_rejects_directory_target(parser, validator, mock_fs):
+    """An EDIT naming a directory reports a ValidationError instead of crashing."""
+    directory = "app/some_dir"
+    mock_fs.path_exists.return_value = True
+    mock_fs.is_dir.return_value = True
+
+    plan = _p(
+        parser,
+        MarkdownPlanBuilder("Test").add_edit(directory, "Hello", "Goodbye"),
+    )
+    errors = validator.validate(plan)
+
+    assert len(errors) == 1
+    assert directory in errors[0].message
+    assert "directory" in errors[0].message.lower()
+    mock_fs.read_raw_file.assert_not_called()

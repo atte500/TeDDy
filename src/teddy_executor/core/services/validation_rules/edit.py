@@ -66,6 +66,14 @@ class EditActionValidator(BaseActionValidator):
                     file_path=path_str,
                 )
 
+            if self._file_system_manager.is_dir(path_str):
+                raise PlanValidationError(
+                    f"Path to edit is a directory, not a file: {path_str}. "
+                    "**Hint:** EDIT modifies a file's content, so name the "
+                    "file inside the directory instead.",
+                    file_path=path_str,
+                )
+
         except (PlanValidationError, FileNotFoundError) as e:
             return [
                 ValidationError(

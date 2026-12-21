@@ -170,3 +170,78 @@ def test_telemetry_falls_back_to_model_when_actual_model_absent(env):
     assert "deepseek/deepseek-v4-20260423" not in model_line, (
         "Telemetry should NOT show actual_model when it's absent from meta"
     )
+
+
+def test_telemetry_prefers_freshly_resolved_model_over_stale_stamp(env):
+    """A config change between sittings shows the model this turn runs."""
+    mock_ui = env.mock_port(IUserInteractor)
+    mock_llm = env.mock_port(ILlmClient)
+    mock_prompt = env.mock_port(IPromptManager)
+    mock_context = env.mock_port(IGetContextUseCase)
+    mock_fs = env.mock_port(IFileSystemManager)
+    mock_config = env.mock_port(IConfigService)
+
+    def _get_setting(key, default=None):
+        if key == "agents":
+            return {}
+        if key == "llm.model":
+            return "fresh/global-model"
+        return default
+
+    mock_config.get_setting.side_effect = _get_setting
+
+    mock_context.get_context.return_value = ProjectContext(
+        header="H", content="C", scoped_paths={}
+    )
+
+    mock_response = Mock()
+    mock_response.model = "served-model"
+    choice = Mock()
+    choice.message.content = "# Plan\nSome content"
+    mock_response.choices = [choice]
+
+    mock_llm.get_completion.return_value = mock_response
+    mock_llm.get_completion_cost.return_value = 0.001
+    mock_llm.get_token_count.return_value = 500
+    mock_llm.get_context_window.return_value = 128000
+    mock_llm.supports_pricing.return_value = True
+
+    mock_prompt.resolve_message.return_value = "test"
+    # A stale stamp from an earlier sitting, with no model_override.
+    mock_prompt.resolve_agent_metadata.return_value = (
+        "pathfinder",
+        {"cumulative_cost": 0.0, "model": "stale/model"},
+        "meta.yaml",
+    )
+    mock_prompt.fetch_system_prompt.return_value = "system-prompt"
+    mock_prompt.log_telemetry.return_value = 0.001
+
+    mock_fs.path_exists.return_value = True
+
+    env.container.register(
+        PlanningPorts,
+        factory=lambda: PlanningPorts(
+            context=env.container.resolve(IGetContextUseCase),
+            llm=env.container.resolve(ILlmClient),
+            fs=env.container.resolve(IFileSystemManager),
+            config=env.container.resolve(IConfigService),
+            prompts=env.container.resolve(IPromptManager),
+            ui=env.container.resolve(IUserInteractor),
+            session_manager=env.container.resolve(ISessionManager),
+        ),
+    )
+    env.container.register(PlanningService)
+    service = env.get_service(PlanningService)
+
+    messages = []
+    mock_ui.display_message.side_effect = lambda msg: messages.append(msg)
+
+    service.generate_plan(user_message="test", turn_dir="turns/01")
+
+    model_line = next(msg for msg in messages if "• Model:" in msg)
+    assert "fresh/global-model" in model_line, (
+        f"Expected the freshly resolved model in telemetry, got: {model_line}"
+    )
+    assert "stale/model" not in model_line, (
+        "A stale meta['model'] must not outrank the resolved model"
+    )

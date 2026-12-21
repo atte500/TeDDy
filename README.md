@@ -295,7 +295,7 @@ teddy resume -m ""
 | `--no-yolo`                | `-n`  | Review the plan in the TUI before executing (default).                                                                                        |
 | <nobr>`--max-turns`</nobr> |       | Maximum turns for a yolo run. Overrides `guardrails.max_turns` in `.teddy/config.yaml`.                                                       |
 | <nobr>`--max-cost`</nobr>  |       | Maximum session cost in dollars for a yolo run. Overrides `guardrails.max_session_cost` in `.teddy/config.yaml`.                              |
-| `--model`                  |       | Override the default configured model.                                                                                                        |
+| `--model`                  |       | Override the configured model for this session; the override persists across resumes.                                                         |
 
 ### Using TeDDy's Prompts & Templates in Other Harnesses
 

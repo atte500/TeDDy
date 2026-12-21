@@ -615,14 +615,13 @@ class PlanningService(IPlanningUseCase):
         """Displays real-time telemetry about the upcoming LLM call.
 
         The served ``actual_model`` wins for an already-answered turn, then the
-        carried ``model`` (display data), then the freshly resolved effective
-        model. The ordering keeps a fresh turn's banner on the effective model
-        without disturbing an existing display value.
+        freshly resolved effective model, then the carried ``model`` (display
+        data) as a fallback when nothing resolves, then ``llm.model``.
         """
         model = str(
             meta.get("actual_model")
-            or meta.get("model")
             or effective_model
+            or meta.get("model")
             or self._config_service.get_setting("llm.model")
             or "unknown"
         )

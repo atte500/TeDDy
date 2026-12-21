@@ -264,7 +264,14 @@ def start(  # noqa: PLR0913
             'comma-separated values are also accepted (-c "a.py,b.md").'
         ),
     ),
-    model: Optional[str] = typer.Option(None, "--model", help="LLM model override."),
+    model: Optional[str] = typer.Option(
+        None,
+        "--model",
+        help=(
+            "Override the configured model for this session; "
+            "the override persists across resumes."
+        ),
+    ),
     max_turns: Optional[int] = OPT_MAX_TURNS,
     max_cost: Optional[float] = OPT_MAX_COST,
 ):
@@ -552,7 +559,14 @@ def resume(  # noqa: PLR0913
         ),
     ),
     no_copy: bool = OPT_NO_COPY,
-    model: Optional[str] = typer.Option(None, "--model", help="LLM model override."),
+    model: Optional[str] = typer.Option(
+        None,
+        "--model",
+        help=(
+            "Override the configured model for this session; "
+            "the override persists across resumes."
+        ),
+    ),
     agent: Optional[str] = typer.Option(
         None,
         "--agent",
