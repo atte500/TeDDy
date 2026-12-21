@@ -2,6 +2,18 @@
 
 editor: ""
 
+# Action modes. `--mode <name>` selects a mode on start/resume/execute/get-prompt
+default_mode: execute
+modes:
+  execute:
+    actions: [CREATE, READ, EDIT, EXECUTE, RESEARCH, MOVE, DELETE]
+  edit:
+    actions: [CREATE, READ, EDIT, MOVE, DELETE, RESEARCH]
+  read:
+    actions: [READ, RESEARCH]
+  chat:
+    actions: []
+
 execute:
   default_timeout_seconds: 60       # Default timeout for EXECUTE actions.
   max_output_lines: 100             # Caps EXECUTE stdout/stderr output lines.
