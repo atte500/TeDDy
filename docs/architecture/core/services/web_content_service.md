@@ -9,7 +9,7 @@ Owns the single cached-fetch workflow behind every surface that reads a remote r
 ## Consumers
 - [`ContextService`](./context_service.md): Resolves a payload's URL scope through the batch operation, verbatim, and renders a recorded failure's reason in the payload.
 - [`ActionFactory`](./action_factory.md): Builds the READ-on-URL wrapper around the single operation, capped.
-- [TextualPlanReviewer](../../adapters/inbound/textual_plan_reviewer.md): Serves a URL preview through the single operation.
+- [TextualPlanReviewer](../../adapters/inbound/textual_plan_reviewer.md): Serves a READ URL preview and a remote-URL context row's preview through the single operation.
 
 ## Dependencies
 - [`IWebScraper`](../ports/outbound/web_scraper.md): Fetches a URL's structured outcome through `fetch_outcome`, which sniffs the raw bytes before extraction, so a fetched image arrives as an image outcome and a text page arrives as a verbatim body with no truncation flag.
