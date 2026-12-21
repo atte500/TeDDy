@@ -48,10 +48,11 @@ None.
 
 ## Deliverables
 - [x] **Harness** - Extend `TuiDriver` to forward an injected `web_content_service` into `ReviewerApp`.
-- [ ] **Adapter** - Implement the URL preview branch in the reviewer's `e` dispatch, opening the fetched content in a file through `WebContentService.fetch_one` and its session cache.
+- [x] **Adapter** - Implement the URL preview branch in the reviewer's `e` dispatch, opening the fetched content in a file through `WebContentService.fetch_one` and its session cache.
 
 ## Implementation Notes
 - **Harness:** `TuiDriver.__init__` accepts an optional keyword-only `web_content_service` and forwards it unchanged into `ReviewerApp`, which already stores it on `_web_content_service`. `test_tui_driver.py` pins the forwarding with a sentinel coordinator so the seam is observable without mounting the TUI.
+- **Adapter:** `open_context_node` routes a `ContextItem` whose path passes the shared `is_url` predicate to `_open_remote_context_item`, which fetches through `WebContentService.fetch_one(url, session_root=_reviewer_session_root(app))` — serving a cached body, or fetching once and merging the outcome into the session cache — and opens the returned body via `launch_editor(app, content, suffix=".md", skip_confirm=True)`. A `WebContentFetchError` notifies `Failed to fetch context URL: <url> (<reason>)`, and an absent coordinator refuses with "No web content service configured. Cannot fetch URL content."; local-path rows keep the persistent-path open. `_web_content_coordinator` owns the coordinator lookup and refusal shared with `_resolve_read_resource`, which now also uses `is_url` and catches `WebContentFetchError` while keeping its `Failed to fetch URL: <url>` message.
 
 ## Verification
 1. **Cached URL preview:**

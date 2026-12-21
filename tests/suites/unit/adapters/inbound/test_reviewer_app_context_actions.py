@@ -6,6 +6,9 @@ System row opens the persona picker instead, and the toggle binding must survive
 untouched.
 """
 
+import pathlib
+from typing import Any
+
 import pytest
 
 from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
@@ -15,14 +18,20 @@ from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
     TURN_LABEL,
     is_persona_leaf,
 )
+from teddy_executor.adapters.outbound.console_tooling import ConsoleToolingHelper
+from teddy_executor.core.domain.models import CachedWebContent
 from teddy_executor.core.domain.models.plan import ActionData, Plan
 from teddy_executor.core.domain.models.project_context import (
     ContextItem,
     ProjectContext,
 )
 from teddy_executor.core.ports.outbound import IFileSystemManager, ISystemEnvironment
+from teddy_executor.core.services.web_content_service import WebContentService
 
 from tests.harness.drivers.tui_driver import TuiDriver
+from tests.harness.setup.fake_web_content_cache import FakeWebContentCache
+from tests.harness.setup.fake_web_scraper import FakeWebScraper
+from tests.harness.setup.mocking import spec_mock
 
 EDITOR_REPLACEMENT = "# opened in place\n"
 
@@ -53,12 +62,21 @@ def _plan(plan_path: str | None = None) -> Plan:
     )
 
 
-def _driver(env, panel: ProjectContext, plan: Plan | None = None) -> TuiDriver:
+def _driver(
+    env,
+    panel: ProjectContext,
+    plan: Plan | None = None,
+    *,
+    web_content_service: Any = None,
+    console_tooling: Any = None,
+) -> TuiDriver:
     return TuiDriver(
         plan or _plan(),
         env.get_service(ISystemEnvironment),
         env.get_service(IFileSystemManager),
+        console_tooling=console_tooling,
         project_context=panel,
+        web_content_service=web_content_service,
     )
 
 
@@ -254,3 +272,140 @@ async def test_pruned_context_file_notifies_with_its_path(env, tmp_path, monkeyp
 
     assert notifications == [f"Context file not found: {pruned.as_posix()}"]
     assert not pruned.exists()
+
+
+def _capture_editor_handovers(env, tmp_path):
+    """Route editor handovers through real temp files and record their content.
+
+    Runs the real launch_editor branch instead of the mock-editor hook, so the
+    content written for the editor can be read back just before launch_editor
+    cleans the temp file up.
+    """
+    created: list[str] = []
+    contents: list[str] = []
+    system_env = env.get_service(ISystemEnvironment)
+
+    def _create_temp(suffix: str = "", **_port_options: Any) -> str:
+        path = tmp_path / f"context-handover-{len(created) + 1}{suffix}"
+        path.touch()
+        created.append(str(path))
+        return str(path)
+
+    def _capture_and_delete(path: str) -> None:
+        candidate = pathlib.Path(path)
+        if candidate.exists():
+            contents.append(candidate.read_text(encoding="utf-8"))
+            candidate.unlink()
+
+    system_env.create_temp_file.side_effect = _create_temp
+    system_env.delete_file.side_effect = _capture_and_delete
+    return created, contents
+
+
+def _editor_tooling():
+    """Tooling whose editor command names no installed binary.
+
+    The name classifies as a GUI editor, so launch_editor takes the
+    non-blocking branch and its spawn failure stays tolerated, while the temp
+    file it wrote remains the file the editor handover carried.
+    """
+    tooling = spec_mock(ConsoleToolingHelper)
+    tooling.find_editor.return_value = ["teddy-nonexistent-editor"]
+    return tooling
+
+
+@pytest.mark.anyio
+async def test_context_url_row_opens_the_cached_body_without_fetching(
+    env, tmp_path, monkeypatch
+):
+    """A remote-URL context row opens its cached body through the coordinator."""
+    monkeypatch.delenv("TEDDY_TEST_MOCK_EDITOR_OUTPUT", raising=False)
+    url = "https://example.com/remote.md"
+    cached_body = "# Cached remote body\n"
+    session_root = tmp_path / "session"
+    scraper = FakeWebScraper()
+    cache = FakeWebContentCache(entries={url: CachedWebContent.of_body(cached_body)})
+    created, contents = _capture_editor_handovers(env, tmp_path)
+    driver = _driver(
+        env,
+        _panel(session_root.as_posix(), [_item(url)]),
+        web_content_service=WebContentService(web_scraper=scraper, cache=cache),
+        console_tooling=_editor_tooling(),
+    )
+
+    async with driver.interaction() as pilot:
+        await _press_e_on(driver, pilot, lambda data: isinstance(data, ContextItem))
+
+    assert contents == [cached_body]
+    assert created != []
+    assert scraper.calls == []
+
+
+@pytest.mark.anyio
+async def test_context_url_row_fetches_and_caches_an_uncached_url(
+    env, tmp_path, monkeypatch
+):
+    """Previewing an uncached URL fetches once and records the body in the cache."""
+    monkeypatch.delenv("TEDDY_TEST_MOCK_EDITOR_OUTPUT", raising=False)
+    url = "https://example.com/fresh.md"
+    fresh_body = "# Fresh remote body\n"
+    session_root = tmp_path / "session"
+    scraper = FakeWebScraper(contents={url: fresh_body})
+    cache = FakeWebContentCache()
+    _, contents = _capture_editor_handovers(env, tmp_path)
+    driver = _driver(
+        env,
+        _panel(session_root.as_posix(), [_item(url)]),
+        web_content_service=WebContentService(web_scraper=scraper, cache=cache),
+        console_tooling=_editor_tooling(),
+    )
+
+    async with driver.interaction() as pilot:
+        await _press_e_on(driver, pilot, lambda data: isinstance(data, ContextItem))
+
+    assert contents == [fresh_body]
+    assert scraper.calls == [(url, {})]
+    assert cache.load_entries(session_root.as_posix())[url].body == fresh_body
+
+
+@pytest.mark.anyio
+async def test_context_url_row_notifies_the_recorded_fetch_failure(
+    env, tmp_path, monkeypatch
+):
+    """A failed fetch reports the recorded reason and opens no empty buffer."""
+    monkeypatch.delenv("TEDDY_TEST_MOCK_EDITOR_OUTPUT", raising=False)
+    url = "https://example.com/dead.md"
+    session_root = tmp_path / "session"
+    scraper = FakeWebScraper(failures={url: RuntimeError("connection refused")})
+    cache = FakeWebContentCache()
+    created, contents = _capture_editor_handovers(env, tmp_path)
+    driver = _driver(
+        env,
+        _panel(session_root.as_posix(), [_item(url)]),
+        web_content_service=WebContentService(web_scraper=scraper, cache=cache),
+        console_tooling=_editor_tooling(),
+    )
+    notifications = driver.record_notifications()
+
+    async with driver.interaction() as pilot:
+        await _press_e_on(driver, pilot, lambda data: isinstance(data, ContextItem))
+
+    assert notifications == [f"Failed to fetch context URL: {url} (connection refused)"]
+    assert created == []
+    assert contents == []
+
+
+@pytest.mark.anyio
+async def test_context_url_row_refuses_without_a_content_service(env, tmp_path):
+    """With no coordinator injected, the row reports rather than opening."""
+    url = "https://example.com/remote.md"
+    session_root = tmp_path / "session"
+    driver = _driver(env, _panel(session_root.as_posix(), [_item(url)]))
+    notifications = driver.record_notifications()
+
+    async with driver.interaction() as pilot:
+        await _press_e_on(driver, pilot, lambda data: isinstance(data, ContextItem))
+
+    assert notifications == [
+        "No web content service configured. Cannot fetch URL content."
+    ]

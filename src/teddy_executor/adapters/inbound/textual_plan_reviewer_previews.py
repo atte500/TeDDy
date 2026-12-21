@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Optional, cast
 if TYPE_CHECKING:
     from teddy_executor.adapters.inbound.textual_plan_reviewer_app import ReviewerApp
     from teddy_executor.core.domain.models.plan import ActionData
+    from teddy_executor.core.services.web_content_service import WebContentService
 
 from teddy_executor.adapters.inbound.textual_plan_reviewer_editor import (
     _is_cli_editor,
@@ -17,7 +18,9 @@ from teddy_executor.adapters.inbound.textual_plan_reviewer_editor import (
     preview_edit_diff_viewer,
     spawn_editor,
 )
+from teddy_executor.core.domain.models.exceptions import WebContentFetchError
 from teddy_executor.core.domain.models.project_context import ContextItem
+from teddy_executor.core.utils.context_paths import is_url
 
 logger = logging.getLogger(__name__)
 
@@ -145,23 +148,34 @@ def _reviewer_session_root(app: ReviewerApp) -> Optional[str]:
     return root if isinstance(root, str) else None
 
 
+def _web_content_coordinator(app: ReviewerApp) -> Optional[WebContentService]:
+    """Return the injected web content coordinator, refusing when absent.
+
+    Every URL preview goes through the coordinator so the session cache and the
+    read budget apply in one place, so an absent handle is reported instead of
+    guessed at.
+    """
+    coordinator = getattr(app, "_web_content_service", None)
+    if coordinator is None:
+        app.notify("No web content service configured. Cannot fetch URL content.")
+    return coordinator
+
+
 def _resolve_read_resource(app: ReviewerApp, resource: str) -> Optional[dict]:
     """Resolve a READ resource: fetch URL content or validate file path.
 
     Returns a dict with keys 'content' (str), 'path' (str), 'is_url' (bool),
     or None on failure (error already notified).
     """
-    is_url = resource.startswith(("http://", "https://"))
-    if is_url:
-        coordinator = getattr(app, "_web_content_service", None)
+    if is_url(resource):
+        coordinator = _web_content_coordinator(app)
         if coordinator is None:
-            app.notify("No web content service configured. Cannot fetch URL content.")
             return None
         try:
             content = coordinator.fetch_one(
                 resource, session_root=_reviewer_session_root(app)
             )
-        except Exception:
+        except WebContentFetchError:
             app.notify(f"Failed to fetch URL: {resource}")
             return None
         if not content or not content.strip():
@@ -262,6 +276,8 @@ async def open_context_node(app: ReviewerApp, node: Any) -> None:
 
     A target that cannot be resolved is reported rather than opened as an empty
     buffer, because a blank editor would misrepresent a file that is not there.
+    A remote-URL context item is fetched through the web content coordinator and
+    its body opened in a temp file, the same way a READ on a URL previews.
     """
     from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
         is_system_row,
@@ -271,11 +287,33 @@ async def open_context_node(app: ReviewerApp, node: Any) -> None:
         _open_agent_selector(app)
         return
 
+    if isinstance(node.data, ContextItem) and is_url(node.data.path):
+        await _open_remote_context_item(app, node.data.path)
+        return
+
     target = _context_target_path(app, node.data)
     if target is None:
         return
 
     await launch_editor(app, "", persistent_path=target, skip_confirm=True)
+
+
+async def _open_remote_context_item(app: ReviewerApp, url: str) -> None:
+    """Fetch a remote context URL through the coordinator and open its body.
+
+    A recorded fetch failure is reported with its reason rather than opened as
+    an empty buffer, and a missing coordinator refuses instead of guessing a
+    handover it cannot feed.
+    """
+    coordinator = _web_content_coordinator(app)
+    if coordinator is None:
+        return
+    try:
+        content = coordinator.fetch_one(url, session_root=_reviewer_session_root(app))
+    except WebContentFetchError as exc:
+        app.notify(f"Failed to fetch context URL: {url} ({exc})")
+        return
+    await launch_editor(app, content, suffix=".md", skip_confirm=True)
 
 
 def _resolve_session_manifest(app: ReviewerApp) -> Optional[str]:
