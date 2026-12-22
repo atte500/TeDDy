@@ -18,6 +18,10 @@ from teddy_executor.core.domain.models.plan import Plan
 from teddy_executor.core.ports.inbound.run_plan_use_case import IRunPlanUseCase
 from teddy_executor.core.ports.outbound.file_system_manager import IFileSystemManager
 from teddy_executor.core.services.session_replanner import SessionReplanner
+from teddy_executor.core.utils.action_modes import (
+    allowed_actions_for,
+    resolve_action_mode,
+)
 from teddy_executor.core.utils.context_paths import encode_pruned_context
 from teddy_executor.core.utils.io import Tee as _Tee
 from teddy_executor.core.utils.money import resolve_session_cost
@@ -296,6 +300,7 @@ class SessionOrchestrator(IRunPlanUseCase):
         message: Optional[str] = None,
         project_context: Optional[Any] = None,
         pipeline: bool = False,
+        allowed_actions: Optional[frozenset[str]] = None,
     ) -> ExecutionReport:
         # Empty message signals session termination (no report.md created).
         if message is not None and not message.strip():
@@ -374,7 +379,11 @@ class SessionOrchestrator(IRunPlanUseCase):
 
             # 3. Validation (passing refined context)
             result = self._validate_plan_with_context(
-                plan, plan_path, is_session, project_context
+                plan,
+                plan_path,
+                is_session,
+                project_context,
+                allowed_actions=allowed_actions,
             )
             if isinstance(result, ExecutionReport):
                 return result
@@ -562,8 +571,17 @@ class SessionOrchestrator(IRunPlanUseCase):
         session_root = session_root_from_plan_path(plan_path)
         # Compute system prompt token count BEFORE context construction so the
         # ProjectContext DTO is born with correct data (no post-hoc patching needed).
+        stored_mode = turn_meta.get("mode") if isinstance(turn_meta, dict) else None
+        mode = resolve_action_mode(self._config_service, stored_mode=stored_mode)
+        allowed_actions = allowed_actions_for(mode)
         system_prompt = self._prompt_manager.fetch_system_prompt(
-            agent_name, Path(plan_path).parent
+            agent_name,
+            Path(plan_path).parent,
+            **(
+                {"allowed_actions": allowed_actions}
+                if allowed_actions is not None
+                else {}
+            ),
         )
         try:
             system_token_count = self._llm_client.get_text_token_count(
@@ -722,10 +740,18 @@ class SessionOrchestrator(IRunPlanUseCase):
         plan_path: Optional[str],
         is_session: bool,
         project_context: Optional[Any],
+        allowed_actions: Optional[frozenset[str]] = None,
     ) -> Plan | ExecutionReport:
         """Handles logical validation with optional refined context."""
         context_paths = None
+        effective_allowed = allowed_actions
         if is_session and plan_path:
+            turn_meta = self._session_service.load_turn_meta(
+                str(Path(plan_path).parent)
+            )
+            stored_mode = turn_meta.get("mode") if isinstance(turn_meta, dict) else None
+            mode = resolve_action_mode(self._config_service, stored_mode=stored_mode)
+            effective_allowed = allowed_actions_for(mode)
             # Prefer active project context (respecting pruning) if available
             if project_context and hasattr(project_context, "items"):
                 context_paths = {
@@ -737,7 +763,12 @@ class SessionOrchestrator(IRunPlanUseCase):
             else:
                 context_paths = self._session_service.resolve_context_paths(plan_path)
 
-        errors = self._plan_validator.validate(plan, context_paths=context_paths)
+        if effective_allowed is not None:
+            errors = self._plan_validator.validate(
+                plan, context_paths=context_paths, allowed_actions=effective_allowed
+            )
+        else:
+            errors = self._plan_validator.validate(plan, context_paths=context_paths)
         if errors:
             content = (
                 self._file_system_manager.read_raw_file(plan_path) if plan_path else ""

@@ -19,6 +19,10 @@ from teddy_executor.core.ports.outbound.session_manager import (
 from teddy_executor.core.ports.outbound.session_repository import ISessionRepository
 from teddy_executor.core.ports.outbound.prompt_manager import IPromptManager
 from teddy_executor.core.ports.outbound.time_service import ITimeService
+from teddy_executor.core.utils.action_modes import (
+    allowed_actions_for,
+    resolve_action_mode,
+)
 from teddy_executor.core.utils.context_paths import (
     prune_context_entries,
     render_context_entries,
@@ -73,6 +77,9 @@ class SessionService(ISessionManager):
         Initializes a session directory named ``YYYYmmdd_HHMMSS-<name>`` and
         bootstraps it for Turn 1.
         """
+        resolved_mode = resolve_action_mode(
+            self._config_service, explicit_mode=options.mode
+        )
         fragment = validate_session_segment(options.name)
         timestamp = self._time_service.now().strftime("%Y%m%d_%H%M%S")
         session_root = self._claim_session_root(f"{timestamp}-{fragment}")
@@ -95,8 +102,15 @@ class SessionService(ISessionManager):
         # root hold the exact prompt sent to the model, which later turns reuse
         # verbatim (Option A).
         prompt_filename, _raw_prompt = self._resolve_agent_prompt(options.agent_name)
+        allowed_actions = allowed_actions_for(resolved_mode)
         composed_prompt = self._prompt_manager.fetch_system_prompt(
-            options.agent_name, Path(turn_dir)
+            options.agent_name,
+            Path(turn_dir),
+            **(
+                {"allowed_actions": allowed_actions}
+                if allowed_actions is not None
+                else {}
+            ),
         )
         self._file_system_manager.write_file(
             f"{session_root}/{prompt_filename}", composed_prompt
@@ -104,6 +118,7 @@ class SessionService(ISessionManager):
 
         # 3. Metadata persistence
         meta_data = self._initialize_meta_data(options)
+        meta_data["mode"] = resolved_mode.name
         self._repository.save_meta(f"{turn_dir}/meta.yaml", meta_data)
 
         return session_root
@@ -653,6 +668,7 @@ class SessionService(ISessionManager):
         # the session's recorded image-input rejections so a later turn never
         # re-sends nor re-bills an image the model already refused.
         for key in [
+            "mode",
             "model",
             "model_override",
             "actual_model",

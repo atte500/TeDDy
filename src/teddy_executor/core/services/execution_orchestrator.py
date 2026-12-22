@@ -369,14 +369,23 @@ class ExecutionOrchestrator(IRunPlanUseCase):
         marker_path = (Path(marker_source).parent / EXECUTION_STARTED_MARKER).as_posix()
         self._file_system_manager.write_file(marker_path, "")
 
-    def _validate_or_raise(self, plan: Plan) -> None:
+    def _validate_or_raise(
+        self,
+        plan: Plan,
+        allowed_actions: Optional[frozenset[str]] = None,
+    ) -> None:
         """Run the pre-flight validator and raise on any reported error.
 
         Extracted so ``execute`` can skip the pass when the caller already
         recorded a passing verdict, without growing ``execute`` past the
         complexity ceiling.
         """
-        validation_errors = self._plan_validator.validate(plan)
+        if allowed_actions is not None:
+            validation_errors = self._plan_validator.validate(
+                plan, allowed_actions=allowed_actions
+            )
+        else:
+            validation_errors = self._plan_validator.validate(plan)
         if not validation_errors:
             return
         error_msgs = "\n---\n".join(e.message for e in validation_errors)
@@ -399,6 +408,7 @@ class ExecutionOrchestrator(IRunPlanUseCase):
         pipeline: bool = False,
         *,
         pre_validated: bool = False,
+        allowed_actions: Optional[frozenset[str]] = None,
     ) -> ExecutionReport:
         import os
 
@@ -408,7 +418,7 @@ class ExecutionOrchestrator(IRunPlanUseCase):
             start_time = datetime.now()
 
             if not pre_validated:
-                self._validate_or_raise(plan)
+                self._validate_or_raise(plan, allowed_actions=allowed_actions)
 
             reviewed_plan = self._perform_interactive_review(
                 plan, require_approval, project_context=project_context

@@ -85,7 +85,17 @@ def build_mocks(plan: Plan):
     replanner = _MagicMock()
     context_svc = _MagicMock()
     config_svc = _MagicMock()
-    config_svc.get_setting.return_value = "test-model"
+
+    # The config double answers per key: production reads ``llm.model`` and
+    # resolves the action mode through ``modes``/``default_mode``.
+    def _get_setting(key, default=None):
+        if key == "llm.model":
+            return "test-model"
+        if key == "agents":
+            return {}
+        return default
+
+    config_svc.get_setting.side_effect = _get_setting
     llm_client = _MagicMock()
     llm_client.get_context_window.return_value = 8000
     prompt_mgr = _MagicMock()

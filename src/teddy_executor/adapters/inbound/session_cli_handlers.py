@@ -857,6 +857,7 @@ def handle_new_session(  # noqa: PLR0913
     model: Optional[str] = None,
     setup_editor: Optional[bool] = None,
     setup_api_key: Optional[bool] = None,
+    mode: Optional[str] = None,
     max_turns: Optional[int] = None,
     max_cost: Optional[float] = None,
 ):
@@ -917,6 +918,7 @@ def handle_new_session(  # noqa: PLR0913
             initial_request=message,
             additional_context=additional_context or [],
             model=model,
+            mode=mode,
         )
         session_dir = session_manager.create_session(options)
         typer.echo(f"Session created at: {session_dir}")
@@ -1596,6 +1598,7 @@ def handle_resume_session(  # noqa: PLR0913
     pipeline: bool = False,
     setup_editor: Optional[bool] = None,
     setup_api_key: Optional[bool] = None,
+    mode: Optional[str] = None,
     max_turns: Optional[int] = None,
     max_cost: Optional[float] = None,
 ):
@@ -1612,6 +1615,8 @@ def handle_resume_session(  # noqa: PLR0913
 
         # 2. Resolve session name
         session_name = _resolve_session_name(container, path)
+
+        _persist_session_mode(container, session_name, mode)
 
         # 3. Display actual_model and sync config overrides
         _sync_and_display_session_meta(
@@ -1643,3 +1648,23 @@ def handle_resume_session(  # noqa: PLR0913
 
     except Exception as e:
         _handle_startup_error(container, e)
+
+
+def _persist_session_mode(
+    container: Container,
+    session_name: str,
+    mode: Optional[str],
+) -> None:
+    """Persist an explicit ``--mode`` on the latest turn metadata."""
+    if not mode:
+        return
+    from teddy_executor.core.utils.action_modes import resolve_action_mode
+
+    config_service = container.resolve(IConfigService)
+    resolved_mode = resolve_action_mode(config_service, explicit_mode=mode)
+    session_manager = container.resolve(ISessionManager)
+    latest_turn = session_manager.get_latest_turn(session_name)
+    repository = container.resolve(ISessionRepository)
+    meta = repository.load_meta(latest_turn)
+    meta["mode"] = resolved_mode.name
+    repository.save_meta(f"{latest_turn}/meta.yaml", meta)

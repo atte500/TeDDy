@@ -272,6 +272,11 @@ def start(  # noqa: PLR0913
             "the override persists across resumes."
         ),
     ),
+    mode: Optional[str] = typer.Option(
+        None,
+        "--mode",
+        help="Action mode restricting the plan actions the agent may use.",
+    ),
     max_turns: Optional[int] = OPT_MAX_TURNS,
     max_cost: Optional[float] = OPT_MAX_COST,
 ):
@@ -307,6 +312,7 @@ def start(  # noqa: PLR0913
         pipeline=pipeline,
         additional_context=additional_context,
         model=model,
+        mode=mode,
         max_turns=max_turns,
         max_cost=max_cost,
     )
@@ -510,6 +516,11 @@ def get_prompt(
     no_copy: bool = typer.Option(
         False, "--no-copy", help="Do not copy the output to the clipboard."
     ),
+    mode: Optional[str] = typer.Option(
+        None,
+        "--mode",
+        help="Action mode whose allow-list filters the composed prompt.",
+    ),
 ):
     """
     Retrieves and displays the composed system prompt for a specified agent.
@@ -519,12 +530,27 @@ def get_prompt(
     by a Markdown horizontal rule.
     """
     from teddy_executor.adapters.inbound.cli_helpers import echo_and_copy
+    from teddy_executor.core.domain.models.exceptions import TeddyError
     from teddy_executor.core.ports.outbound.prompt_manager import IPromptManager
+    from teddy_executor.core.utils.action_modes import (
+        allowed_actions_for,
+        resolve_action_mode,
+    )
     from teddy_executor.prompts import list_prompt_names
 
     container = get_container()
+    config_service = container.resolve(IConfigService)
+    try:
+        resolved_mode = resolve_action_mode(config_service, explicit_mode=mode)
+    except TeddyError as error:
+        typer.echo(f"Error: {error}", err=True)
+        raise typer.Exit(code=1)
+    allowed_actions = allowed_actions_for(resolved_mode)
     prompt_manager = container.resolve(IPromptManager)
-    prompt_content = prompt_manager.compose_system_prompt(prompt_name)
+    prompt_content = prompt_manager.compose_system_prompt(
+        prompt_name,
+        **({"allowed_actions": allowed_actions} if allowed_actions is not None else {}),
+    )
 
     if prompt_content:
         echo_and_copy(prompt_content, no_copy)
@@ -566,6 +592,11 @@ def resume(  # noqa: PLR0913
             "Override the configured model for this session; "
             "the override persists across resumes."
         ),
+    ),
+    mode: Optional[str] = typer.Option(
+        None,
+        "--mode",
+        help="Action mode restricting the plan actions the agent may use.",
     ),
     agent: Optional[str] = typer.Option(
         None,
@@ -612,6 +643,7 @@ def resume(  # noqa: PLR0913
         setup_api_key=_resolve_setup_api_key(system_env, pipeline=pipeline),
         no_copy=no_copy,
         model=model,
+        mode=mode,
         agent=agent,
         message=message,
         pipeline=pipeline,
@@ -641,6 +673,11 @@ def execute(  # noqa: PLR0913
     message: Optional[str] = typer.Option(
         None, "-m", "--message", help="Optional instruction for the report."
     ),
+    mode: Optional[str] = typer.Option(
+        None,
+        "--mode",
+        help="Action mode restricting the plan actions for this invocation.",
+    ),
 ):
     """
     Executes a Markdown plan file (from path or clipboard) and generates an execution report.
@@ -652,10 +689,15 @@ def execute(  # noqa: PLR0913
         handle_report_output,
     )
     from teddy_executor.adapters.inbound.interrupt_scope import interrupt_scope
+    from teddy_executor.core.domain.models.exceptions import TeddyError
     from teddy_executor.core.ports.inbound.plan_parser import InvalidPlanError
     from teddy_executor.core.ports.inbound.run_plan_use_case import IRunPlanUseCase
     from teddy_executor.core.ports.outbound.quit_key_listener import IQuitKeyListener
     from teddy_executor.core.ports.outbound.user_interactor import IUserInteractor
+    from teddy_executor.core.utils.action_modes import (
+        allowed_actions_for,
+        resolve_action_mode,
+    )
     from teddy_executor.core.utils.interrupt_guard import InterruptGuard
 
     report: Optional[ExecutionReport] = None
@@ -673,6 +715,8 @@ def execute(  # noqa: PLR0913
         with interrupt_scope(interrupt_guard, quit_listener):
             try:
                 final_plan_content = get_plan_content(plan_content, plan_file)
+                resolved_mode = resolve_action_mode(config_service, explicit_mode=mode)
+                allowed_actions = allowed_actions_for(resolved_mode)
                 orchestrator = container.resolve(IRunPlanUseCase)
 
                 report = orchestrator.execute(
@@ -680,12 +724,20 @@ def execute(  # noqa: PLR0913
                     plan_path=str(plan_file) if plan_file else None,
                     require_approval=not _resolve_yolo(yolo, config_service),
                     message=message,
+                    **(
+                        {"allowed_actions": allowed_actions}
+                        if allowed_actions is not None
+                        else {}
+                    ),
                 )
 
             except (InvalidPlanError, NotImplementedError) as e:
                 report = create_failure_report(
                     e, start_time, container, plan_content=final_plan_content
                 )
+            except TeddyError as e:
+                typer.echo(f"Error: {e}", err=True)
+                raise typer.Exit(code=1)
 
             # A mid-execution press drains instead of raising, so the
             # announcement cannot come from the exception path alone. A

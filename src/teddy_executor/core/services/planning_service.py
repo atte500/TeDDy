@@ -20,6 +20,10 @@ from teddy_executor.core.domain.models.config_schema import (
     resolve_effective_model,
 )
 from teddy_executor.core.ports.inbound.planning_use_case import IPlanningUseCase
+from teddy_executor.core.utils.action_modes import (
+    allowed_actions_for,
+    resolve_action_mode,
+)
 from teddy_executor.core.utils.interruptible_call import run_interruptible
 from teddy_executor.core.utils.money import (
     format_cached_share,
@@ -59,6 +63,17 @@ class PlanningService(IPlanningUseCase):
         self._prompt_manager = ports.prompts
         self._user_interactor = ports.ui
         self._session_manager = ports.session_manager
+
+    def _fetch_system_prompt(self, agent_name: str, turn_path: Path, meta: dict) -> str:
+        """Fetches the system prompt with the allow-list of the turn's mode."""
+        stored_mode = meta.get("mode") if isinstance(meta, dict) else None
+        mode = resolve_action_mode(self._config_service, stored_mode=stored_mode)
+        allowed_actions = allowed_actions_for(mode)
+        if allowed_actions is None:
+            return self._prompt_manager.fetch_system_prompt(agent_name, turn_path)
+        return self._prompt_manager.fetch_system_prompt(
+            agent_name, turn_path, allowed_actions=allowed_actions
+        )
 
     def generate_plan(
         self,
@@ -105,7 +120,7 @@ class PlanningService(IPlanningUseCase):
             if not meta.get("is_replan"):
                 meta["user_request"] = resolved_message
 
-        system_prompt = self._prompt_manager.fetch_system_prompt(agent_name, turn_path)
+        system_prompt = self._fetch_system_prompt(agent_name, turn_path, meta)
 
         # One resolution feeds both the effective model and the completion
         # overlay, so the two can never disagree. An absent persona block yields

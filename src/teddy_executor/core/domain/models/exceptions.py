@@ -165,3 +165,17 @@ class UnknownModeError(TeddyError):
         )
         self.requested = requested
         self.available = tuple(available)
+
+
+class StoredModeUnavailableError(TeddyError):
+    """Raised when a session's stored action mode no longer exists in config."""
+
+    def __init__(self, mode_name: str, available: Sequence[str]):
+        names = ", ".join(sorted(available)) or "(none)"
+        super().__init__(
+            f"Session action mode '{mode_name}' is no longer available. "
+            f"Pass --mode to choose one of: {names}, or restore the mode in "
+            ".teddy/config.yaml."
+        )
+        self.mode_name = mode_name
+        self.available = tuple(available)

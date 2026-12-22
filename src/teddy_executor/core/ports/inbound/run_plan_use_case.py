@@ -21,6 +21,7 @@ class IRunPlanUseCase(ABC):
         message: Optional[str] = None,
         project_context: Optional["ProjectContext"] = None,
         pipeline: bool = False,
+        allowed_actions: Optional[frozenset[str]] = None,
     ) -> ExecutionReport:
         """
         Executes a plan and returns a report.
@@ -33,7 +34,15 @@ class IRunPlanUseCase(ABC):
             message: Optional user instruction to include in the report.
             project_context: Optional context metadata for display and auto-pruning.
         """
-        _ = (plan, plan_content, plan_path, require_approval, message, project_context)
+        _ = (
+            plan,
+            plan_content,
+            plan_path,
+            require_approval,
+            message,
+            project_context,
+            allowed_actions,
+        )
         raise NotImplementedError
 
     @abstractmethod
