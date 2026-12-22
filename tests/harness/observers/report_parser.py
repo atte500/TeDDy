@@ -34,6 +34,7 @@ class ReportParser:
         self.run_summary: Dict[str, str] = {}
         self.action_logs: List[ActionLogEntry] = []
         self.user_reply: Optional[str] = None
+        self.validation_errors: List[str] = []
         self._parse()
 
     def _parse(self):
@@ -59,6 +60,8 @@ class ReportParser:
                 self._parse_resource_contents(section)
             elif section.startswith("User Reply"):
                 self._parse_user_reply(section)
+            elif section.startswith("Validation Errors"):
+                self._parse_validation_errors(section)
 
     def _parse_action_logs(self, section: str):
         # Split by action headings (H3) - allow lowercase and different status styles
@@ -99,6 +102,16 @@ class ReportParser:
         )
         if content_match:
             self.user_reply = content_match.group(2).strip()
+
+    def _parse_validation_errors(self, section: str):
+        """Extracts the error blocks listed under `## Validation Errors:`.
+
+        The report template separates consecutive errors with a horizontal
+        rule, so each `---`-delimited block is one rendered error message.
+        """
+        body = section.split("\n", 1)[1] if "\n" in section else ""
+        blocks = re.split(r"(?m)^---\s*$", body)
+        self.validation_errors = [block.strip() for block in blocks if block.strip()]
 
     def extract_resource_contents(self) -> Dict[str, str]:
         """Returns the dictionary of Resource Contents found in the report."""

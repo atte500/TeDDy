@@ -1,6 +1,6 @@
 import re
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, List, Optional
 from typer.testing import CliRunner, Result
 from teddy_executor.__main__ import app
 from tests.harness.observers.report_parser import ReportParser
@@ -12,8 +12,8 @@ class CliTestAdapter:
     Wraps the CLI execution and provides structured observers.
     """
 
-    def __init__(self, monkeypatch, cwd: Path):
-        self._runner = CliRunner()
+    def __init__(self, monkeypatch, cwd: Path, runner: Optional[Any] = None):
+        self._runner = runner if runner is not None else CliRunner()
         self._monkeypatch = monkeypatch
         self._cwd = cwd
         self._mock_editor_output: Optional[str] = None
@@ -52,6 +52,14 @@ class CliTestAdapter:
 
             return result
 
+    def run_get_prompt(self, prompt_name: str, mode: Optional[str] = None) -> Result:
+        """Runs the 'get-prompt' command, optionally under ``mode``."""
+        args = ["get-prompt", prompt_name]
+        if mode:
+            args.extend(["--mode", mode])
+        args.append("--no-copy")
+        return self.run_cli_command(args)
+
     def run_execute_with_plan(
         self,
         plan_content: str,
@@ -59,11 +67,15 @@ class CliTestAdapter:
         input: Optional[str] = None,
         require_approval: bool = False,
         extra_args: Optional[List[str]] = None,
+        mode: Optional[str] = None,
     ) -> Result:
         """
         Executes a plan via the '--plan-content' bypass and returns the Result.
         """
-        args = ["execute", "--no-copy", "--plan-content", plan_content]
+        args = ["execute"]
+        if mode:
+            args.extend(["--mode", mode])
+        args.extend(["--no-copy", "--plan-content", plan_content])
         if not require_approval:
             args.append("--yolo")
         if extra_args:
@@ -74,9 +86,15 @@ class CliTestAdapter:
         """Legacy alias for run_cli_command."""
         return self.run_cli_command(args, input=input)
 
-    def run_start(self, args: List[str], input: Optional[str] = None) -> Result:
-        """Runs the 'start' command."""
-        return self.run_cli_command(["start"] + args, input=input)
+    def run_start(
+        self, args: List[str], input: Optional[str] = None, mode: Optional[str] = None
+    ) -> Result:
+        """Runs the 'start' command, optionally under ``mode``."""
+        command = ["start"]
+        if mode:
+            command.extend(["--mode", mode])
+        command.extend(args)
+        return self.run_cli_command(command, input=input)
 
     def run_resume(
         self,
@@ -85,9 +103,12 @@ class CliTestAdapter:
         require_approval: bool = True,
         input: Optional[str] = None,
         extra_args: Optional[List[str]] = None,
+        mode: Optional[str] = None,
     ) -> Result:
-        """Runs the 'resume' command."""
+        """Runs the 'resume' command, optionally under ``mode``."""
         args = ["resume"]
+        if mode:
+            args.extend(["--mode", mode])
         if path:
             args.append(path)
         if no_copy:
@@ -104,6 +125,7 @@ class CliTestAdapter:
         user_input: Optional[str] = None,
         require_approval: bool = False,
         extra_args: Optional[List[str]] = None,
+        mode: Optional[str] = None,
     ) -> ReportParser:
         """
         Executes a plan via the '--plan-content' bypass and returns a structured ReportParser.
@@ -113,6 +135,7 @@ class CliTestAdapter:
             input=user_input,
             require_approval=require_approval,
             extra_args=extra_args,
+            mode=mode,
         )
 
         if result.exception:

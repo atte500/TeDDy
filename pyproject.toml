@@ -89,6 +89,9 @@ ignore = ["E501"]
 [tool.ruff.lint.per-file-ignores]
 # Ignore magic values in tests
 "tests/**/*" = ["PLR2004"]
+# The CLI test adapter mirrors CLI commands with one keyword parameter per
+# option, so its mode-aware helpers legitimately exceed the argument limit.
+"tests/harness/drivers/cli_adapter.py" = ["PLR0913"]
 # Pre-existing complexity and mock-hygiene violations in these two modules. They
 # surface only when the files are first staged and are scoped off here to unblock
 # the editor-normalization commit. They remain scheduled for remediation.
