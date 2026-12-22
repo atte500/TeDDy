@@ -188,15 +188,19 @@ class PromptManager(IPromptManager):
         agent_name: str,
         turn_path: Path,
         allowed_actions: Optional[frozenset[str]] = None,
+        force_recompose: bool = False,
     ) -> str:
         # Option A: the session-root prompt file IS the composed system prompt
         # (written by SessionService at session creation / agent switch). Return
         # it verbatim -- never re-compose, to avoid a duplicate header and MRP.
-        session_root_prompt = self._find_prompt_file(
-            turn_path.parent.as_posix(), agent_name
-        )
-        if session_root_prompt:
-            return self._file_system_manager.read_file(session_root_prompt)
+        # A mode or agent switch forces recomposition so the persisted prompt
+        # carries the active allow-list instead of the stale verbatim copy.
+        if not force_recompose:
+            session_root_prompt = self._find_prompt_file(
+                turn_path.parent.as_posix(), agent_name
+            )
+            if session_root_prompt:
+                return self._file_system_manager.read_file(session_root_prompt)
 
         # Lazy-compose fallback (legacy session or manually deleted file):
         # assemble from the canonical ``.teddy/prompts/`` source and re-persist

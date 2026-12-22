@@ -649,3 +649,90 @@ def test_compose_system_prompt_wraps_template_errors_as_teddy_error(
 
     with pytest.raises(PromptTemplateError, match="Prompt template error"):
         manager.compose_system_prompt("pathfinder")
+
+
+def test_prompt_manager_port_declares_optional_force_recompose_parameter():
+    fetch_parameters = inspect.signature(IPromptManager.fetch_system_prompt).parameters
+
+    assert "force_recompose" in fetch_parameters
+    assert fetch_parameters["force_recompose"].default is False
+
+
+def _arrange_session_root_prompt(
+    mock_fs, *, agent_file: str, stored_content: str, canonical_content: str
+) -> Path:
+    """Wires ``mock_fs`` with a prompt at BOTH the session root and the
+    canonical ``.teddy/prompts/`` source, holding different contents."""
+    turn_path = Path(".teddy/sessions/my-session/01")
+    session_root = turn_path.parent.as_posix()
+    teddy_prompts_dir = (
+        turn_path.parent.parent.parent.parent / ".teddy" / "prompts"
+    ).as_posix()
+    session_prompt = f"{session_root}/{agent_file}"
+    canonical_prompt = f"{teddy_prompts_dir}/{agent_file}"
+    mock_fs.path_exists.side_effect = lambda path: (
+        path
+        in [
+            teddy_prompts_dir,
+            canonical_prompt,
+            session_root,
+            session_prompt,
+        ]
+    )
+    mock_fs.list_directory.side_effect = lambda directory: {
+        teddy_prompts_dir: [agent_file],
+        session_root: [agent_file],
+    }.get(directory, [])
+    mock_fs.read_file.side_effect = lambda path: {
+        canonical_prompt: canonical_content,
+        session_prompt: stored_content,
+    }.get(path, "")
+    return turn_path
+
+
+def test_fetch_system_prompt_returns_existing_session_root_prompt_unchanged(
+    mrp_prompt_manager, mock_fs
+):
+    turn_path = _arrange_session_root_prompt(
+        mock_fs,
+        agent_file="pathfinder.md",
+        stored_content="<agent>STORED SESSION PROMPT</agent>",
+        canonical_content="<agent>CANONICAL</agent>",
+    )
+
+    result = mrp_prompt_manager.fetch_system_prompt("pathfinder", turn_path)
+
+    assert result == "<agent>STORED SESSION PROMPT</agent>"
+    mock_fs.write_file.assert_not_called()
+
+
+def test_fetch_system_prompt_force_recompose_rewrites_the_session_root_prompt(
+    tmp_path, mock_fs, mock_user_interactor
+):
+    turn_path = _arrange_session_root_prompt(
+        mock_fs,
+        agent_file="pathfinder.md",
+        stored_content="<agent>STALE SESSION PROMPT</agent>",
+        canonical_content="<agent>BODY</agent>",
+    )
+    manager = PromptManager(
+        file_system_manager=mock_fs,
+        user_interactor=mock_user_interactor,
+        mrp_resource_root=_write_mrp_root(tmp_path, content=_MODE_TEMPLATE),
+    )
+
+    result = manager.fetch_system_prompt(
+        "pathfinder",
+        turn_path,
+        allowed_actions=frozenset({"READ"}),
+        force_recompose=True,
+    )
+
+    expected = (
+        "<agent>BODY</agent>\n\n---\n\n"
+        "# Protocol\nEnabled actions: 1\nActions allowed.\n### `READ`\n"
+    )
+    assert result == expected
+    mock_fs.write_file.assert_called_once_with(
+        ".teddy/sessions/my-session/pathfinder.md", expected
+    )

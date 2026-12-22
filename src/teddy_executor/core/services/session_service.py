@@ -718,24 +718,41 @@ class SessionService(ISessionManager):
         session_root = f".teddy/sessions/{session_name}"
         latest_turn_path = self.get_latest_turn(session_name)
 
-        # 1. Update meta.yaml
+        # 1. Resolve the session's stored mode BEFORE any metadata write, so a
+        #    stored mode removed from config fails without a partial mutation.
         meta = self.load_turn_meta(latest_turn_path)
+        resolved_mode = resolve_action_mode(
+            self._config_service, stored_mode=meta.get("mode")
+        )
+        allowed_actions = allowed_actions_for(resolved_mode)
+
+        # 2. Update meta.yaml
         meta["agent_name"] = canonical_agent_name(agent_name)
         self.save_turn_meta(latest_turn_path, meta)
 
-        # 2. Resolve the target filename (validates the agent) and recompose the
+        # 3. Resolve the target filename (validates the agent) and recompose the
         #    full system prompt. Option A: switching agents must recompose
         #    (agent content + `---` separator + MRP) via the prompt manager and
         #    persist THAT composed value -- never the raw `.teddy/prompts/`
-        #    content -- so later turns reuse it verbatim. Because the session
-        #    root does not yet hold the new agent's file, the prompt manager
-        #    takes the lazy-compose path from `.teddy/prompts/`.
+        #    content -- so later turns reuse it verbatim. Recompose with the
+        #    active mode's allow-list and force the rewrite, because the session
+        #    root may already hold the stale agent prompt on a mode switch.
+        #    Omit the allow-list kwarg when unrestricted so the execute call
+        #    signature stays unchanged.
         prompt_filename, _raw_prompt = self._resolve_agent_prompt(agent_name)
-        composed_prompt = self._prompt_manager.fetch_system_prompt(
-            agent_name, Path(latest_turn_path)
-        )
+        if allowed_actions is None:
+            composed_prompt = self._prompt_manager.fetch_system_prompt(
+                agent_name, Path(latest_turn_path), force_recompose=True
+            )
+        else:
+            composed_prompt = self._prompt_manager.fetch_system_prompt(
+                agent_name,
+                Path(latest_turn_path),
+                allowed_actions=allowed_actions,
+                force_recompose=True,
+            )
 
-        # 3. Write prompt to session root (overwrite any existing file with same stem)
+        # 4. Write prompt to session root (overwrite any existing file with same stem)
         self._file_system_manager.write_file(
             f"{session_root}/{prompt_filename}", composed_prompt
         )

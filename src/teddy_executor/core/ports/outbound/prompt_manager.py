@@ -40,8 +40,14 @@ class IPromptManager(ABC):
         _agent_name: str,
         _turn_path: Path,
         allowed_actions: Optional[frozenset[str]] = None,
+        force_recompose: bool = False,
     ) -> str:
-        """Synchronously fetches the system prompt for the agent."""
+        """Synchronously fetches the system prompt for the agent.
+
+        ``force_recompose`` bypasses the verbatim session-root prompt read and
+        recomposes from the canonical ``.teddy/prompts/`` source with the active
+        allow-list.
+        """
         ...
 
     @abstractmethod

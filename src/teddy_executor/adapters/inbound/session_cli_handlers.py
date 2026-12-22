@@ -1630,9 +1630,18 @@ def handle_resume_session(  # noqa: PLR0913
         session_relative_path = (Path(".teddy") / "sessions" / session_name).as_posix()
         typer.echo(f"Resuming session: {session_relative_path}")
 
-        # 5. Agent switch: if -a/--agent provided, update session agent permanently
+        # 5. Agent switch: if -a/--agent provided, update session agent permanently.
+        # A mode-only resume rewrites the session-root prompt for the existing
+        # agent so it advertises the new allow-list through the same seam.
         if agent:
             container.resolve(ISessionManager).set_session_agent(session_name, agent)
+        elif mode:
+            session_manager = container.resolve(ISessionManager)
+            latest_turn = session_manager.get_latest_turn(session_name)
+            meta = container.resolve(ISessionRepository).load_meta(latest_turn)
+            existing_agent = meta.get("agent_name")
+            if isinstance(existing_agent, str) and existing_agent:
+                session_manager.set_session_agent(session_name, existing_agent)
 
         # 6. Enter the session loop
         _orchestrate_session_loop(
