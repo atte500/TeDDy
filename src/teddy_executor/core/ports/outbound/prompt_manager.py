@@ -35,12 +35,19 @@ class IPromptManager(ABC):
         ...
 
     @abstractmethod
-    def fetch_system_prompt(self, _agent_name: str, _turn_path: Path) -> str:
+    def fetch_system_prompt(
+        self,
+        _agent_name: str,
+        _turn_path: Path,
+        allowed_actions: Optional[frozenset[str]] = None,
+    ) -> str:
         """Synchronously fetches the system prompt for the agent."""
         ...
 
     @abstractmethod
-    def compose_system_prompt(self, _agent_name: str) -> Optional[str]:
+    def compose_system_prompt(
+        self, _agent_name: str, allowed_actions: Optional[frozenset[str]] = None
+    ) -> Optional[str]:
         """Composes the full system prompt for an agent without a turn path.
 
         Resolves the agent-specific content and assembles it (agent content +

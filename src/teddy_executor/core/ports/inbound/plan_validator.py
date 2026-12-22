@@ -13,7 +13,10 @@ class IPlanValidator(ABC):
 
     @abstractmethod
     def validate(
-        self, plan, context_paths: Optional[Dict[str, Sequence[str]]] = None
+        self,
+        plan,
+        context_paths: Optional[Dict[str, Sequence[str]]] = None,
+        allowed_actions: Optional[frozenset[str]] = None,
     ) -> list:
         """
         Validates the plan and returns a list of validation errors.

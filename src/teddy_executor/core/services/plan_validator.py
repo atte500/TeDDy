@@ -4,7 +4,7 @@ This module contains the implementation of the PlanValidator service.
 
 from typing import Dict, List, Optional, Sequence
 
-from teddy_executor.core.domain.models.plan import Plan
+from teddy_executor.core.domain.models.plan import ActionData, ActionType, Plan
 from teddy_executor.core.ports.inbound.plan_validator import IPlanValidator
 from teddy_executor.core.services.validation_rules.helpers import (
     IActionValidator,
@@ -29,16 +29,28 @@ class PlanValidator(IPlanValidator):
         self._validators = validators or []
 
     def validate(
-        self, plan: Plan, context_paths: Optional[Dict[str, Sequence[str]]] = None
+        self,
+        plan: Plan,
+        context_paths: Optional[Dict[str, Sequence[str]]] = None,
+        allowed_actions: Optional[frozenset[str]] = None,
     ) -> List[ValidationError]:
         """
         Validates a plan by dispatching each action to a specific validation method.
+
+        When ``allowed_actions`` is supplied, any actionable action outside the
+        allow-list produces a structured error and its per-action validators are
+        skipped. Omitting it preserves execute-mode behavior, permitting all seven
+        actionable actions. ``MESSAGE`` stays available in every mode and is never
+        part of an allow-list.
 
         Returns:
             A list of validation error objects. An empty list signifies success.
         """
         errors: List[ValidationError] = []
         for action in plan.actions:
+            if self._is_disallowed(action, allowed_actions):
+                errors.append(self._disallowed_action_error(action, allowed_actions))
+                continue
             action_type_lower = action.type.lower()
             action_errors: Optional[List[ValidationError]] = None
 
@@ -80,3 +92,28 @@ class PlanValidator(IPlanValidator):
                     )
                 )
         return errors
+
+    def _is_disallowed(
+        self, action: ActionData, allowed_actions: Optional[frozenset[str]]
+    ) -> bool:
+        """True when an actionable action sits outside the active mode's allow-list."""
+        if allowed_actions is None:
+            return False
+        action_name = action.type.upper()
+        if action_name == ActionType.MESSAGE.value:
+            return False
+        return action_name not in allowed_actions
+
+    def _disallowed_action_error(
+        self, action: ActionData, allowed_actions: Optional[frozenset[str]]
+    ) -> ValidationError:
+        action_name = action.type.upper()
+        allowed_text = ", ".join(sorted(allowed_actions or ())) or "none"
+        return ValidationError(
+            message=(
+                f"Action '{action_name}' is not allowed by the active action mode. "
+                f"Allowed actions: {allowed_text}."
+            ),
+            file_path=action.params.get("path"),
+            offending_node=action.node,
+        )

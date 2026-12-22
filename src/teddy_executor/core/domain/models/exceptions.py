@@ -136,3 +136,32 @@ class EmptyModelResponseError(TeddyError):
 
     def __init__(self, message: str = DEFAULT_MESSAGE):
         super().__init__(message)
+
+
+class InvalidModeActionError(TeddyError):
+    """Raised when a mode's allow-list names an unsupported action.
+
+    The seven actionable actions are the only allow-list members; ``MESSAGE``
+    and any unknown name fail here so a bad config never silently widens or
+    breaks the guard.
+    """
+
+    def __init__(self, mode_name: str, invalid_actions: Sequence[str]):
+        names = ", ".join(sorted(invalid_actions))
+        super().__init__(
+            f"Action mode '{mode_name}' lists unsupported action(s): {names}."
+        )
+        self.mode_name = mode_name
+        self.invalid_actions = tuple(invalid_actions)
+
+
+class UnknownModeError(TeddyError):
+    """Raised when a requested mode name matches no built-in or configured mode."""
+
+    def __init__(self, requested: str, available: Sequence[str]):
+        names = ", ".join(sorted(available)) or "(none)"
+        super().__init__(
+            f"Unknown action mode '{requested}'. Available modes: {names}."
+        )
+        self.requested = requested
+        self.available = tuple(available)

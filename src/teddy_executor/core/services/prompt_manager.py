@@ -151,7 +151,12 @@ class PromptManager(IPromptManager):
             )
         return resource.read_text(encoding="utf-8")
 
-    def fetch_system_prompt(self, agent_name: str, turn_path: Path) -> str:
+    def fetch_system_prompt(
+        self,
+        agent_name: str,
+        turn_path: Path,
+        allowed_actions: Optional[frozenset[str]] = None,
+    ) -> str:
         # Option A: the session-root prompt file IS the composed system prompt
         # (written by SessionService at session creation / agent switch). Return
         # it verbatim -- never re-compose, to avoid a duplicate header and MRP.
@@ -173,14 +178,16 @@ class PromptManager(IPromptManager):
             # contract (no header, no MRP) rather than fabricating a prompt.
             return ""
 
-        composed = self._assemble_composed_prompt(content)
+        composed = self._assemble_composed_prompt(content, allowed_actions)
         if prompt_filename:
             self._file_system_manager.write_file(
                 f"{turn_path.parent.as_posix()}/{prompt_filename}", composed
             )
         return composed
 
-    def _assemble_composed_prompt(self, content: str) -> str:
+    def _assemble_composed_prompt(
+        self, content: str, allowed_actions: Optional[frozenset[str]] = None
+    ) -> str:
         """Assembles a composed system prompt from agent content.
 
         Appends the shared MRP base prompt AFTER the agent-specific content,
@@ -200,7 +207,9 @@ class PromptManager(IPromptManager):
         # by a Markdown horizontal rule padded by a blank line above and below.
         return f"{content}\n\n---\n\n{self._load_mrp_base_prompt()}"
 
-    def compose_system_prompt(self, agent_name: str) -> Optional[str]:
+    def compose_system_prompt(
+        self, agent_name: str, allowed_actions: Optional[frozenset[str]] = None
+    ) -> Optional[str]:
         """Composes the full system prompt for an agent WITHOUT a turn path.
 
         Resolves the agent-specific content via ``get_prompt_content`` (the
@@ -210,7 +219,7 @@ class PromptManager(IPromptManager):
         content = self.get_prompt_content(agent_name)
         if not content:
             return None
-        return self._assemble_composed_prompt(content)
+        return self._assemble_composed_prompt(content, allowed_actions)
 
     def log_telemetry(self, token_count: Any, turn_cost: Any) -> float:
         def safe_float(v: Any, default: float = 0.0) -> float:

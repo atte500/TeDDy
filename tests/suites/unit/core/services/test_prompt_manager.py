@@ -1,3 +1,4 @@
+import inspect
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional
@@ -5,6 +6,7 @@ from typing import Optional
 import pytest
 import yaml
 
+from teddy_executor.core.ports.outbound.prompt_manager import IPromptManager
 from teddy_executor.core.services.prompt_manager import PromptManager
 
 _MRP_SENTINEL = "<mrp>SHARED_PROTOCOL</mrp>"
@@ -440,3 +442,72 @@ def test_update_meta_accumulates_turn_cost_in_same_turn_directory(
     assert meta["turn_cost"] == pytest.approx(0.67)
     written = yaml.safe_load(mock_fs.write_file.call_args[0][1])
     assert written["turn_cost"] == pytest.approx(0.67)
+
+
+def test_prompt_manager_port_declares_optional_allowed_actions_parameter():
+    fetch_parameters = inspect.signature(IPromptManager.fetch_system_prompt).parameters
+    compose_parameters = inspect.signature(
+        IPromptManager.compose_system_prompt
+    ).parameters
+
+    assert "allowed_actions" in fetch_parameters
+    assert fetch_parameters["allowed_actions"].default is None
+    assert "allowed_actions" in compose_parameters
+    assert compose_parameters["allowed_actions"].default is None
+
+
+def test_fetch_system_prompt_accepts_allowed_actions_and_matches_omission(
+    mrp_prompt_manager, mock_fs
+):
+    turn_path = _arrange_teddy_prompt_resolution(
+        mock_fs,
+        agent_file="pathfinder.md",
+        content="<agent>BODY</agent>",
+    )
+
+    omitted = mrp_prompt_manager.fetch_system_prompt("pathfinder", turn_path)
+    explicit_none = mrp_prompt_manager.fetch_system_prompt(
+        "pathfinder", turn_path, allowed_actions=None
+    )
+
+    assert explicit_none == omitted
+    assert _MRP_SENTINEL in explicit_none
+
+
+def test_fetch_system_prompt_accepts_a_restricted_allow_list(
+    mrp_prompt_manager, mock_fs
+):
+    turn_path = _arrange_teddy_prompt_resolution(
+        mock_fs,
+        agent_file="pathfinder.md",
+        content="<agent>BODY</agent>",
+    )
+
+    result = mrp_prompt_manager.fetch_system_prompt(
+        "pathfinder", turn_path, allowed_actions=frozenset({"READ", "RESEARCH"})
+    )
+
+    assert result.startswith("<agent>BODY</agent>")
+    assert _MRP_SENTINEL in result
+
+
+def test_compose_system_prompt_accepts_allowed_actions_and_matches_omission(
+    tmp_path, mock_fs
+):
+    manager = _stub_manager(tmp_path, mock_fs, "<agent>BODY</agent>")
+
+    omitted = manager.compose_system_prompt("pathfinder")
+    explicit_none = manager.compose_system_prompt("pathfinder", allowed_actions=None)
+
+    assert explicit_none == omitted
+    assert _MRP_SENTINEL in explicit_none
+
+
+def test_compose_system_prompt_accepts_an_empty_message_only_allow_list(
+    tmp_path, mock_fs
+):
+    manager = _stub_manager(tmp_path, mock_fs, "<agent>BODY</agent>")
+
+    result = manager.compose_system_prompt("pathfinder", allowed_actions=frozenset())
+
+    assert result.startswith("<agent>BODY</agent>")

@@ -6,6 +6,7 @@ from .execution_report import (
     RunSummary,
 )
 from .plan import ActionData, ActionType, Plan
+from .action_mode import ActionMode
 from .exceptions import (
     BinaryFileError,
     FileAlreadyExistsError,
@@ -36,6 +37,7 @@ __all__ = [
     "Plan",
     "ActionData",
     "ActionType",
+    "ActionMode",
     "ExecutionReport",
     "ActionLog",
     "RunSummary",

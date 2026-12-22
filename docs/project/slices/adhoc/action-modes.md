@@ -1,6 +1,6 @@
 # Slice: Action Modes
 
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None (ad-hoc slice)
 - **Depends On:** None
 - **Specs:** None.
@@ -138,7 +138,7 @@ And validation for the next plan uses the edit allow-list
 
 ## Deliverables
 
-- [ ] **Interface** - Introduce the action-mode domain value object and mode resolution contracts: mode name to allowed action set, empty set means the mode is message-only, unknown mode/action/default errors under `TeddyError`; extend prompt composition and plan validation interfaces additively with an active-mode/allow-list parameter whose omission preserves `execute` behavior.
+- [x] **Interface** - Introduce the action-mode domain value object and mode resolution contracts: mode name to allowed action set, empty set means the mode is message-only, unknown mode/action/default errors under `TeddyError`; extend prompt composition and plan validation interfaces additively with an active-mode/allow-list parameter whose omission preserves `execute` behavior.
 - [ ] **Harness** - Extend shared test harness to seed `modes` and `default_mode` in temporary workspace config, drive a chosen mode through CLI/session/stateless paths, assert rendered prompt output and validation outcomes, and exercise a scripted message-only completion through the existing fake LLM; no new global patching.
 - [ ] **Wiring** - Add `--mode <mode-name>` to `start`, `resume`, `execute`, and `get-prompt`; resolve precedence and persist session mode; thread the allow-list through start, resume, pending plan, TUI submit, replan, and stateless `--plan-content` paths into validation and prompt composition; implement `get-prompt --mode` preview.
 - [ ] **Core** - Implement mode resolution and config validation; enforce the allow-list in pre-flight validation with structured errors that follow the standard validation-failure path (`report.md` plus the next replan turn in sessions); render the bundled `MRP.md.j2` Jinja2 template with the `actions` set (wrapping template syntax errors as `TeddyError`); keep `MESSAGE` always available and leave message-only mode on the standard plan envelope with a `## Message` body section.
@@ -153,6 +153,15 @@ The prototype at [spikes/action-modes/MRP.md.j2](/spikes/action-modes/MRP.md.j2)
 `spikes/action-modes/render_and_probe.py` renders the template into `spikes/action-modes/rendered/{execute,edit,read,chat}.md` with Jinja2 `trim_blocks=True`, `lstrip_blocks=True`, and `StrictUndefined`, checks per-mode action/section/whitespace invariants (asserting `## Example` is absent, each action-definition heading sits directly above its metadata list, and each `FIND`/`REPLACE` subheading sits directly above its fence), and probes `MarkdownPlanParser` Message-body heading survival. It also pins the error contract: a missing `actions` variable raises `UndefinedError`, an unclosed tag `TemplateSyntaxError`, and an unknown filter `TemplateAssertionError`, all to be wrapped as `TeddyError` during composition. The rendered `execute` output differs from the production `MRP.md` only by the intended wording and gating changes. Per user review the prototype also drops the `## Example` section, renders the agent placeholder as `[Agent Name]`, changes the Structure summary to "A series of actions" and the Summary instruction to "derive from first principles what the logical next steps are", renders the message-only `## Message` heading without brackets, and renders every action definition unfenced with its documentation prose folded into the `Description:` parenthetical and a preamble guard to omit annotations; the production `MRP.md` still carries `## Example` and `{Agent Name}` until Migration converts it.
 
 Implementation-time documentation follow-ups: [docs/project/specs/interactive-session-workflow.md](/docs/project/specs/interactive-session-workflow.md) (Prompt Assembly Pipeline step 4, where `MRP.md` becomes `MRP.md.j2` rendered with the active allow-list) and [docs/project/specs/plan-format.md](/docs/project/specs/plan-format.md) (`## Message`, adding the reserved-H2 collision and the message-only `###` heading guidance) describe implemented behavior; update them when the mode-filtered template and allow-list validation land, not before, so the specs never claim an unimplemented contract.
+
+### Interface implementation record
+
+- `ActionMode` (`src/teddy_executor/core/domain/models/action_mode.py`): frozen value object holding `name` plus `actions`, a `frozenset` normalized to the seven non-`MESSAGE` `ActionType` values exposed as `ACTIONABLE_ACTION_NAMES`. `is_message_only` is the single predicate for an empty allow-list (a mode permitting only `## Message`). Construction rejects unsupported names, including `MESSAGE`, with `InvalidModeActionError`.
+- `InvalidModeActionError` and `UnknownModeError` live under `TeddyError` in `core/domain/models/exceptions.py`; `UnknownModeError` names the requested mode and the available names, while `InvalidModeActionError` names the mode and the offending action names.
+- `IPlanValidator.validate` / `PlanValidator.validate` accept optional `allowed_actions: frozenset[str] | None = None`. When supplied, any non-`MESSAGE` action outside the list produces one `ValidationError` naming the action and the sorted allowed set (or `none`), and its per-action validators are skipped; `MESSAGE` stays subject only to its own rules. Omission (the default) preserves execute behavior, permitting all seven actionable actions.
+- `IPromptManager.fetch_system_prompt` / `compose_system_prompt` and the concrete `PromptManager` accept the same optional `allowed_actions` parameter and thread it into `_assemble_composed_prompt`. At this Interface stage the parameter is accepted but not yet consumed; the bundled `MRP.md` stays static until the Core/Migration deliverables render `MRP.md.j2` with the `actions` set. Omission is byte-identical to today.
+- The Interface deliverable's "mode resolution contracts" are the `ActionMode` value object plus its error taxonomy; Impact lists no separate resolver component. Resolution precedence, config validation, and session persistence remain for the Core/Adapter deliverables.
+- Tests: `tests/suites/unit/core/domain/models/test_action_mode.py` (14), `tests/suites/unit/core/services/test_validator_action_mode.py` (7, including an `inspect`-based port-signature contract), and five allow-list contract tests appended to `tests/suites/unit/core/services/test_prompt_manager.py`. Integration gate: full suite `3610 passed, 4 skipped`.
 
 ## Verification
 
