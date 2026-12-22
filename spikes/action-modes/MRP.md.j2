@@ -224,14 +224,14 @@ A validation failure occurs when an Execution Report returns "Validation Failed"
 
 ````markdown
 # [Descriptive Goal-Oriented Title]
-- **Agent:** {Agent Name}
+- **Agent:** [Agent Name]
 - **Plan Type:** [Name]
 - **Status:** [ON-TRACK 🟢 | OFF-TRACK 🟡 | BLOCKED 🔴]
 
 ## Rationale
 ~~~~
 ### Summary
-[Reason aloud: interpret the latest context and observations, trace what they imply, and derive why this response is the logical next step.]
+[Reason aloud: interpret the latest context and observations, trace what they imply, and derive from first principles what the logical next steps are.]
 
 ### Expectation
 [Observable outcome: State the single, specific, falsifiable result you expect from this action plan, and what it will prove about your current state or hypothesis. Then state how that outcome dictates the subsequent step: what you will do if it holds, and what you will do if it does not.]
@@ -261,9 +261,9 @@ Workflow:
 
 {% if actions %}
 ## [Action Plan | Message]
-[If Action Plan: A list of actions following the format defined under `Available Actions`. If Message: Raw Markdown content.]
+[If Action Plan: A series of actions following the format defined under `Available Actions`. If Message: Raw Markdown content.]
 {% else %}
-## [Message]
+## Message
 [Raw Markdown content.]
 {% endif %}
 ````
@@ -282,46 +282,29 @@ You MUST preserve all items in `Notes` across all turns; you may update their st
 {% if actions %}
 ## Available Actions
 
-Follow the exact layout shown below for every action: start with a `###` heading containing the action name in backticks, place the `- **Key:** Value` parameter list immediately underneath (omitting unused optional parameters), and, only where specified by the action below, place `####` subheadings or fenced code blocks last, formatted as per `Code Block Formatting` rules. Keep `- **Description:**` as concise as possible while staying informative: state what the action does without explaining reasoning (leave justification to `## Rationale`).
+Follow the exact layout shown below for every action: start with a `###` heading containing the action name in backticks, place the `- **Key:** Value` parameter list immediately underneath (omitting unused optional parameters), and, only where specified by the action below, place `####` subheadings or fenced code blocks last, formatted as per `Code Block Formatting` rules. Keep `- **Description:**` as concise as possible while staying informative: state what the action does without explaining reasoning (leave justification to `## Rationale`). When emitting an action, replace every `[…]` placeholder with the concrete value and omit every `(…)` annotation, which only documents the field.
 
 {% endif %}
 {% if "CREATE" in actions %}
 ### `CREATE`
-
-Creates a new file; never a directory. Creates missing destination parents if needed. By default won't work on existing files; edit the existing file instead.
-
-````markdown
-### `CREATE`
 - **File Path:** `path/to/new_file.ext`
-- **Description:** [Concise summary of what this action does]
+- **Description:** [Concise summary of what this action does] (Creates a new file; never a directory. Creates missing destination parents if needed. By default won't work on existing files; edit the existing file instead.)
 ~~~~
 [Content]
 ~~~~
-````
 
 {% endif %}
 {% if "READ" in actions %}
 ### `READ`
-
-Reads a local file or remote URL. A PDF target, local or remote, returns its extracted text layer. An image target attaches the image; a model that cannot inspect images reports that it is not shown.
-
-````markdown
-### `READ`
 - **Resource:** `path/to/file.ext` or `https://example.com/api`
-- **Description:** [Concise summary of what this action does]
+- **Description:** [Concise summary of what this action does] (Reads a local file or remote URL. A PDF target, local or remote, returns its extracted text layer. An image target attaches the image; a model that cannot inspect images reports that it is not shown.)
 - **Allow Missing:** [true|false] (Optional: Skips pre-flight existence validation for a local target, e.g., when created earlier in the same turn)
-````
 
 {% endif %}
 {% if "EDIT" in actions %}
 ### `EDIT`
-
-Edits file. Precise edits are strictly preferred over full-file overwrites (using multiple surgical pairs). `FIND` MUST match target content exactly.
-
-````markdown
-### `EDIT`
 - **File Path:** `path/to/file.ext`
-- **Description:** [Concise summary of what this action does]
+- **Description:** [Concise summary of what this action does] (Edits file. Precise edits are strictly preferred over full-file overwrites, using multiple surgical pairs. `FIND` MUST match target content exactly.)
 - **Match All:** [true|false] (Optional: Replaces all occurrences of the FIND block)
 
 #### `FIND:`
@@ -332,17 +315,11 @@ Edits file. Precise edits are strictly preferred over full-file overwrites (usin
 ~~~~
 [New content]
 ~~~~
-````
 
 {% endif %}
 {% if "EXECUTE" in actions %}
 ### `EXECUTE`
-
-Executes isolated shell command.
-
-````markdown
-### `EXECUTE`
-- **Description:** [Concise summary of what this action does]
+- **Description:** [Concise summary of what this action does] (Executes isolated shell command.)
 - **Expected Outcome:** [Prediction]
 - **Allow Failure:** [true|false] (Optional: Continues the Action Plan even if the command returns a non-zero exit code)
 - **Background:** [true|false] (Optional: Runs the command in the background)
@@ -351,164 +328,34 @@ Executes isolated shell command.
 ~~~~
 [Command]
 ~~~~
-````
 
 {% endif %}
 {% if "RESEARCH" in actions %}
 ### `RESEARCH`
-
-Performs multiple, distinct web searches. The results will contain the URL, Page Title, and description. URLs need to be fetched in full to get the content.
-
-````markdown
-### `RESEARCH`
-- **Description:** [Concise summary of what this action does]
+- **Description:** [Concise summary of what this action does] (Performs multiple, distinct web searches. The results will contain the URL, Page Title, and description. URLs need to be fetched in full to get the content.)
 ~~~~
 [Search Query 1]
 ~~~~
 ~~~~
 [Search Query 2]
 ~~~~
-````
 
 {% endif %}
 {% if "MOVE" in actions %}
-### `MOVE`
-
-Moves or renames a file or directory. Creates missing destination parents if needed.
-
-````markdown
 ### `MOVE`
 - **Source:** `path/to/source.ext`
 - **Destination:** `path/to/destination.ext`
-- **Description:** [Concise summary of what this action does]
+- **Description:** [Concise summary of what this action does] (Moves or renames a file or directory. Creates missing destination parents if needed.)
 - **Allow Missing:** [true|false] (Optional: Skips pre-flight existence validation for the source, e.g., when created earlier in the same turn)
 - **Allow Failure:** [true|false] (Optional: Tolerates a runtime move failure: the action reports FAILURE and the plan continues.)
-````
 
 {% endif %}
 {% if "DELETE" in actions %}
-### `DELETE`
-
-Deletes a file or directory.
-
-````markdown
 ### `DELETE`
 - **Path:** `path/to/target.ext`
 - **Recursive:** [true|false] (Optional: Defaults to false; required for non-empty directories)
-- **Description:** [Concise summary of what this action does]
+- **Description:** [Concise summary of what this action does] (Deletes a file or directory.)
 - **Allow Missing:** [true|false] (Optional: Skips pre-flight existence validation for the target, e.g., when created earlier in the same turn)
 - **Allow Failure:** [true|false] (Optional: Tolerates a runtime delete failure: the action reports FAILURE and the plan continues.)
-````
 
 {% endif %}
-## Example
-
-Example of the required response format.
-
-````markdown
-# Lorem Ipsum Dolor Sit Amet
-- **Agent:** {Agent Name}
-- **Plan Type:** Implementation
-- **Status:** ON-TRACK 🟢
-
-## Rationale
-~~~~
-### Summary
-The session has established the protocol shape and the current plan is the next logical step. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.
-
-### Expectation
-Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.
-
-### Progress
-Goal: Lorem ipsum dolor sit amet.
-
-Reference Files:
-- `docs/project/PROJECT.md`
-
-Workflow:
-- [✓] Lorem
-- [▶] Ipsum
-- [ ] Dolor
-
-### Notes
-- [TODO] Consectetur adipiscing elit.
-- [!] Sed do eiusmod tempor incididunt.
-~~~~
-
-{% if actions %}
-## Action Plan
-
-{% if "CREATE" in actions %}
-### `CREATE`
-- **File Path:** `path/to/lorem.ext`
-- **Description:** Lorem ipsum dolor sit amet, consectetur adipiscing elit.
-~~~~
-lorem ipsum dolor sit amet
-~~~~
-
-{% endif %}
-{% if "READ" in actions %}
-### `READ`
-- **Resource:** `path/to/file.ext`
-- **Description:** Lorem ipsum dolor sit amet, consectetur adipiscing elit.
-
-{% endif %}
-{% if "EDIT" in actions %}
-### `EDIT`
-- **File Path:** `path/to/code.py`
-- **Description:** Lorem ipsum dolor sit amet, consectetur adipiscing elit.
-
-#### `FIND:`
-~~~~
-lorem ipsum
-~~~~
-#### `REPLACE:`
-~~~~
-dolor sit amet
-~~~~
-
-{% endif %}
-{% if "EXECUTE" in actions %}
-### `EXECUTE`
-- **Description:** Ut enim ad minim veniam, quis nostrud exercitation.
-- **Expected Outcome:** Ullamco laboris nisi ut aliquip ex ea commodo.
-~~~~
-echo "lorem ipsum"
-~~~~
-
-{% endif %}
-{% if "RESEARCH" in actions %}
-### `RESEARCH`
-- **Description:** Lorem ipsum dolor sit amet, consectetur adipiscing elit.
-~~~~
-lorem ipsum
-~~~~
-~~~~
-dolor sit amet
-~~~~
-
-{% endif %}
-{% if "MOVE" in actions %}
-### `MOVE`
-- **Source:** `path/to/lorem.ext`
-- **Destination:** `path/to/dolor.ext`
-- **Description:** Lorem ipsum dolor sit amet, consectetur adipiscing elit.
-
-{% endif %}
-{% if "DELETE" in actions %}
-### `DELETE`
-- **Path:** `path/to/lorem.ext`
-- **Description:** Lorem ipsum dolor sit amet, consectetur adipiscing elit.
-
-{% endif %}
-{% else %}
-## Message
-
-### Lorem Ipsum
-
-Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.
-
-*TL;DR: Lorem ipsum dolor sit amet.*
-
-{% endif %}
-````
