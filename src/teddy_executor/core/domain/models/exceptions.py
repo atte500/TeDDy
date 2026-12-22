@@ -179,3 +179,10 @@ class StoredModeUnavailableError(TeddyError):
         )
         self.mode_name = mode_name
         self.available = tuple(available)
+
+
+class PromptTemplateError(TeddyError):
+    """Raised when the bundled MRP template fails to compile or render."""
+
+    def __init__(self, message: str):
+        super().__init__(f"Prompt template error: {message}")

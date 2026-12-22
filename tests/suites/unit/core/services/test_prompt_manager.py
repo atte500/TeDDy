@@ -6,6 +6,10 @@ from typing import Optional
 import pytest
 import yaml
 
+from teddy_executor.core.domain.models.exceptions import (
+    PromptTemplateError,
+    TeddyError,
+)
 from teddy_executor.core.ports.outbound.prompt_manager import IPromptManager
 from teddy_executor.core.services.prompt_manager import PromptManager
 
@@ -371,12 +375,14 @@ class _StubContentPromptManager(PromptManager):
         return self._stub_content
 
 
-def _stub_manager(tmp_path, mock_fs, content: Optional[str]) -> PromptManager:
+def _stub_manager(
+    tmp_path, mock_fs, content: Optional[str], *, mrp_content: str = _MRP_SENTINEL
+) -> PromptManager:
     """Builds a content-injecting manager backed by a real MRP resource root."""
     return _StubContentPromptManager(
         content=content,
         file_system_manager=mock_fs,
-        mrp_resource_root=_write_mrp_root(tmp_path),
+        mrp_resource_root=_write_mrp_root(tmp_path, content=mrp_content),
     )
 
 
@@ -511,3 +517,135 @@ def test_compose_system_prompt_accepts_an_empty_message_only_allow_list(
     result = manager.compose_system_prompt("pathfinder", allowed_actions=frozenset())
 
     assert result.startswith("<agent>BODY</agent>")
+
+
+_MODE_TEMPLATE = (
+    "# Protocol\n"
+    "Enabled actions: {{ actions | length }}\n"
+    "{% if actions %}\n"
+    "Actions allowed.\n"
+    "{% endif %}\n"
+    '{% if "READ" in actions %}\n'
+    "### `READ`\n"
+    "{% endif %}\n"
+    '{% if "EDIT" in actions %}\n'
+    "### `EDIT`\n"
+    "{% endif %}\n"
+    '{% if "DELETE" in actions %}\n'
+    "### `DELETE`\n"
+    "{% endif %}\n"
+    "{% if not actions %}\n"
+    "Message-only mode.\n"
+    "{% endif %}\n"
+)
+
+
+def test_prompt_template_error_is_a_teddy_error():
+    assert issubclass(PromptTemplateError, TeddyError)
+    assert "Prompt template error" in str(PromptTemplateError("boom"))
+
+
+def test_compose_system_prompt_renders_only_the_allowed_action_blocks(
+    tmp_path, mock_fs
+):
+    manager = _stub_manager(
+        tmp_path, mock_fs, "<agent>BODY</agent>", mrp_content=_MODE_TEMPLATE
+    )
+
+    result = manager.compose_system_prompt(
+        "pathfinder", allowed_actions=frozenset({"READ"})
+    )
+
+    assert result == (
+        "<agent>BODY</agent>\n\n---\n\n"
+        "# Protocol\nEnabled actions: 1\nActions allowed.\n### `READ`\n"
+    )
+
+
+def test_compose_system_prompt_renders_full_action_set_when_allow_list_omitted(
+    tmp_path, mock_fs
+):
+    manager = _stub_manager(
+        tmp_path, mock_fs, "<agent>BODY</agent>", mrp_content=_MODE_TEMPLATE
+    )
+
+    omitted = manager.compose_system_prompt("pathfinder")
+    explicit_none = manager.compose_system_prompt("pathfinder", allowed_actions=None)
+
+    assert explicit_none == omitted
+    assert omitted == (
+        "<agent>BODY</agent>\n\n---\n\n"
+        "# Protocol\nEnabled actions: 7\nActions allowed.\n"
+        "### `READ`\n### `EDIT`\n### `DELETE`\n"
+    )
+
+
+def test_compose_system_prompt_renders_message_only_branch_for_empty_allow_list(
+    tmp_path, mock_fs
+):
+    manager = _stub_manager(
+        tmp_path, mock_fs, "<agent>BODY</agent>", mrp_content=_MODE_TEMPLATE
+    )
+
+    result = manager.compose_system_prompt("pathfinder", allowed_actions=frozenset())
+
+    assert result == (
+        "<agent>BODY</agent>\n\n---\n\n"
+        "# Protocol\nEnabled actions: 0\nMessage-only mode.\n"
+    )
+
+
+def test_fetch_system_prompt_renders_the_template_with_the_active_allow_list(
+    tmp_path, mock_fs, mock_user_interactor
+):
+    turn_path = _arrange_teddy_prompt_resolution(
+        mock_fs, agent_file="pathfinder.md", content="<agent>BODY</agent>"
+    )
+    manager = PromptManager(
+        file_system_manager=mock_fs,
+        user_interactor=mock_user_interactor,
+        mrp_resource_root=_write_mrp_root(tmp_path, content=_MODE_TEMPLATE),
+    )
+
+    result = manager.fetch_system_prompt(
+        "pathfinder", turn_path, allowed_actions=frozenset({"READ", "RESEARCH"})
+    )
+
+    expected = (
+        "<agent>BODY</agent>\n\n---\n\n"
+        "# Protocol\nEnabled actions: 2\nActions allowed.\n### `READ`\n"
+    )
+    assert result == expected
+    mock_fs.write_file.assert_called_once_with(
+        ".teddy/sessions/my-session/pathfinder.md", expected
+    )
+
+
+def test_render_preserves_a_trailing_newline_in_the_template(tmp_path, mock_fs):
+    manager = _stub_manager(
+        tmp_path, mock_fs, "<agent>BODY</agent>", mrp_content="<mrp>\nbody\n"
+    )
+
+    result = manager.compose_system_prompt("pathfinder")
+
+    assert result == "<agent>BODY</agent>\n\n---\n\n<mrp>\nbody\n"
+
+
+@pytest.mark.parametrize(
+    "template_source",
+    [
+        "{% if actions %}unclosed",
+        "{{ missing_variable }}",
+        "{% if missing_variable %}x{% endif %}",
+        "{{ actions | no_such_filter }}",
+    ],
+)
+def test_compose_system_prompt_wraps_template_errors_as_teddy_error(
+    tmp_path, mock_fs, template_source
+):
+    manager = _stub_manager(
+        tmp_path, mock_fs, "<agent>BODY</agent>", mrp_content=template_source
+    )
+
+    with pytest.raises(PromptTemplateError, match="Prompt template error"):
+        manager.compose_system_prompt("pathfinder")

@@ -5,6 +5,8 @@ from typing import Any, Dict, Optional
 
 import yaml
 
+from teddy_executor.core.domain.models.action_mode import ACTIONABLE_ACTION_NAMES
+from teddy_executor.core.domain.models.exceptions import PromptTemplateError
 from teddy_executor.core.domain.models.token_usage import TokenUsage
 from teddy_executor.core.ports.outbound.file_system_manager import IFileSystemManager
 from teddy_executor.core.ports.outbound.user_interactor import IUserInteractor
@@ -151,6 +153,36 @@ class PromptManager(IPromptManager):
             )
         return resource.read_text(encoding="utf-8")
 
+    def _render_mrp_base_prompt(
+        self, allowed_actions: Optional[frozenset[str]] = None
+    ) -> str:
+        """Renders the bundled MRP template with the active allow-list.
+
+        ``allowed_actions`` being ``None`` means no mode restricts the agent, so
+        the template receives the full seven-action set; an empty set is a
+        message-only mode. Template compilation or rendering errors surface as
+        ``PromptTemplateError`` instead of a broken prompt.
+        """
+        source = self._load_mrp_base_prompt()
+        from jinja2 import Environment, StrictUndefined, TemplateError
+
+        actions = (
+            ACTIONABLE_ACTION_NAMES
+            if allowed_actions is None
+            else frozenset(allowed_actions)
+        )
+        try:
+            environment = Environment(
+                trim_blocks=True,
+                lstrip_blocks=True,
+                keep_trailing_newline=True,
+                autoescape=False,  # nosec B701
+                undefined=StrictUndefined,
+            )
+            return environment.from_string(source).render(actions=actions)
+        except TemplateError as exc:
+            raise PromptTemplateError(str(exc)) from exc
+
     def fetch_system_prompt(
         self,
         agent_name: str,
@@ -205,7 +237,8 @@ class PromptManager(IPromptManager):
         # Both the agent content and the MRP block live inside the assembled
         # ``<system>`` prompt; MRP is appended AFTER the agent content, separated
         # by a Markdown horizontal rule padded by a blank line above and below.
-        return f"{content}\n\n---\n\n{self._load_mrp_base_prompt()}"
+        mrp = self._render_mrp_base_prompt(allowed_actions)
+        return f"{content}\n\n---\n\n{mrp}"
 
     def compose_system_prompt(
         self, agent_name: str, allowed_actions: Optional[frozenset[str]] = None
