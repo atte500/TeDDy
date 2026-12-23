@@ -1,6 +1,6 @@
 """Acceptance coverage for the retention ceiling.
 
-``auto_pruning.max_turns_retention`` is a ceiling on how many turns the
+``auto_pruning.max_history_retention`` is a ceiling on how many turns the
 turn-scoped history may hold, and ``auto_pruning.retention_batch`` is how many
 of the oldest turns fall together once the ceiling is exceeded. This tracer
 bullet drives the outermost pruning entry point over the real configuration and
@@ -37,8 +37,8 @@ def _prune_with(tmp_path, *, limit: int, batch: int, turn_count: int):
     (config_dir / "config.yaml").write_text(
         "auto_pruning:\n"
         "  enabled: true\n"
-        "  turn_context_threshold: 0\n"
-        f"  max_turns_retention: {limit}\n"
+        "  resources_context_threshold: 0\n"
+        f"  max_history_retention: {limit}\n"
         f"  retention_batch: {batch}\n",
         encoding="utf-8",
     )
@@ -57,7 +57,7 @@ def _prune_with(tmp_path, *, limit: int, batch: int, turn_count: int):
 
 def test_a_turn_past_the_ceiling_drops_a_batch_of_the_oldest_turns(tmp_path):
     """
-    Given ``max_turns_retention: 4`` and ``retention_batch: 2``
+    Given ``max_history_retention: 4`` and ``retention_batch: 2``
     And five consecutive turns in the context
     When pruning runs
     Then both settings were read from configuration
@@ -65,7 +65,7 @@ def test_a_turn_past_the_ceiling_drops_a_batch_of_the_oldest_turns(tmp_path):
     """
     result, config = _prune_with(tmp_path, limit=4, batch=2, turn_count=5)
 
-    assert "auto_pruning.max_turns_retention" in config.reads
+    assert "auto_pruning.max_history_retention" in config.reads
     assert "auto_pruning.retention_batch" in config.reads
     selected = {item.path: item.selected for item in result.items}
     assert [selected[turn_path(turn_id)] for turn_id in range(1, 6)] == [
@@ -81,7 +81,7 @@ def test_a_turn_past_the_ceiling_drops_a_batch_of_the_oldest_turns(tmp_path):
 
 def test_a_batch_of_one_keeps_the_per_turn_cadence(tmp_path):
     """
-    Given ``max_turns_retention: 4`` and ``retention_batch: 1``
+    Given ``max_history_retention: 4`` and ``retention_batch: 1``
     And five consecutive turns in the context
     When pruning runs
     Then exactly the oldest turn is dropped

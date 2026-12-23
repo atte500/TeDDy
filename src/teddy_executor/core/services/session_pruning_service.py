@@ -10,6 +10,8 @@ from teddy_executor.core.utils.paths import normalize_resource_path
 
 _BUDGET_PRUNE_REASON = "Pruned to fit context budget"
 _RECORD_FILENAMES = frozenset({"plan.md", "report.md"})
+_HISTORY_SCOPES = frozenset({"Turn", "History"})
+_WORKING_SET_SCOPES = frozenset({"Turn", "Resources"})
 
 logger = logging.getLogger(__name__)
 
@@ -69,13 +71,13 @@ class SessionPruningService:
 
     def _process_context_item(self, item: Any, turns_to_prune: Dict[str, str]) -> Any:
         """Processes an individual context item for pruning."""
-        if item.scope != "Turn":
-            return item
-
-        if item.git_status == "D":
+        if item.scope in _WORKING_SET_SCOPES and item.git_status == "D":
             return replace(
                 item, selected=False, auto_prune_reason="File deleted from disk"
             )
+
+        if item.scope not in _HISTORY_SCOPES:
+            return item
 
         # Normalize path for consistent string matching (link-aware)
         posix_path = normalize_resource_path(item.path)
@@ -138,7 +140,7 @@ class SessionPruningService:
         checked_paths = set()
 
         for item in items:
-            if item.scope != "Turn" or item.path in checked_paths:
+            if item.scope not in _HISTORY_SCOPES or item.path in checked_paths:
                 continue
 
             posix_path = item.path.replace("\\", "/")
@@ -228,7 +230,7 @@ class SessionPruningService:
         """Read the retention batch: how many oldest turns drop past the ceiling.
 
         The batch counts how many of the oldest turns fall together; it never
-        sets the retained depth, which is ``max_turns_retention``. A declared
+        sets the retained depth, which is ``max_history_retention``. A declared
         key always reads its typed value, so an absent or empty setting yields
         the schema default of five and never this call-site default. The
         fallbacks below serve only an ``IConfigService`` that bypasses the typed
@@ -257,18 +259,18 @@ class SessionPruningService:
         return batch
 
     def _apply_retention_limit(self, items, retention_batch: int):
-        """Keeps the turn-scoped history inside ``max_turns_retention`` turns.
+        """Keeps the turn-scoped history inside ``max_history_retention`` turns.
 
-        ``max_turns_retention`` is a ceiling on how many distinct turns the
+        ``max_history_retention`` is a ceiling on how many distinct turns the
         turn-scoped context may hold, and ``retention_batch`` is how many of the
         oldest turns fall together once that ceiling is exceeded. At or below the
         ceiling nothing is deselected. Past it, only the newest
-        ``max(1, max_turns_retention - retention_batch + 1)`` turns survive, so
+        ``max(1, max_history_retention - retention_batch + 1)`` turns survive, so
         one extra turn drops a whole batch and a larger overage drops that
         overage plus a full batch, minus one. Counting distinct turn ids keeps a
         sparse history honest, and clamping to one keeps the newest turn alive
         even when the batch meets or exceeds the ceiling. A batch of one retains
-        the newest ``max_turns_retention`` turns, reproducing the per-turn
+        the newest ``max_history_retention`` turns, reproducing the per-turn
         cadence that predates batching.
         """
         assert retention_batch >= 1, (
@@ -276,7 +278,7 @@ class SessionPruningService:
         )
         try:
             setting = self._config_service.get_setting(
-                "auto_pruning.max_turns_retention", 0
+                "auto_pruning.max_history_retention", 0
             )
             limit = int(setting) if setting is not None else 0
         except (TypeError, ValueError):
@@ -312,7 +314,7 @@ class SessionPruningService:
         turn_id_map: Dict[int, int] = {}
 
         for i, item in enumerate(items):
-            if item.scope != "Turn":
+            if item.scope not in _HISTORY_SCOPES:
                 continue
 
             tid_str = self._extract_turn_id(item.path)
@@ -323,22 +325,22 @@ class SessionPruningService:
                     continue
         return turn_id_map
 
-    def _get_turn_context_threshold(self) -> int:
-        """Reads the turn context threshold from config.
+    def _get_resources_context_threshold(self) -> int:
+        """Reads the resource context threshold from config.
 
-        Reads ``auto_pruning.turn_context_threshold`` from config.
+        Reads ``auto_pruning.resources_context_threshold`` from config.
         Returns 0 if not set or on parse errors (skips budget heuristic).
         """
         try:
             threshold = self._config_service.get_setting(
-                "auto_pruning.turn_context_threshold"
+                "auto_pruning.resources_context_threshold"
             )
             return int(threshold) if threshold is not None else 0
         except (TypeError, ValueError):
             return 0
 
     def _apply_global_budget(self, items):
-        """Deselects turn-scope files until their total fits the token budget.
+        """Deselects working-set files until their total fits the token budget.
 
         Victims are ranked by what losing each file costs, not by size alone. A
         copy of a project file leaves first, largest-first inside that class,
@@ -347,7 +349,7 @@ class SessionPruningService:
         its report are one record: nothing re-renders either, and a plan without
         its report is unrecoverable reasoning.
         """
-        threshold = self._get_turn_context_threshold()
+        threshold = self._get_resources_context_threshold()
         if threshold <= 0:
             return items
 
@@ -381,12 +383,12 @@ class SessionPruningService:
     def _iter_budget_candidates(self, items):
         """Yields the ``(index, item)`` pairs the budget may deselect.
 
-        Only a selected ``Turn``-scope item carrying a numeric token count is a
+        Only a selected working-set item carrying a numeric token count is a
         candidate: session-scope files and the system prompt sit outside the
         budget by spec.
         """
         for idx, item in enumerate(items):
-            if item.scope != "Turn" or not item.selected:
+            if item.scope not in _WORKING_SET_SCOPES or not item.selected:
                 continue
             if not isinstance(item.token_count, (int, float)):
                 continue

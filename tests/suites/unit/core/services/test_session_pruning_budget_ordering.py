@@ -1,7 +1,7 @@
 """Unit coverage for the cost-of-loss order of the global budget.
 
 The budget deselects Turn-scope files until their total fits
-``auto_pruning.turn_context_threshold``. Ranking victims by size alone put a
+``auto_pruning.resources_context_threshold``. Ranking victims by size alone put a
 turn record, which nothing re-renders, in competition with a copy of a project
 file that one READ restores. A copy therefore leaves first, largest-first
 inside that class, and only once no copy remains does the oldest retained turn
@@ -44,7 +44,7 @@ def _prune(items: list[ContextItem], threshold: int) -> ProjectContext:
     settings = {
         "auto_pruning.enabled": True,
         "auto_pruning.prune_validation_failures": True,
-        "auto_pruning.turn_context_threshold": threshold,
+        "auto_pruning.resources_context_threshold": threshold,
     }
     config = create_autospec(IConfigService, instance=True)
     config.get_setting.side_effect = lambda key, default=None: settings.get(

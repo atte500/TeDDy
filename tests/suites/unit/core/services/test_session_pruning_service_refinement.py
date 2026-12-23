@@ -11,9 +11,9 @@ def mock_config():
     service = create_autospec(IConfigService, instance=True)
     service.get_setting.side_effect = lambda key, default=None: {
         "auto_pruning.enabled": True,
-        "auto_pruning.turn_context_threshold": 10000,
+        "auto_pruning.resources_context_threshold": 10000,
         "auto_pruning.prune_validation_failures": True,
-        "auto_pruning.max_turns_retention": 25,
+        "auto_pruning.max_history_retention": 25,
     }.get(key, default)
     return service
 
@@ -61,9 +61,9 @@ def test_global_budget_includes_all_selected_tokens_and_system_prompt(
     # Total selected = 8000 > threshold of 5000 → pruning triggered.
     mock_config.get_setting.side_effect = lambda key, default=None: {
         "auto_pruning.enabled": True,
-        "auto_pruning.turn_context_threshold": 5000,
+        "auto_pruning.resources_context_threshold": 5000,
         "auto_pruning.prune_validation_failures": True,
-        "auto_pruning.max_turns_retention": 25,
+        "auto_pruning.max_history_retention": 25,
     }.get(key, default)
     items = [
         ContextItem(
@@ -101,11 +101,11 @@ def test_global_budget_includes_all_selected_tokens_and_system_prompt(
     assert session_item.selected is True
 
 
-def test_turn_context_threshold_no_longer_falls_back(service, mock_config):
+def test_resources_context_threshold_no_longer_falls_back(service, mock_config):
     """
     Seam: When only the old global_context_threshold config key is set,
     the pruning service must NOT fall back to it. The threshold must be 0
-    (skip pruning) because turn_context_threshold is not configured.
+    (skip pruning) because resources_context_threshold is not configured.
     """
     from teddy_executor.core.domain.models.project_context import ContextItem
 
@@ -113,10 +113,10 @@ def test_turn_context_threshold_no_longer_falls_back(service, mock_config):
     def config_side_effect(key, default=None):
         config_map = {
             "auto_pruning.enabled": True,
-            "auto_pruning.turn_context_threshold": None,  # new key NOT set
+            "auto_pruning.resources_context_threshold": None,  # new key NOT set
             "auto_pruning.global_context_threshold": 5000,  # old key IS set (must be ignored)
             "auto_pruning.prune_validation_failures": True,
-            "auto_pruning.max_turns_retention": 25,
+            "auto_pruning.max_history_retention": 25,
             "auto_pruning.preserve_message_turns": True,
         }
         return config_map.get(key, default)
@@ -136,12 +136,12 @@ def test_turn_context_threshold_no_longer_falls_back(service, mock_config):
     # Act
     result = service.prune(context)
 
-    # Assert: Since turn_context_threshold is None (treated as 0),
+    # Assert: Since resources_context_threshold is None (treated as 0),
     # the global budget heuristic is skipped. The large file should NOT be pruned.
     turn_item = next(i for i in result.items if "plan.md" in i.path)
     assert turn_item.selected is True, (
         "Expected large turn file to remain selected when "
-        "turn_context_threshold is None (budget heuristic skipped), "
+        "resources_context_threshold is None (budget heuristic skipped), "
         "but it was pruned. Falls back to global_context_threshold still works."
     )
     assert turn_item.auto_prune_reason is None
@@ -163,9 +163,9 @@ def test_global_budget_strictly_protects_initial_request(service, mock_config):
     # Session-scope and system prompt tokens are excluded from the sum.
     mock_config.get_setting.side_effect = lambda key, default=None: {
         "auto_pruning.enabled": True,
-        "auto_pruning.turn_context_threshold": 3000,
+        "auto_pruning.resources_context_threshold": 3000,
         "auto_pruning.prune_validation_failures": True,
-        "auto_pruning.max_turns_retention": 25,
+        "auto_pruning.max_history_retention": 25,
     }.get(key, default)
 
     items = [

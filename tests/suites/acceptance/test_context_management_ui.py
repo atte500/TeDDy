@@ -332,7 +332,7 @@ def test_global_budget_keeps_a_turn_record_over_a_larger_copy(env, monkeypatch):
     mock_config.get_setting.side_effect = lambda k, d=None: {
         "auto_pruning.enabled": True,
         "auto_pruning.prune_validation_failures": True,
-        "auto_pruning.turn_context_threshold": 3000,
+        "auto_pruning.resources_context_threshold": 3000,
     }.get(k, d)
 
     from teddy_executor.core.ports.inbound.plan_reviewer import IPlanReviewer

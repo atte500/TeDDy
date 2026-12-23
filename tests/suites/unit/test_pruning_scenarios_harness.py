@@ -23,6 +23,7 @@ from tests.harness.setup.pruning_scenarios import (
     sequential_turn_context,
     turn_context,
     turn_path,
+    turn_record_path,
 )
 
 
@@ -121,3 +122,9 @@ def test_a_resource_path_is_not_a_turn_record(extract_turn_id):
 def test_empty_split_builders_build_nothing():
     assert history_context([]) == []
     assert resources_context([]) == []
+
+
+def test_turn_record_path_names_a_record_under_the_turn_directory():
+    assert turn_record_path(1, "report.md") == (
+        ".teddy/sessions/retention-scenario/01/report.md"
+    )

@@ -5,7 +5,7 @@ Every normal interactive/pipeline session turn hands
 refactor had relocated the sole ``SessionPruningService.prune()`` call into the
 fallback-only re-gather helper (which runs only when ``project_context is None``),
 so the primary path silently skipped ALL pruning heuristics and ``turn.context``
-grew without bound — sessions ballooned far past ``turn_context_threshold``.
+grew without bound — sessions ballooned far past ``resources_context_threshold``.
 
 This test drives the primary path with an oversized Turn-scope context and
 asserts the configured token budget actually deselects the largest file. It
@@ -33,7 +33,7 @@ from teddy_executor.core.services.session_orchestrator import SessionOrchestrato
 from teddy_executor.core.services.session_pruning_service import SessionPruningService
 from teddy_executor.core.services.session_replanner import SessionReplanner
 
-TURN_CONTEXT_THRESHOLD = 1000
+RESOURCES_CONTEXT_THRESHOLD = 1000
 
 
 class RecordingExecutionOrchestrator:
@@ -69,7 +69,7 @@ def config_service():
     service = create_autospec(IConfigService, instance=True)
     service.get_setting.side_effect = lambda key, default=None: {
         "auto_pruning.enabled": True,
-        "auto_pruning.turn_context_threshold": TURN_CONTEXT_THRESHOLD,
+        "auto_pruning.resources_context_threshold": RESOURCES_CONTEXT_THRESHOLD,
         "auto_pruning.prune_validation_failures": True,
     }.get(key, default)
     return service

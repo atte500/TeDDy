@@ -1,11 +1,11 @@
 """Unit coverage for the retention ceiling.
 
-``max_turns_retention`` is a ceiling on how many distinct turns the turn-scoped
+``max_history_retention`` is a ceiling on how many distinct turns the turn-scoped
 context may hold, and ``retention_batch`` is how many of the oldest turns fall
 together once that ceiling is exceeded. Past the ceiling, only the newest
-``max(1, max_turns_retention - retention_batch + 1)`` turns survive, so the
+``max(1, max_history_retention - retention_batch + 1)`` turns survive, so the
 retained history lands on that trough and holds there until the ceiling is
-crossed again. A batch of one keeps the newest ``max_turns_retention`` turns,
+crossed again. A batch of one keeps the newest ``max_history_retention`` turns,
 reproducing the per-turn cadence that predates batching.
 
 The file system double reports every path absent, which keeps failure-status
@@ -13,7 +13,6 @@ pruning inert so only the retention window shapes each result.
 """
 
 import logging
-from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 from unittest.mock import create_autospec
@@ -24,33 +23,14 @@ from teddy_executor.core.domain.models.project_context import (
     ContextItem,
     ProjectContext,
 )
-from teddy_executor.core.ports.outbound.config_service import IConfigService
 from teddy_executor.core.ports.outbound.file_system_manager import IFileSystemManager
 from teddy_executor.core.services.session_pruning_service import SessionPruningService
+from tests.harness.setup.fake_config_service import InMemoryConfigService
 from tests.harness.setup.pruning_scenarios import (
     sequential_turn_context,
     turn_context,
     turn_path,
 )
-
-
-class InMemoryConfigService(IConfigService):
-    """A dictionary-backed configuration port, so a test names its settings."""
-
-    def __init__(self, settings: Mapping[str, Any]):
-        self._settings = dict(settings)
-
-    def get_config_path(self) -> str:
-        return ".teddy/config.yaml"
-
-    def get_setting(self, key: str, default: Any = None) -> Any:
-        return self._settings.get(key, default)
-
-    def set_setting(self, key: str, value: Any) -> None:
-        self._settings[key] = value
-
-    def set_env_variable(self, name: str, value: str) -> None:
-        self._settings[f"env:{name}"] = value
 
 
 def _no_turn_files() -> IFileSystemManager:
@@ -69,8 +49,8 @@ def _prune(items: list[ContextItem], *, limit: int, batch: Any = 5) -> ProjectCo
     settings: dict[str, Any] = {
         "auto_pruning.enabled": True,
         "auto_pruning.prune_validation_failures": True,
-        "auto_pruning.turn_context_threshold": 0,
-        "auto_pruning.max_turns_retention": limit,
+        "auto_pruning.resources_context_threshold": 0,
+        "auto_pruning.max_history_retention": limit,
         "auto_pruning.retention_batch": batch,
     }
     service = SessionPruningService(

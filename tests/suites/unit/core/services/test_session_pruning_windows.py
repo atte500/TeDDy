@@ -19,7 +19,7 @@ def pruning_service():
     config.get_setting.side_effect = lambda k, d=None: {
         "auto_pruning.enabled": True,
         "auto_pruning.prune_validation_failures": True,
-        "auto_pruning.turn_context_threshold": 0,
+        "auto_pruning.resources_context_threshold": 0,
     }.get(k, d)
     fs = create_autospec(IFileSystemManager, instance=True)
     return SessionPruningService(config, fs)

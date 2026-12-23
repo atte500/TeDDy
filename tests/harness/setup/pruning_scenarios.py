@@ -17,9 +17,14 @@ TURN_ROOT = ".teddy/sessions/retention-scenario"
 TURN_TOKEN_COUNT = 100
 
 
+def turn_record_path(turn_id: int, name: str) -> str:
+    """The canonical path for a turn record ``name`` stored under ``turn_id``."""
+    return f"{TURN_ROOT}/{turn_id:02d}/{name}"
+
+
 def turn_path(turn_id: int) -> str:
     """The canonical Turn-scoped path carrying ``turn_id`` in its directory."""
-    return f"{TURN_ROOT}/{turn_id:02d}/plan.md"
+    return turn_record_path(turn_id, "plan.md")
 
 
 def turn_context(turn_ids: Iterable[int]) -> list[ContextItem]:

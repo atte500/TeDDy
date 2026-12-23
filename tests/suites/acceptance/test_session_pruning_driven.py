@@ -45,8 +45,8 @@ def _seed_config(root: Path, *, limit: int, batch: int) -> None:
         "  pull: false\n"
         "auto_pruning:\n"
         "  enabled: true\n"
-        "  turn_context_threshold: 0\n"
-        f"  max_turns_retention: {limit}\n"
+        "  resources_context_threshold: 0\n"
+        f"  max_history_retention: {limit}\n"
         f"  retention_batch: {batch}\n",
         encoding="utf-8",
     )
@@ -200,7 +200,7 @@ def _assert_crossings(
 def test_a_history_at_the_ceiling_is_never_pruned(tmp_path, monkeypatch):
     """Scenario: a session that only reaches the ceiling keeps every turn.
 
-    Given ``max_turns_retention: 6`` and ``retention_batch: 2``
+    Given ``max_history_retention: 6`` and ``retention_batch: 2``
     When a real session is driven for seven turns with one canned plan each
     Then no turn is dropped from any inherited manifest
     And the last turn still carries every earlier turn's records
@@ -220,7 +220,7 @@ def test_a_history_at_the_ceiling_is_never_pruned(tmp_path, monkeypatch):
 def test_each_batch_drops_the_oldest_turns_together(tmp_path, monkeypatch):
     """Scenario: every turn past the ceiling drops the oldest batch.
 
-    Given ``max_turns_retention: 3`` and ``retention_batch: 2``
+    Given ``max_history_retention: 3`` and ``retention_batch: 2``
     When a real session is driven for eight turns with one canned plan each
     Then the first crossing drops turns 1 and 2 together
     And the second crossing drops turns 3 and 4 together
@@ -241,7 +241,7 @@ def test_each_batch_drops_the_oldest_turns_together(tmp_path, monkeypatch):
 def test_a_batch_of_one_drops_one_turn_per_crossing(tmp_path, monkeypatch):
     """Scenario: a batch of one keeps dropping one turn at a time.
 
-    Given ``max_turns_retention: 3`` and ``retention_batch: 1``
+    Given ``max_history_retention: 3`` and ``retention_batch: 1``
     When a real session is driven for seven turns with one canned plan each
     Then three consecutive crossings each drop exactly the oldest turn
     """
