@@ -83,6 +83,8 @@ repos:
         pass_filenames: false
 ```
 
+**Project-scoped hooks:** Hooks are per-project and repo-relative. Replace the language-specific hooks above with your project's own linters, formatters, and checks, and keep all hook script paths relative to the repository root.
+
 **Local vs CI scope:** keep only fast auto-fixers (`ruff --fix`, `ruff format`, `trailing-whitespace`, `end-of-file-fixer`), `detect-secrets`, `check-merge-conflict`, and zero-false-positive anti-pattern lints (e.g. Ruff `TID251` banned-API rules for forbidden test mocks or raw adapter-only libraries) locally. Noisy static analysis (`mypy`, `bandit`, `pip-audit`) and repository-wide architectural boundary checkers belong in CI's `manual` stage, run by the blocking static-analysis job — keeping them out of the local hook loop avoids the real friction, which is hook false positives forcing inline suppressions, not blocking at merge time. See the Quality-Gate Bypass Policy for the config-level-vs-inline bypass rule.
 
 **Tip:** Pin exact `rev` tags so every teammate runs identical checks.
@@ -96,7 +98,9 @@ pre-commit install                          # pre-commit stage
 pre-commit install --hook-type post-commit  # post-commit test gate
 ```
 
-`pre-commit install` writes the runner into `.git/hooks/`. The pre-commit stage runs only against the files you have staged; the post-commit stage runs the full suite after every commit.
+`pre-commit install` writes launcher scripts into `.git/hooks/`. The pre-commit stage checks staged files; the post-commit stage runs the full suite after each commit.
+
+Leave `core.hooksPath` unset. `.githooks/` holds repo-relative scripts invoked by `.pre-commit-config.yaml`, not raw Git hooks. If `core.hooksPath` is already set, `pre-commit install` fails—inspect its origin and unset it unless another active hook setup owns it, in which case invoke `pre-commit` from that hook instead.
 
 ## 4. Run hooks manually
 
