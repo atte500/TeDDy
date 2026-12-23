@@ -4,8 +4,8 @@
 - **Milestone:** None (ad-hoc slice)
 - **Depends On:** None
 - **Specs:** None.
-- **Prototype:** [spikes/action-modes/](/spikes/action-modes/)
-- **Component Docs:** None yet; update existing `PromptManager`, `PlanValidator`, `SessionService`, and CLI component docs if their contracts change.
+- **Prototype:** None
+- **Component Docs:** Updated during Migration: `PromptManager`, `PlanValidator` and its inbound port, `IConfigService`, `YamlConfigAdapter`, `SessionService`, `ISessionManager`, `ExecutionOrchestrator`, `SessionOrchestrator`, `PlanningService`, the CLI Adapter, Session CLI Handlers, and `TextualPlanReviewer`.
 - **Scope Slug:** `action-modes`
 
 ## Goal
@@ -144,15 +144,13 @@ And validation for the next plan uses the edit allow-list
 - [x] **Core** - Implement mode resolution and config validation; enforce the allow-list in pre-flight validation with structured errors that follow the standard validation-failure path (`report.md` plus the next replan turn in sessions); render the bundled `MRP.md.j2` Jinja2 template with the `actions` set (wrapping template syntax errors as `TeddyError`); keep `MESSAGE` always available and leave message-only mode on the standard plan envelope with a `## Message` body section.
 - [x] **Adapter** - Parse and validate `modes`/`default_mode` from `.teddy/config.yaml` (translating YAML problems to `TeddyError`), ship built-in mode defaults in bundled `config.yaml`, persist `mode` through session metadata/next-turn carry-over, and recompose the session-root prompt on a mode switch through the persona-switch seam.
 - [x] **Migration** - Convert bundled `MRP.md` to `resources/MRP.md.j2` as the Jinja2 template from the prototype, migrate every named execution and prompt surface, handle legacy config and session defaults, and update component docs where mode behavior changes their contracts.
-- [ ] **Cleanup** - Remove the `spikes/action-modes/` prototype once the production MRP and tests land, delete any compatibility shims added during migration, and mark the slice completed at handoff.
+- [x] **Cleanup** - Remove the `spikes/action-modes/` prototype once the production MRP and tests land, delete any compatibility shims added during migration, and mark the slice completed at handoff.
 
 ## Implementation Notes
 
-The prototype at [spikes/action-modes/MRP.md.j2](/spikes/action-modes/MRP.md.j2) is the visual reference for the template conditions, whitespace placement, and message-only structure and Message guidance. It is a spike artifact: no module under `src/` or `tests/` may import it. Component doc updates and any deviations from the prototype will be recorded here during implementation.
+The prototype that fixed the template wording and message-only structure was deleted during Cleanup; the production Jinja2 template is `src/teddy_executor/resources/MRP.md.j2`, and the implementation records below describe the delivered behavior.
 
-`spikes/action-modes/render_and_probe.py` renders the template into `spikes/action-modes/rendered/{execute,edit,read,chat}.md` with Jinja2 `trim_blocks=True`, `lstrip_blocks=True`, and `StrictUndefined`, checks per-mode action/section/whitespace invariants (asserting `## Example` is absent, each action-definition heading sits directly above its metadata list, and each `FIND`/`REPLACE` subheading sits directly above its fence), and probes `MarkdownPlanParser` Message-body heading survival. It also pins the error contract: a missing `actions` variable raises `UndefinedError`, an unclosed tag `TemplateSyntaxError`, and an unknown filter `TemplateAssertionError`, all to be wrapped as `TeddyError` during composition. The rendered `execute` output differs from the production `MRP.md` only by the intended wording and gating changes. Per user review the prototype also drops the `## Example` section, renders the agent placeholder as `[Agent Name]`, changes the Structure summary to "A series of actions" and the Summary instruction to "derive from first principles what the logical next steps are", renders the message-only `## Message` heading without brackets, and renders every action definition unfenced with its documentation prose folded into the `Description:` parenthetical and a preamble guard to omit annotations; the production `MRP.md` still carries `## Example` and `{Agent Name}` until Migration converts it.
-
-Implementation-time documentation follow-ups: [docs/project/specs/interactive-session-workflow.md](/docs/project/specs/interactive-session-workflow.md) (Prompt Assembly Pipeline step 4, where `MRP.md` becomes `MRP.md.j2` rendered with the active allow-list) and [docs/project/specs/plan-format.md](/docs/project/specs/plan-format.md) (`## Message`, adding the reserved-H2 collision and the message-only `###` heading guidance) describe implemented behavior; update them when the mode-filtered template and allow-list validation land, not before, so the specs never claim an unimplemented contract.
+Implementation-time documentation follow-ups: [docs/project/specs/interactive-session-workflow.md](/docs/project/specs/interactive-session-workflow.md) and [docs/project/specs/plan-format.md](/docs/project/specs/plan-format.md) describe the implemented behavior and were updated alongside Migration.
 
 ### Interface implementation record
 
@@ -214,6 +212,15 @@ Implementation-time documentation follow-ups: [docs/project/specs/interactive-se
 - Specs updated: `interactive-session-workflow.md` (Prompt Assembly Pipeline step 1 recomposition on persona/mode switch, step 4 `MRP.md.j2` rendered with the active allow-list, `--mode` on `start`/`resume`, resume Action Mode behavior, `default_mode`/`modes` config, allow-list pre-flight gate) and `plan-format.md` (`## Message` arbitrary headings, reserved `Action Plan` H2 rejection, `MESSAGE` always available, message-only envelope).
 - Thirteen component docs updated in the same pass: `PromptManager` (plus a Mode-aware composition subsection), `PlanValidator` and its inbound port, `IConfigService`, `YamlConfigAdapter`, `SessionService`, `ISessionManager`, `ExecutionOrchestrator`, `SessionOrchestrator`, `PlanningService`, the CLI Adapter, Session CLI Handlers, and `TextualPlanReviewer` (whose stale persona-switch invariant claiming a switch writes no prompt file was corrected). An audit confirmed `SessionLifecycleManager`, `SessionReplanner`, and `SessionPlanner` have zero mode/allow-list source references, so their docs need no change; no `docs/architecture/core/ports/outbound/prompt_manager.md` exists, so the `IPromptManager` port has no separate doc to update.
 - The machine-parsed `- **Configuration keys:**` bullet in `config_service.md` must not list undeclared keys: `_documented_configuration_keys()` extracts every backticked non-`*` token from that line and cross-checks `is_declared_key`, while `default_mode`/`modes` are intentionally undeclared typed-schema keys read through the live merged mapping. The turn-149 addition leaked `default_mode`, `execute`, `modes`, and `{actions: [...]}` into the drift test; restoring the bullet and documenting modes in a separate `Action-mode keys` bullet returned the drift module to 70 passed.
+- Integration gate: full `make test` reported `3700 passed, 4 skipped`.
+
+### Cleanup implementation record
+
+- Deleted `spikes/action-modes/` (`MRP.md.j2`, `render_and_probe.py`, and `rendered/{chat,edit,read,execute}.md`) now that the production `resources/MRP.md.j2`, mode behavior, and tests landed; `spikes/` is empty.
+- Stale-reference sweep: `docs/architecture/ARCHITECTURE.md` and both copies of `templates/tooling.md` (`docs/templates/tooling.md` and `src/teddy_executor/resources/templates/tooling.md`, kept byte-identical, sha256 `c67898c33a99d282ae7c223201604bb21f7494464e23cb22cd1044cb9012a236`) now name `MRP.md.j2`. The mentions left in history stay untouched: `docs/project/releases/v0.2.0.md` and `docs/project/slices/06-03-shared-harness-doubles.md`.
+- No compatibility shim was added during Migration; the only compat-marked code is the long-standing `<response_format>` skip in `PromptManager._assemble_composed_prompt`.
+- The slice `Prototype` field is `None`; the spike-era Implementation Notes paragraph was replaced by a pointer to the bundled template.
+- Debt disposition: `ConfigurationError`'s plain `Exception` base is already scheduled by Milestone 06 Requirement 7 (slice 06-05). The stored-mode resolution duplication across `PlanningService._fetch_system_prompt`, `SessionOrchestrator._gather_fallback_context` / `_validate_plan_with_context`, and `SessionService.set_session_agent` (four call sites, three modules) was added to Milestone 06 Requirement 1 (slice 06-01).
 - Integration gate: full `make test` reported `3700 passed, 4 skipped`.
 
 ## Verification

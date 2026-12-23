@@ -2,7 +2,7 @@
 
 > **⚠️ This is an example template.** Adapt the runner, commands, and tool-specific details to match your project's actual setup. Bind the exact invocations for your repository in `docs/project/PROJECT.md` (`## Tooling`) so agents see them on every turn without hardcoding runner syntax in agent prompts.
 
-TeDDy separates **what** workflow operations exist (defined in `MRP.md` and agent prompts) from **how** a repository runs them (defined in `docs/project/PROJECT.md` under `## Tooling` and backed by a task runner + `scripts/`).
+TeDDy separates **what** workflow operations exist (defined in `MRP.md.j2` and agent prompts) from **how** a repository runs them (defined in `docs/project/PROJECT.md` under `## Tooling` and backed by a task runner + `scripts/`).
 
 ## Standard Command Interface
 
