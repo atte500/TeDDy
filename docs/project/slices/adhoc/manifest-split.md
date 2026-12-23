@@ -1,5 +1,5 @@
 # Slice: Split Turn Context into History and Resources
-- **Status:** Planned
+- **Status:** In Progress
 - **Milestone:** None (ad-hoc)
 - **Depends On:** None
 - **Specs:** [Teddy Directory Structure](/docs/project/specs/teddy-directory-structure.md), [Context Payload Format](/docs/project/specs/context-payload-format.md)
@@ -95,7 +95,7 @@ Then resources_context_threshold is 8000, max_history_retention is 7, and retent
 10. `[PRUNE]` `SessionPruningService._record_turn_id` and the record-set branch in `_rank_budget_candidates` — delete once the budget sees only Resources scope.
 
 ## Deliverables
-- [ ] **Interface** - Rename `AutoPruningConfig` fields to `resources_context_threshold` (default 8000) and `max_history_retention` (default 7); update `_FieldSpec` entries; set the bundled `resources/config/config.yaml` defaults and comments; keep `retention_batch` (5).
+- [x] **Interface** - Rename `AutoPruningConfig` fields to `resources_context_threshold` (default 8000) and `max_history_retention` (default 7); update `_FieldSpec` entries; set the bundled `resources/config/config.yaml` defaults and comments; keep `retention_batch` (5).
 - [ ] **Harness** - Update shared test fixtures and doubles to write and read the three manifests and the `Session` / `History` / `Resources` scope map, so core suites can drive the split deterministically.
 - [ ] **Wiring** - Thread `history.context` and `resources.context` through `SessionRepository.resolve_context_paths`, `SessionService.create_session` and `transition_to_next_turn`, and `detect_session_context`, and pass the three-scope map through the orchestrator validator path.
 - [ ] **Core** - Split pruning: retention counts and drops History-scope turn ids under `max_history_retention` / `retention_batch`; the budget drops Resources-scope entries largest-first under `resources_context_threshold`; update `ContextService` dedupe and partition precedence.
@@ -110,6 +110,7 @@ Then resources_context_threshold is 8000, max_history_retention is 7, and retent
 - No token cap on `history.context`, no cap on `report.md` renders, and no cap on `session.context` pins — this slice adds neither.
 - Out of scope: context-window overflow handling (deferred by the user at turn 41).
 - The spec edits for the directory layout and payload format are already applied in this slice; the remaining doc updates are part of Migration.
+- **Interface as-built:** `AutoPruningConfig` now declares `resources_context_threshold: int = 8000` and `max_history_retention: int = 7` with matching `_FieldSpec` entries and bundled `config.yaml` defaults; `retention_batch` stays 5. The key table in `config_service.md` was renamed in lockstep so `test_documentation_and_schema_declare_the_same_keys` stays green. The two legacy keys are no longer declared but still resolve through the live merged-dict walk if a user supplies them in YAML — the intended breaking-change behavior. Full suite green (3706 passed, 4 skipped).
 
 ## Verification
 1. **Split manifests exist:**

@@ -287,6 +287,47 @@ def test_non_positive_retention_batch_raises_naming_the_key(value):
         construct_app_config({"auto_pruning": {"retention_batch": value}})
 
 
+# --- Split manifest pruning keys ---
+
+
+def test_default_resources_context_threshold_is_8000():
+    """The shipped resource budget defaults to the measured elbow of 8000."""
+    assert DEFAULT_APP_CONFIG.auto_pruning.resources_context_threshold == 8000
+
+
+def test_default_max_history_retention_is_seven():
+    """The shipped history ceiling defaults to seven turns."""
+    assert DEFAULT_APP_CONFIG.auto_pruning.max_history_retention == 7
+
+
+def test_nested_resources_context_threshold_overrides_the_default():
+    """A nested override replaces the resource budget."""
+    config = construct_app_config(
+        {"auto_pruning": {"resources_context_threshold": 4000}}
+    )
+
+    assert config.auto_pruning.resources_context_threshold == 4000
+
+
+def test_nested_max_history_retention_overrides_the_default():
+    """A nested override replaces the history ceiling."""
+    config = construct_app_config({"auto_pruning": {"max_history_retention": 12}})
+
+    assert config.auto_pruning.max_history_retention == 12
+
+
+@pytest.mark.parametrize(
+    "legacy_key",
+    [
+        "auto_pruning.turn_context_threshold",
+        "auto_pruning.max_turns_retention",
+    ],
+)
+def test_legacy_auto_pruning_keys_are_no_longer_declared(legacy_key):
+    """The renamed auto-pruning keys are gone, so a stale config entry is ignored."""
+    assert not is_declared_key(legacy_key)
+
+
 # --- Retired plan-status key ---
 
 _RETIRED_PLAN_STATUS_KEY = "auto_pruning.prune_failure_history"

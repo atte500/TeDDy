@@ -57,11 +57,11 @@ guardrails:                         # Limits for yolo runs (--yolo) and pipeline
 
 auto_pruning:
   enabled: true
-  turn_context_threshold: 50000     # Token budget for turn-scoped files only (excludes session.context & system prompts).
-  prune_validation_failures: true   # Prunes malformed turns that failed validation.
-  preserve_message_turns: true      # Preserves user-communicating turns from pruning.
-  max_turns_retention: 10           # Ceiling on historical turns held in turn context.
-  retention_batch: 5                # Oldest turns dropped together once the ceiling is exceeded.
+  resources_context_threshold: 8000  # Token budget for resources.context, the current turn's working set (excludes session.context & history).
+  prune_validation_failures: true    # Prunes malformed turns that failed validation.
+  preserve_message_turns: true       # Preserves user-communicating turns from pruning.
+  max_history_retention: 7           # Ceiling on turns held in history.context.
+  retention_batch: 5                 # Oldest turns dropped together once the ceiling is exceeded.
 
 # LiteLLM reference: https://docs.litellm.ai/docs/completion/input (all keys under llm pass directly to litellm).
 # OpenRouter syntax: "openrouter/<slug>". Variants documented at: https://openrouter.ai/docs/guides/routing/model-variants/overview

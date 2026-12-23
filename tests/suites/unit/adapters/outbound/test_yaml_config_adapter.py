@@ -164,7 +164,8 @@ def test_auto_pruning_defaults_are_present(fs, container):
 
     # Act & Assert
     assert adapter.get_setting("auto_pruning.enabled") is True
-    assert adapter.get_setting("auto_pruning.turn_context_threshold") == 50000
+    assert adapter.get_setting("auto_pruning.resources_context_threshold") == 8000
+    assert adapter.get_setting("auto_pruning.max_history_retention") == 7
     assert adapter.get_setting("auto_pruning.prune_validation_failures") is True
     assert adapter.get_setting("auto_pruning.preserve_message_turns") is True
 

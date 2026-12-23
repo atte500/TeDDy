@@ -74,10 +74,10 @@ class UpdateConfig:
 @dataclass(frozen=True)
 class AutoPruningConfig:
     enabled: bool = True
-    turn_context_threshold: int = 50000
+    resources_context_threshold: int = 8000
     prune_validation_failures: bool = True
     preserve_message_turns: bool = True
-    max_turns_retention: int = 10
+    max_history_retention: int = 7
     retention_batch: int = 5
 
 
@@ -238,9 +238,9 @@ _SCHEMA_FIELDS: tuple[_FieldSpec, ...] = (
     _FieldSpec("update.index_url", "update", "index_url", str),
     _FieldSpec("auto_pruning.enabled", "auto_pruning", "enabled", bool),
     _FieldSpec(
-        "auto_pruning.turn_context_threshold",
+        "auto_pruning.resources_context_threshold",
         "auto_pruning",
-        "turn_context_threshold",
+        "resources_context_threshold",
         int,
     ),
     _FieldSpec(
@@ -256,9 +256,9 @@ _SCHEMA_FIELDS: tuple[_FieldSpec, ...] = (
         bool,
     ),
     _FieldSpec(
-        "auto_pruning.max_turns_retention",
+        "auto_pruning.max_history_retention",
         "auto_pruning",
-        "max_turns_retention",
+        "max_history_retention",
         int,
     ),
     _FieldSpec(
