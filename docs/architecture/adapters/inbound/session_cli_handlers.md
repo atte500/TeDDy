@@ -34,7 +34,7 @@ Implements the bodies of the `start`, `context`, and `resume` commands: it deriv
 - `blank_message_means_omitted`: An empty or whitespace-only `-m` value is normalised to `None` before the pipeline guard, so `-m ""` prompts interactively rather than counting as a supplied message.
 - `startup_error_rendering`: `_handle_startup_error` renders `EOFError` as the yellow not-started notice, a `ConfigurationError` with the config-path hint, and anything else as `Error: <error>`, always exiting 1.
 - `api_key_before_client`: The API-key gate runs before `ILlmClient` is resolved, so the client's transient config-service instance reads the freshly persisted `.env` rather than a stale in-memory value.
-- `session_detection_gate`: `detect_session_context` requires `turn.context`, `../session.context`, and `meta.yaml` to all exist; `detect_session_root` derives from it so the three-file rule lives in exactly one place and its scope map is never reused as a path source.
+- `session_detection_gate`: `detect_session_context` requires `history.context`, `resources.context`, `../session.context`, and `meta.yaml` to all exist; `detect_session_root` derives from it so the four-file rule lives in exactly one place and its scope map is never reused as a path source.
 - `pipeline_exit_predicate`: `_should_exit_pipeline` short-circuits on `not pipeline`, so a non-pipeline run never touches `report.action_logs`.
 - `communication_turn_predicate`: `_is_communication_turn` requires a `MESSAGE` action carrying non-empty details, mirroring the orchestrator's canonical predicate.
 - `fresh_guardrail_budget`: The session loop's own counter restarts at 1 on every run, so a resumed session gets its full guardrail budget instead of one inflated by the turns it already spent.
@@ -83,10 +83,10 @@ None — the module exposes module-level functions rather than a protocol, and i
 
 ### `detect_session_context() -> Optional[Dict[str, Sequence[str]]]`
 - **Preconditions:** None.
-- **Postconditions:** Returns `{"Turn": [turn.context], "Session": [session.context]}` when the current directory holds `turn.context`, its parent holds `session.context`, and `meta.yaml` is present; otherwise `None`.
+- **Postconditions:** Returns `{"History": [history.context], "Resources": [resources.context], "Session": [session.context]}` when the current directory holds `history.context`, `resources.context`, its parent holds `session.context`, and `meta.yaml` is present; otherwise `None`.
 - **Exceptions:** None.
 
 ### `detect_session_root() -> Optional[str]`
 - **Preconditions:** None.
-- **Postconditions:** Returns the parent of the current directory when a session is detected, otherwise `None`. Delegates the three-file gate to `detect_session_context`, and deliberately does not return that function's scope map as a path source because `--only` and `-c` override it.
+- **Postconditions:** Returns the parent of the current directory when a session is detected, otherwise `None`. Delegates the four-file gate to `detect_session_context`, and deliberately does not return that function's scope map as a path source because `--only` and `-c` override it.
 - **Exceptions:** None.

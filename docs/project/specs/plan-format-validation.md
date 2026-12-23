@@ -105,8 +105,8 @@ These checks validate the *content* of an action against the current state of th
 ##### `PRUNE`
 -   **[✓] `Resource` or `File Path` must be specified:** The metadata block must contain a `Resource` or `File Path`.
 -   **[✓] Strict Local Only:** If `File Path` is used, the value MUST NOT be a URL (starts with `http://` or `https://`).
--   **[✓] Target must be in context:** The specified file must be listed in the current turn's context (`turn.context`).
-    -   *Failure Example:* A plan tries to `PRUNE` `docs/OLD_SPEC.md` but that file is not listed in `turn.context`.
+-   **[✓] Target must be in context:** The specified file must be listed in the current turn's working set (`resources.context`).
+    -   *Failure Example:* A plan tries to `PRUNE` `docs/OLD_SPEC.md` but that file is not listed in `resources.context`.
 
 ##### `PROMPT`
 -   **[✓] Message must be specified:** The action must contain free-form markdown content under the heading. Because this action is parsed as a single block of text, the system does not perform automated validation of referenced file paths.

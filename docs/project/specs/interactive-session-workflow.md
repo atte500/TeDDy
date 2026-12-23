@@ -46,7 +46,7 @@ graph TD
             direction LR
             H["`READ` action"];
         end
-        H -- "adds to" --> K["`N+1/turn.context`"];
+        H -- "adds to" --> K["`N+1/resources.context`"];
     end
 
     E -- contains --> H;
@@ -97,11 +97,12 @@ Context is determined by a cascading hierarchy of files, which are then snapshot
     -   `.teddy/init.context`: A global seed file defining default file paths for new sessions.
     -   `<session>/session.context`: Defines file paths relevant for the entire session. Initialized from `init.context`.
 2.  **Dynamic Context (AI-Managed):**
-    -   `turn.context`: Contains the file paths for the current turn's "working set." This file is not edited directly by the user.
+    -   `resources.context`: Contains the file paths for the current turn's "working set." This file is not edited directly by the user.
+    -   `history.context`: Contains the paths to this session's prior turn records (`plan.md` and `report.md`) carried into the current turn. It is bounded only by history retention, never by the token budget.
 3.  **The Workflow:**
     -   The AI manages its working context via the `READ` (to add) and `PRUNE` (to remove) actions in its `plan.md`.
-    -   During `teddy execute`, these actions modify the `turn.context` file for the *next* turn, ensuring all context changes are forward-looking.
-    -   The AI's worldview is generated explicitly via the `teddy context` command, which reads the active context files (`<session>/session.context` and `turn.context`) and assembles the complete `input.md` payload.
+    -   During `teddy execute`, these actions modify the `resources.context` file for the *next* turn, ensuring all context changes are forward-looking.
+    -   The AI's worldview is generated explicitly via the `teddy context` command, which reads the active context files (`<session>/session.context`, `history.context`, and `resources.context`) and assembles the complete `input.md` payload.
 
 ### CLI Command Specification
 
@@ -115,7 +116,7 @@ Assembles the complete `input.md` for the current turn. This is the primary way 
 
 -   **Behavior:**
     1.  Operates within the context of the current turn directory (e.g., `01/`).
-    2.  Aggregates context from `<session>/session.context` and the current turn's `turn.context` file.
+    2.  Aggregates context from `<session>/session.context`, the current turn's `history.context` file, and its `resources.context` file.
     3.  Generates the `input.md` file according to the [Context Payload Format Specification](./context-payload-format.md).
 
 ---
@@ -174,18 +175,18 @@ The `teddy execute` command creates the *next* turn (`T_next`) based on the stat
     -   Create the `T_next` directory.
     -   **Default State:** `T_next` starts as a direct continuation of `T_current`.
         -   Deprecated: Prompt cloning is disabled; agents fetch from session root.
-        -   Copy `T_current/turn.context` to `T_next/`.
+        -   Copy `T_current/history.context` and `T_current/resources.context` to `T_next/`.
         -   Create `T_next/meta.yaml` with `turn_id`, `parent_turn_id` pointing to `T_current`'s ID, and `caller_turn_id` copied from `T_current`.
 4.  **Apply Standard Context Changes from `plan.md`:**
     -   Process all standard actions in `T_current/plan.md`:
-        -   For each `READ`, `CREATE`, and `EDIT` action, add its resource/file path to `T_next/turn.context` (provided the file exists).
+        -   For each `READ`, `CREATE`, and `EDIT` action, add its resource/file path to `T_next/resources.context` (provided the file exists).
 5.  **Handoffs & Communicating Turns:**
     -   If the turn uses `## Message`, the executor generates the `report.md` as usual and transitions to `T_next`.
     -   Handoffs are mediated by the User; the agent provides the necessary `teddy start` command in the message body.
 6.  **Finalize and Report:**
     -   **Generate Report:** The factual `T_current/report.md` is generated based on the execution of the plan (or its validation failure).
     -   **Update Session Log:** The system will create or append to the `<session_name>/session-log.md` file. It will append the full content of `T_current/plan.md` and the "Action Log" section from `T_current/report.md`. See the Automatic Session Log Specification for details.
-    -   **Append Previous Artifacts to Context:** The paths to BOTH the original `T_current/plan.md` and the newly generated `T_current/report.md` are always appended to `T_next/turn.context` (regardless of execution outcome or validation status). This ensures the AI has its previous intent and the resulting outcome in its worldview for the next turn.
+    -   **Append Previous Artifacts to History:** The paths to BOTH the original `T_current/plan.md` and the newly generated `T_current/report.md` are always appended to `T_next/history.context` (regardless of execution outcome or validation status), unless the turn is preserved into `session.context` (a `## Message` answer or a report carrying `## User Request`). This ensures the AI has its previous intent and the resulting outcome in its worldview for the next turn.
 7.  **Continuous Loop:**
     -   Instead of exiting, the command should automatically trigger the `plan` phase for `T_next` (prompting the user for their next instruction), creating a seamless, continuous conversational loop until the user explicitly exits.
 
@@ -278,7 +279,7 @@ If any of the pre-flight checks fail, the following automated process is initiat
 1.  **Log the Failure:**
     -   The `teddy execute` command generates a `T_current/report.md` file detailing the specific validation errors that occurred. This preserves the immutable record of the failed attempt.
 2.  **Prepare Feedback Payload:**
-    -   The system prepares a rich, structured feedback message for the AI. This message is ephemeral and is not stored in the persistent `turn.context`. The message includes:
+    -   The system prepares a rich, structured feedback message for the AI. This message is ephemeral and is not stored in the persistent context manifests. The message includes:
         -   The list of specific validation errors.
         -   The full, verbatim content of the original, faulty `plan.md`.
     -   *Example Message:*
@@ -295,7 +296,7 @@ If any of the pre-flight checks fail, the following automated process is initiat
         ````
         ````
 3.  **Initiate Next Turn (with Exception):**
-    -   The system creates the `T_next` directory using the standard Turn Transition Algorithm, but with **one critical exception**: the path to the failure report (`T_current/report.md`) is **NOT** appended to `T_next/turn.context`. This keeps the AI's working context clean.
+    -   The system creates the `T_next` directory using the standard Turn Transition Algorithm, but with **one critical exception**: the path to the failure report (`T_current/report.md`) is **NOT** appended to `T_next/history.context`. This keeps the AI's working context clean.
 4.  **Automatic Re-plan:**
     -   The system automatically runs the internal Plan Generation phase within the `T_next` directory, passing the entire feedback payload from Step 2 as the user's message (`--message`).
 5.  **Halt Execution & Handoff:**
@@ -330,7 +331,9 @@ User-specific behavior for the `teddy` tool can be defined in an optional `.tedd
     -   *Example for Neovim:* `preview_command: "nvim -R"`
     -   *Example for VS Code:* `preview_command: "code"` # Note: Use without `--wait` for a non-blocking preview.
 
--   **`turn_context_threshold`**: (Optional) An integer defining the token budget for the active working set (`turn.context`) before auto-pruning is triggered. This threshold applies ONLY to the sum of files in the `Turn` scope; it excludes `session.context` (Session scope) and system prompts (System scope). Defaults to `50000`.
+-   **`auto_pruning.resources_context_threshold`**: (Optional) An integer defining the token budget for the active working set (`resources.context`) before auto-pruning is triggered. This threshold applies ONLY to the sum of files in the `Resources` scope; it excludes `session.context` (Session scope), `history.context` (History scope), and system prompts (System scope). Defaults to `8000`.
+
+-   **`auto_pruning.max_history_retention`**: (Optional) An integer ceiling on how many distinct turns `history.context` may carry. Past the ceiling, the oldest turns drop in a batch of `auto_pruning.retention_batch` (default `5`), so the newest `max(1, max_history_retention - retention_batch + 1)` turns survive. Defaults to `7`.
 
 -   **`default_mode` and `modes`**: (Optional) Select the action mode applied when `--mode` is omitted: `default_mode` names a built-in or configured mode (defaults to `execute`). Under `modes`, each mode maps to `{actions: [...]}` using the seven non-`MESSAGE` actions; the bundled defaults are `execute`, `edit`, `read`, and `chat` (empty list, message-only). A user entry replaces a matching built-in's list rather than merging; an unknown action name or non-list `actions` fails as a `TeddyError`, and a typo in `--mode` fails naming the available modes rather than widening to `execute`.
 

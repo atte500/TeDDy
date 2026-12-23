@@ -232,7 +232,7 @@ For all actions, the parser must ignore and clean up unforeseen codeblocks or th
 #### `MOVE`
 
 -   **Purpose:** Moves or renames a file or directory, and rewrites every live context manifest that referenced the old path.
--   **System Behavior:** A successful `MOVE` replaces the source path with the destination path in the live `turn.context` and `session.context`, so the next turn's context payload resolves the new location. Archived session directories are immutable history and are never rewritten.
+-   **System Behavior:** A successful `MOVE` replaces the source path with the destination path in the live `history.context`, `resources.context`, and `session.context`, so the next turn's context payload resolves the new location. Archived session directories are immutable history and are never rewritten.
 -   **Format:**
 
     `````markdown
@@ -258,7 +258,7 @@ For all actions, the parser must ignore and clean up unforeseen codeblocks or th
 #### `DELETE`
 
 -   **Purpose:** Deletes a file or directory, and removes every live context manifest reference to it.
--   **System Behavior:** A successful `DELETE` removes the path from the live `turn.context` and `session.context`. For a directory, every manifest entry beneath that prefix is removed as well. Archived session directories are immutable history and are never rewritten.
+-   **System Behavior:** A successful `DELETE` removes the path from the live `history.context`, `resources.context`, and `session.context`. For a directory, every manifest entry beneath that prefix is removed as well. Archived session directories are immutable history and are never rewritten.
 -   **Format:**
 
     `````markdown
