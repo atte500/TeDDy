@@ -1,0 +1,125 @@
+# Slice: Split Turn Context into History and Resources
+- **Status:** Planned
+- **Milestone:** None (ad-hoc)
+- **Depends On:** None
+- **Specs:** [Teddy Directory Structure](/docs/project/specs/teddy-directory-structure.md), [Context Payload Format](/docs/project/specs/context-payload-format.md)
+- **Prototype:** None
+- **Component Docs:** [Session Service](/docs/architecture/core/services/session_service.md), [Session Pruning Service](/docs/architecture/core/services/session_pruning_service.md), [Context Service](/docs/architecture/core/services/context_service.md), [Session CLI Handlers](/docs/architecture/adapters/inbound/session_cli_handlers.md), [Textual Plan Reviewer](/docs/architecture/adapters/inbound/textual_plan_reviewer.md), [Config Service](/docs/architecture/core/ports/outbound/config_service.md), [Session Manager](/docs/architecture/core/ports/outbound/session_manager.md)
+- **Scope Slug:** `manifest-split`
+
+## Goal
+Split the per-turn context manifest into `history.context` (this session's turn records) and `resources.context` (the current turn's working set) so the token budget bounds only the working set while history is bounded only by turn retention, and ship the empirically derived defaults for the three settings.
+
+## Context
+- `SessionRepository.resolve_context_paths` reads `session.context` and `turn.context` into `{"Session": [...], "Turn": [...]}` (`session_repository.py:204-216`); `detect_session_context` gates on `turn.context` + `../session.context` + `meta.yaml` and returns the same two-scope map.
+- `SessionPruningService` filters only `scope == "Turn"`: `_process_context_item` (line 72), `_collect_turn_metadata` (141), `_map_turn_ids` (315), `_iter_budget_candidates` (389). `_apply_retention_limit` counts distinct numeric turn ids; `_apply_global_budget` drops copies largest-first via `_rank_budget_candidates` / `_record_turn_id`, then whole record sets oldest-first.
+- The old cap was effectively a record budget: records averaged ~48.5k tokens against ~5.9k for copies, and records alone exceeded 50k on 84 of 171 turns. A replay validated against the session manifests (exact copy-set 149/173, exact record-id set 162/173, baseline skipped reads 5 vs 2 observed) gives: retention-only history 195 skipped reads but a 191,625-token mean payload (rejected); the split ladder at an 8,000 resource cap with retention ceilings 6/7/8/10 gives projected means 116,085 / 126,292 / 135,224 / 153,197; the resource grid at 6k..12k gives skipped reads 57/68/74/74/75/77/78, an elbow at 8,000 (8k→9k gains 0, 8k→10k gains 1).
+- Approved defaults: `resources_context_threshold: 8000`, `max_history_retention: 7`, `retention_batch: 5`. Effective retained depth after a drop is `max(1, 7 - 5 + 1) = 3`, oscillating 3..7 and averaging 5.88 pairs.
+- Ordering invariant, confirmed from code and measurement: `transition_to_next_turn` applies pruning before harvest (`session_service.py:322-323`), `input.md` is written from the exact request payload (`planning_service.py:468`), the single `.prune(` caller is `session_orchestrator.py:362`, and across the session 279 of 279 successful READ paths rendered in the next turn's `input.md` while 170 were gone by the second-next manifest. The cap governs the carried set, so the served working set sits above the threshold (~10.4k at 8,000).
+- Config plumbing: `AutoPruningConfig` fields and `_FieldSpec` entries in `config_schema.py`; bundled `resources/config/config.yaml:58-64`. `_log_unknown_keys` ignores undeclared sub-keys, so the old setting names silently fall back to the new defaults (breaking change, no legacy read path).
+- Other scope seams: `ContextService._collect_items` dedupe (`can_upgrade` from `Turn`), `_partition_paths`; `validation_rules.helpers.is_path_in_context` enumerates `["Session", "Turn"]`; `session_orchestrator._validate_plan_with_context` builds `{"Session": [], "Turn": [selected items]}`; the TUI groups scopes `[("Session", SESSION_LABEL), ("Turn", TURN_LABEL)]` beside a path-routed History root and previews the literal `turn.context`. Labels follow the existing pattern: `Session`, `History`, and `Resources`.
+- Preservation: `_is_preserved_turn` (`^## Message` in plan or `^## User Request` in report) routes a turn's `plan.md` and `report.md` into `session.context`.
+- Surface to migrate: `turn.context` — 5 source files / 10 literals, 21 test files, 11 docs; `turn_context_threshold` — 3 src / 11 test / 4 docs; `max_turns_retention` — 3 src / 4 test / 4 docs. The directory-structure and payload-format spec edits are applied; component docs and the remaining specs (`interactive-session-workflow`, `plan-format`, `plan-format-validation`) still name the old manifest and keys.
+
+## Scenarios
+
+> As a session user, I want the token budget to bound only the current turn's working set, so large plans and reports never crowd out the files I just read.
+
+```gherkin
+Given a turn whose resources.context exceeds resources_context_threshold and whose history.context holds six turn pairs
+When the next turn is planned
+Then the working-set entries are pruned largest-first until the total fits
+And all six history turn pairs remain
+```
+
+> As a session user, I want history bounded by turn count, so a long session keeps a predictable amount of reasoning.
+
+```gherkin
+Given a history.context holding eight distinct turn pairs
+When auto-pruning runs with max_history_retention 7 and retention_batch 5
+Then the oldest five turns are deselected and the newest three remain
+```
+
+> As a session user, I want a file I read to be visible in the next payload before it can be pruned.
+
+```gherkin
+Given turn N successfully reads ten files beyond the resource threshold
+When turn N+1 renders its input.md
+Then all ten files appear in input.md
+And the prune made during turn N+1 can drop them from turn N+2's resources.context
+```
+
+> As a session user in a session turn directory, I want the context command and reviewer to recognize the split manifests.
+
+```gherkin
+Given a turn directory containing resources.context, history.context, ../session.context, and meta.yaml
+When the context is gathered
+Then the payload carries the Session, History, and Resources scopes
+And the reviewer shows Session, History, and Resources roots
+```
+
+> As a session user, I want fresh projects to start from the measured defaults.
+
+```gherkin
+Given a project with no auto_pruning overrides
+When the configuration is constructed
+Then resources_context_threshold is 8000, max_history_retention is 7, and retention_batch is 5
+```
+
+## Edge Cases
+- **Duplicate across scopes**: If a path is listed in both `session.context` and `resources.context`, then it is a single `Session`-scope item and never enters the budget, because dedupe prefers `Session`, then `History`, over `Resources`.
+- **Preserved turn**: If a turn answers with `## Message` or its report carries `## User Request`, then its pair is admitted to `session.context` instead of `history.context`, because preservation keeps it out of the history retention count.
+- **Prior record read as a resource**: If `resources.context` names this session's own `plan.md` or `report.md`, then it routes to Session History and stays a budget candidate, because only History-scope items count toward `max_history_retention`.
+- **Retention disabled**: If `max_history_retention` is 0 or missing, then no history item is deselected, because a non-positive limit skips the retention heuristic.
+- **Budget disabled**: If `resources_context_threshold` is 0 or missing, then no resource is deselected, because a non-positive threshold skips the budget.
+- **Batch at or above ceiling**: If `retention_batch` meets or exceeds `max_history_retention`, then only the newest turn survives, because `max(1, ceiling - batch + 1)` clamps to one.
+- **Legacy config key**: If config still names `turn_context_threshold` or `max_turns_retention`, then the keys are ignored and the new defaults apply, because the change is breaking and `_log_unknown_keys` logs and ignores undeclared sub-keys.
+- **Legacy session directory**: If a turn directory still holds only `turn.context`, then it is not a detected session turn, because the gate requires the split manifests and no legacy read fallback is kept.
+- **Missing manifest**: If `history.context` or `resources.context` is absent, then it reads as empty, because the robust manifest reads treat missing files as empty.
+- **Deleted resource**: If a Resources-scope entry has git status `D`, then it is deselected with the deletion reason, because deletion pruning follows the working-set scope.
+- **Validation failure**: If a History-scope report says `Validation Failed` and a later non-failing turn exists, then the pair is deselected, because validation pruning reads reports from History scope.
+
+## Key Unknowns
+- None — every question raised during discovery was resolved from the existing code and the 173-turn replay; the remaining risk is the measured migration surface listed under Impact.
+
+## Impact
+1. `[EXTEND]` `SessionRepository.resolve_context_paths` — read `session.context`, `history.context`, and `resources.context` into a three-scope map (`Session`, `History`, `Resources`), missing files read as empty.
+2. `[MIGRATE]` `SessionService` (create_session, transition_to_next_turn, `_prune_context_paths`, `_manifest_rewrites`) — bootstrap and carry both turn manifests; prune coverage and MOVE/DELETE rewrites over both; harvest READ/CREATE/EDIT effects into `resources.context`; append the turn's `plan.md`/`report.md` into `history.context` unless preserved into `session.context`.
+3. `[MIGRATE]` `ContextService` — dedupe precedence `Session` > `History` > `Resources`; partition over the three scopes; drop the `Turn` literal.
+4. `[MIGRATE]` `SessionPruningService` — retention and validation over History scope, budget over Resources scope, settings renamed.
+5. `[MIGRATE]` `session_cli_handlers.detect_session_context` — gate and returned scope map for the split manifests; the stateless export path is unaffected.
+6. `[MIGRATE]` `session_orchestrator._validate_plan_with_context` and `validation_rules.helpers.is_path_in_context` — carry and accept the three scopes on both the carried-context and fallback paths.
+7. `[MIGRATE]` `textual_plan_reviewer_*` — three scope roots, labels, token breakdowns, and manifest previews.
+8. `[MIGRATE]` `config_schema` (`AutoPruningConfig`, `_FieldSpec`) and bundled `resources/config/config.yaml` — rename the two keys, set defaults 8000 / 7 / 5.
+9. `[MIGRATE]` documentation still naming the old artifacts — architecture docs for session_service, session_pruning_service, config_service, session_cli_handlers, textual_plan_reviewer; specs `interactive-session-workflow`, `plan-format`, `plan-format-validation`.
+10. `[PRUNE]` `SessionPruningService._record_turn_id` and the record-set branch in `_rank_budget_candidates` — delete once the budget sees only Resources scope.
+
+## Deliverables
+- [ ] **Interface** - Rename `AutoPruningConfig` fields to `resources_context_threshold` (default 8000) and `max_history_retention` (default 7); update `_FieldSpec` entries; set the bundled `resources/config/config.yaml` defaults and comments; keep `retention_batch` (5).
+- [ ] **Harness** - Update shared test fixtures and doubles to write and read the three manifests and the `Session` / `History` / `Resources` scope map, so core suites can drive the split deterministically.
+- [ ] **Wiring** - Thread `history.context` and `resources.context` through `SessionRepository.resolve_context_paths`, `SessionService.create_session` and `transition_to_next_turn`, and `detect_session_context`, and pass the three-scope map through the orchestrator validator path.
+- [ ] **Core** - Split pruning: retention counts and drops History-scope turn ids under `max_history_retention` / `retention_batch`; the budget drops Resources-scope entries largest-first under `resources_context_threshold`; update `ContextService` dedupe and partition precedence.
+- [ ] **Adapter** - Update the TUI reviewer scope roots, labels, and manifest previews, and the bundled config defaults.
+- [ ] **Migration** - Update remaining callers, tests, and docs that name `turn.context`, `turn_context_threshold`, or `max_turns_retention`, including the validator scope list and reviewer literals.
+- [ ] **Cleanup** - Remove `_record_turn_id` and the budget's record-set branch, and delete the `turn.context` literal everywhere once callers have migrated.
+
+## Implementation Notes
+- Breaking change, no legacy read fallback: existing session directories with `turn.context` are not read after the split; a user resumes with a fresh session directory.
+- Defaults rationale: 7/5 holds depth parity with the reviewed session (5.88 vs 6.12 average pairs) for ~+11% projected tokens; 8,000 is the resource elbow (8k→10k buys one skipped read for ~2k tokens); `retention_batch: 5` stays because batching is the cache lever (31 prefix breaks vs 156 at batch 1).
+- Keep the transition order: prune the carried manifests before harvesting this turn's READ/CREATE/EDIT effects. The cap governs the carried set; the served resources set sits above it (~10.4k at 8,000).
+- No token cap on `history.context`, no cap on `report.md` renders, and no cap on `session.context` pins — this slice adds neither.
+- Out of scope: context-window overflow handling (deferred by the user at turn 41).
+- The spec edits for the directory layout and payload format are already applied in this slice; the remaining doc updates are part of Migration.
+
+## Verification
+1. **Split manifests exist:**
+   Run `uv run teddy start "smoke the split manifest" -a Developer -m "Reply with a single-line Message and stop."`.
+   Inspect `.teddy/sessions/<session_name>/01/`: confirm `history.context` and `resources.context` exist and `turn.context` does not.
+2. **Defaults:**
+   Inspect `src/teddy_executor/resources/config/config.yaml`: confirm `resources_context_threshold: 8000`, `max_history_retention: 7`, `retention_batch: 5`, and no `turn_context_threshold` or `max_turns_retention`.
+3. **Read-then-prune cycle:**
+   Run a session turn that reads several files and execute the plan.
+   Open the next turn's `input.md` and confirm those files render under `## Resource Contents`; then confirm the following turn's `resources.context` no longer lists the over-threshold ones while older turn pairs remain under `## Session History`.
+4. **Reviewer:**
+   Open an interactive plan review in a session turn.
+   Confirm the Context tree shows `Session:`, `History:`, and `Resources:` roots, and that Enter/e on the `Resources:` root opens `resources.context`.
