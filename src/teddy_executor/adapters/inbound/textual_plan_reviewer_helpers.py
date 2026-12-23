@@ -64,11 +64,32 @@ def extract_status_emoji(raw_status: str) -> str:
     return emojis[0] if emojis else ""
 
 
+def _populate_context_item_detail(pane: Any, item: "ContextItem") -> None:
+    """Render detail rows for one context file item."""
+    from teddy_executor.adapters.inbound.textual_plan_reviewer_widgets import DetailItem
+
+    pane.append(DetailItem("Path", item.path))
+    pane.append(DetailItem("Tokens", f"{item.token_count / 1000.0:.1f}k"))
+    status_map = {
+        "M": "Modified",
+        "??": "Untracked",
+        "U": "Untracked",
+        "A": "Added",
+        "D": "Deleted",
+    }
+    status_text = status_map.get(item.git_status.strip(), "Unmodified")
+    pane.append(DetailItem("Git Status", status_text))
+    pane.append(DetailItem("Scope", item.scope))
+    if item.auto_prune_reason:
+        pane.append(DetailItem("Auto-Prune", item.auto_prune_reason))
+
+
 def populate_context_detail(app: "ReviewerApp", pane: Any, data: Any) -> None:
     """Extract context-specific detail population logic."""
     from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
         CONTEXT_ROOT,
         HISTORY_LABEL,
+        RESOURCES_LABEL,
         SESSION_LABEL,
         SYSTEM_LABEL,
         TURN_LABEL,
@@ -79,20 +100,7 @@ def populate_context_detail(app: "ReviewerApp", pane: Any, data: Any) -> None:
     from teddy_executor.core.utils.money import format_cached_share, format_cost_usd
 
     if isinstance(data, ContextItem):
-        pane.append(DetailItem("Path", data.path))
-        pane.append(DetailItem("Tokens", f"{data.token_count / 1000.0:.1f}k"))
-        status_map = {
-            "M": "Modified",
-            "??": "Untracked",
-            "U": "Untracked",
-            "A": "Added",
-            "D": "Deleted",
-        }
-        status_text = status_map.get(data.git_status.strip(), "Unmodified")
-        pane.append(DetailItem("Git Status", status_text))
-        pane.append(DetailItem("Scope", data.scope))
-        if data.auto_prune_reason:
-            pane.append(DetailItem("Auto-Prune", data.auto_prune_reason))
+        _populate_context_item_detail(pane, data)
     elif isinstance(data, dict) and data.get("type") == SYSTEM_PROMPT_LEAF_TYPE:
         pane.append(DetailItem("Agent", data.get("agent", "Unknown")))
         pane.append(DetailItem("Tokens", f"{data.get('tokens', 0) / 1000.0:.1f}k"))
@@ -134,6 +142,12 @@ def populate_context_detail(app: "ReviewerApp", pane: Any, data: Any) -> None:
             for i in selected_items
             if is_session_history_path(i.path, session_root)
         )
+        resources_tokens = sum(
+            i.token_count
+            for i in selected_items
+            if i.scope == "Resources"
+            and not is_session_history_path(i.path, session_root)
+        )
 
         if data == CONTEXT_ROOT:
             prompt_tokens, cached_tokens = _session_usage(app)
@@ -152,13 +166,20 @@ def populate_context_detail(app: "ReviewerApp", pane: Any, data: Any) -> None:
             )
             return
 
-        if data not in (SYSTEM_LABEL, SESSION_LABEL, TURN_LABEL, HISTORY_LABEL):
+        if data not in (
+            SYSTEM_LABEL,
+            SESSION_LABEL,
+            TURN_LABEL,
+            HISTORY_LABEL,
+            RESOURCES_LABEL,
+        ):
             return
 
         pane.append(DetailItem("• System", f"{system_tokens / 1000.0:.1f}k"))
         pane.append(DetailItem("• Session", f"{session_tokens / 1000.0:.1f}k"))
         pane.append(DetailItem("• Turn", f"{turn_tokens / 1000.0:.1f}k"))
         pane.append(DetailItem("• History", f"{history_tokens / 1000.0:.1f}k"))
+        pane.append(DetailItem("• Resources", f"{resources_tokens / 1000.0:.1f}k"))
 
 
 def _model_label(model_name: Optional[str]) -> str:
@@ -235,6 +256,26 @@ def format_context_item_label(
     return f"[bold]{display_path}[/]{status_part} [#888888]{token_str}[/]"
 
 
+def _add_resources_group(con_root: Any, items: Any, session_root: str | None) -> None:
+    """Render the Resources-scope working set when the split manifests carry entries."""
+    from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
+        RESOURCES_LABEL,
+    )
+    from teddy_executor.core.utils.markdown import is_own_session_path
+
+    resources_items = [
+        item
+        for item in items
+        if item.scope == "Resources"
+        and not is_own_session_path(item.path, session_root)
+    ]
+    if not resources_items:
+        return
+    con_root.add_leaf("[#888888 italic]Resources:[/]", data=RESOURCES_LABEL)
+    for item in resources_items:
+        con_root.add_leaf(format_context_item_label(item, session_root), data=item)
+
+
 def build_context_section(app: "ReviewerApp", tree: Any) -> Any:
     """Build the 'Context' tree section."""
     if not app.project_context:
@@ -279,6 +320,11 @@ def build_context_section(app: "ReviewerApp", tree: Any) -> Any:
                 count += 1
         if count == 0:
             con_root.add_leaf("[#888888](None)[/]", data=label)
+
+    # Resources-scope working set: rendered only when the split manifests carry
+    # entries, mirroring the conditional History root so pre-split panels keep
+    # their group set.
+    _add_resources_group(con_root, app.project_context.items, session_root)
 
     # Chronological history turns
     history_items = [

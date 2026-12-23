@@ -30,6 +30,7 @@ SYSTEM_LABEL = "SYSTEM_LABEL"
 SESSION_LABEL = "SESSION_LABEL"
 TURN_LABEL = "TURN_LABEL"
 HISTORY_LABEL = "HISTORY_LABEL"
+RESOURCES_LABEL = "RESOURCES_LABEL"
 RATIONALE_ROOT = "RATIONALE_ROOT"
 ACTION_PLAN_ROOT = "ACTION_PLAN_ROOT"
 
@@ -43,6 +44,7 @@ SECTION_SENTINELS = frozenset(
         SESSION_LABEL,
         TURN_LABEL,
         HISTORY_LABEL,
+        RESOURCES_LABEL,
         RATIONALE_ROOT,
         ACTION_PLAN_ROOT,
     }
@@ -197,7 +199,8 @@ def _is_context_data(data: Any) -> bool:
     from teddy_executor.core.domain.models.project_context import ContextItem
 
     return (
-        data in (CONTEXT_ROOT, SESSION_LABEL, TURN_LABEL, HISTORY_LABEL)
+        data
+        in (CONTEXT_ROOT, SESSION_LABEL, TURN_LABEL, HISTORY_LABEL, RESOURCES_LABEL)
         or is_system_node(data)
         or isinstance(data, ContextItem)
     )
@@ -409,9 +412,12 @@ def check_action_logic(app: ReviewerApp, action_name: str) -> bool:
             "cancel",
         )
 
-    if node.data in (SESSION_LABEL, TURN_LABEL, HISTORY_LABEL) or is_system_node(
-        node.data
-    ):
+    if node.data in (
+        SESSION_LABEL,
+        TURN_LABEL,
+        HISTORY_LABEL,
+        RESOURCES_LABEL,
+    ) or is_system_node(node.data):
         # A scope header opens its own manifest, the System row opens the persona
         # picker, and the leaf beneath it opens its session prompt file; none of
         # them accepts another action.

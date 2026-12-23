@@ -36,3 +36,14 @@ def test_history_less_shape_renders_no_history_group():
 
 def test_no_context_shape_returns_nothing_to_render():
     assert reviewer_project_context("none") is None
+
+
+def test_split_shape_owns_the_three_split_scopes_and_a_history_entry():
+    context = reviewer_project_context("split")
+
+    assert context is not None
+    assert context.session_root == SESSION_ROOT
+    assert {item.scope for item in context.items} == {"Session", "History", "Resources"}
+    assert any(
+        is_session_history_path(item.path, SESSION_ROOT) for item in context.items
+    )

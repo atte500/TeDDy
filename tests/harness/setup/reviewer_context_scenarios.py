@@ -17,11 +17,12 @@ from teddy_executor.core.domain.models.project_context import (
     ProjectContext,
 )
 
-ReviewerContextShape = Literal["populated", "history_less", "none"]
+ReviewerContextShape = Literal["populated", "history_less", "none", "split"]
 
 SESSION_ROOT = ".teddy/sessions/20260101_120000-navigation"
 SESSION_ITEM_PATH = "src/teddy_executor/container.py"
 TURN_ITEM_PATH = "docs/project/slices/04-07-section-navigation.md"
+RESOURCE_ITEM_PATH = "src/teddy_executor/core/services/context_service.py"
 HISTORY_PLAN_PATH = f"{SESSION_ROOT}/01/plan.md"
 HISTORY_REPORT_PATH = f"{SESSION_ROOT}/01/report.md"
 
@@ -59,22 +60,31 @@ def reviewer_project_context(
     ``history_less`` carries one Session and one Turn item, which renders both
     scope groups without a History group. ``populated`` adds two of this
     session's own turn records, which the panel hoists into History and
-    excludes from the scope groups.
+    excludes from the scope groups. ``split`` carries the three post-split
+    scopes (Session, History, Resources) and no Turn item, matching the split
+    manifests' working set and history.
     """
     if shape == "none":
         return None
 
-    items = [
-        _item(SESSION_ITEM_PATH, "Session", 1200),
-        _item(TURN_ITEM_PATH, "Turn", 800),
-    ]
-    if shape == "populated":
-        items.extend(
-            [
-                _item(HISTORY_PLAN_PATH, "Turn", 600),
-                _item(HISTORY_REPORT_PATH, "Turn", 700),
-            ]
-        )
+    if shape == "split":
+        items = [
+            _item(SESSION_ITEM_PATH, "Session", 1200),
+            _item(HISTORY_PLAN_PATH, "History", 4500),
+            _item(RESOURCE_ITEM_PATH, "Resources", 2500),
+        ]
+    else:
+        items = [
+            _item(SESSION_ITEM_PATH, "Session", 1200),
+            _item(TURN_ITEM_PATH, "Turn", 800),
+        ]
+        if shape == "populated":
+            items.extend(
+                [
+                    _item(HISTORY_PLAN_PATH, "Turn", 600),
+                    _item(HISTORY_REPORT_PATH, "Turn", 700),
+                ]
+            )
 
     return ProjectContext(
         header="Test Context",

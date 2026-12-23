@@ -369,6 +369,7 @@ def _context_target_path(app: ReviewerApp, data: Any) -> Optional[str]:
     """Resolve a context node payload to the file it names, notifying on failure."""
     from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
         HISTORY_LABEL,
+        RESOURCES_LABEL,
         SESSION_LABEL,
         TURN_LABEL,
         is_persona_leaf,
@@ -377,27 +378,32 @@ def _context_target_path(app: ReviewerApp, data: Any) -> Optional[str]:
     if isinstance(data, ContextItem):
         return _existing_path(app, pathlib.Path(data.path), "Context file")
 
+    if is_persona_leaf(data):
+        return _resolve_persona_prompt(app, data)
+
     if data == SESSION_LABEL:
         return _resolve_session_manifest(app)
 
-    if data == TURN_LABEL:
-        return _resolve_turn_file(
-            app,
+    turn_files = {
+        TURN_LABEL: (
             "turn.context",
             "Turn manifest",
             "Turn context is unavailable for this plan.",
-        )
-
-    if data == HISTORY_LABEL:
-        return _resolve_turn_file(
-            app,
+        ),
+        HISTORY_LABEL: (
             "input.md",
             "Turn input",
             "History is unavailable for this plan.",
-        )
-
-    if is_persona_leaf(data):
-        return _resolve_persona_prompt(app, data)
+        ),
+        RESOURCES_LABEL: (
+            "resources.context",
+            "Resources manifest",
+            "Resources context is unavailable for this plan.",
+        ),
+    }
+    if data in turn_files:
+        filename, subject, message = turn_files[data]
+        return _resolve_turn_file(app, filename, subject, message)
 
     return None
 
