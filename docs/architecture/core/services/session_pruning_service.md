@@ -17,7 +17,7 @@ Applies configurable auto-pruning heuristics to session context items. It desele
 ## Class Invariants
 - `read_cache_scope`: `_read_cache` is cleared at the start of every `prune` call.
 - `config_gate`: When `auto_pruning.enabled` is false, `prune` returns the context unchanged.
-- `turn_scope_budget`: The global budget sums only selected items whose scope is `Turn`.
+- `resources_scope_budget`: The global budget sums only selected items whose scope is `Resources`.
 - `record_pair_integrity`: A plan and its report are dropped together whenever both are present, so no turn renders a plan without its report.
 - `spared_turns_exempt`: User-request turns and successful message turns are exempt from every heuristic.
 - `failure_transparency`: An unexpected error logs to stderr and returns the original context unchanged.

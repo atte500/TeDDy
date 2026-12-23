@@ -37,8 +37,12 @@ def test_amber_plan_survives_a_later_green_turn(service, mock_fs):
     """
     # Arrange
     items = [
-        ContextItem(path="01/plan.md", scope="Turn", token_count=100, git_status=" "),
-        ContextItem(path="01/report.md", scope="Turn", token_count=100, git_status=" "),
+        ContextItem(
+            path="01/plan.md", scope="History", token_count=100, git_status=" "
+        ),
+        ContextItem(
+            path="01/report.md", scope="History", token_count=100, git_status=" "
+        ),
     ]
     context = ProjectContext(items=items, header="", content="")
 
@@ -64,7 +68,9 @@ def test_prune_targets_anchored_validation_failure(service, mock_fs):
     """
     # Arrange
     items = [
-        ContextItem(path="01/report.md", scope="Turn", token_count=100, git_status=" "),
+        ContextItem(
+            path="01/report.md", scope="History", token_count=100, git_status=" "
+        ),
     ]
     context = ProjectContext(items=items, header="", content="")
 
@@ -91,7 +97,9 @@ def test_validation_failure_without_non_vf_report_is_preserved(service, mock_fs)
     """
     # Arrange
     items = [
-        ContextItem(path="01/report.md", scope="Turn", token_count=100, git_status=" "),
+        ContextItem(
+            path="01/report.md", scope="History", token_count=100, git_status=" "
+        ),
     ]
     context = ProjectContext(items=items, header="", content="")
 
@@ -113,8 +121,12 @@ def test_validation_failure_with_non_vf_report_is_pruned(service, mock_fs):
     """
     # Arrange
     items = [
-        ContextItem(path="01/report.md", scope="Turn", token_count=100, git_status=" "),
-        ContextItem(path="02/report.md", scope="Turn", token_count=100, git_status=" "),
+        ContextItem(
+            path="01/report.md", scope="History", token_count=100, git_status=" "
+        ),
+        ContextItem(
+            path="02/report.md", scope="History", token_count=100, git_status=" "
+        ),
     ]
     context = ProjectContext(items=items, header="", content="")
 
@@ -143,8 +155,12 @@ def test_non_vf_report_before_vf_turn_does_not_trigger_pruning(service, mock_fs)
     """
     # Arrange
     items = [
-        ContextItem(path="01/report.md", scope="Turn", token_count=100, git_status=" "),
-        ContextItem(path="02/report.md", scope="Turn", token_count=100, git_status=" "),
+        ContextItem(
+            path="01/report.md", scope="History", token_count=100, git_status=" "
+        ),
+        ContextItem(
+            path="02/report.md", scope="History", token_count=100, git_status=" "
+        ),
     ]
     context = ProjectContext(items=items, header="", content="")
 

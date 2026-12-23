@@ -75,7 +75,7 @@ def test_a_configured_detail_rides_inside_the_image_url_object(  # noqa: PLR0913
     container.resolve(IPlanningUseCase).generate_plan(
         user_message="what does the image show?",
         turn_dir=TURN_DIR,
-        context_files={"Turn": [URL]},
+        context_files={"Resources": [URL]},
     )
 
     image_url = _image_url_object(fake_llm_client.completion_calls[-1]["messages"])
@@ -98,7 +98,7 @@ def test_an_unset_detail_omits_the_key(  # noqa: PLR0913 - the fixtures are the 
     container.resolve(IPlanningUseCase).generate_plan(
         user_message="what does the image show?",
         turn_dir=TURN_DIR,
-        context_files={"Turn": [URL]},
+        context_files={"Resources": [URL]},
     )
 
     image_url = _image_url_object(fake_llm_client.completion_calls[-1]["messages"])

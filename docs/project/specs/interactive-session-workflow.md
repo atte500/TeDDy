@@ -218,7 +218,7 @@ This phase provides a unified TUI experience for reviewing and modifying plans b
     - Jumps between major sections: `Context Root`, `Rationale Root`, and `Action Plan/Message Root`.
     - Does not loop at boundaries; instead scrolls to the absolute top or bottom.
 - **Context Node Interactions:**
-    - Pressing `e` on the Session/Turn root node opens the corresponding `.context` file in the external editor.
+    - Pressing `e` on the Session/Resources root node opens the corresponding `.context` file in the external editor.
     - Pressing `e` on a specific file path node opens that file directly.
 - **Visuals & Data:**
     - The `Context Root` displays the current model name and cumulative session cost in the right panel at exactly four decimal places, and route every display of that figure through the one money formatter so the panel, the terminal telemetry line, and the guardrail notice state the same amount.

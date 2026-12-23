@@ -41,7 +41,8 @@ hello
 """
     (turn_dir / "plan.md").write_text(plan_content)
     (turn_dir / "meta.yaml").write_text("turn_id: '01'")
-    (turn_dir / "turn.context").write_text("foo.txt")
+    (turn_dir / "history.context").write_text("")
+    (turn_dir / "resources.context").write_text("foo.txt")
     (session_dir / "session.context").write_text("")
     (turn_dir / "pathfinder.xml").write_text("<prompt>test</prompt>")
 

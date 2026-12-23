@@ -14,9 +14,9 @@ from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
     CONTEXT_ROOT,
     HISTORY_LABEL,
     RATIONALE_ROOT,
+    RESOURCES_LABEL,
     SESSION_LABEL,
     SYSTEM_LABEL,
-    TURN_LABEL,
 )
 from tests.harness.drivers.tui_driver import TuiDriver
 from tests.harness.setup.reviewer_context_scenarios import (
@@ -54,7 +54,7 @@ async def test_populated_panel_renders_every_context_group(mock_env, mock_fs):
         assert _group_sentinels(driver.tree(pilot)) == [
             SYSTEM_LABEL,
             SESSION_LABEL,
-            TURN_LABEL,
+            RESOURCES_LABEL,
             HISTORY_LABEL,
         ]
 
@@ -67,7 +67,7 @@ async def test_history_less_panel_omits_the_history_group(mock_env, mock_fs):
         assert _group_sentinels(driver.tree(pilot)) == [
             SYSTEM_LABEL,
             SESSION_LABEL,
-            TURN_LABEL,
+            RESOURCES_LABEL,
         ]
 
 

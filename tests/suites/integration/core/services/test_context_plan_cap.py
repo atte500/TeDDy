@@ -74,7 +74,7 @@ def test_plan_content_is_capped_in_context_and_disk_stays_full(container, tmp_pa
     _write(tmp_path, PLAN_REL, 500)
     service, _ = _build_service(container, tmp_path, 200)
 
-    context = service.get_context(context_files={"Turn": [PLAN_REL]})
+    context = service.get_context(context_files={"Resources": [PLAN_REL]})
 
     assert "line 200" in context.content
     assert "line 201" not in context.content
@@ -88,7 +88,7 @@ def test_plan_item_token_count_reflects_capped_content(container, tmp_path):
     _write(tmp_path, PLAN_REL, 500)
     service, _ = _build_service(container, tmp_path, 200)
 
-    context = service.get_context(context_files={"Turn": [PLAN_REL]})
+    context = service.get_context(context_files={"Resources": [PLAN_REL]})
 
     item = next(i for i in context.items if i.path == PLAN_REL)
     full_tokens = len(" ".join(f"line {i}" for i in range(1, 501)).split())
@@ -99,7 +99,7 @@ def test_non_plan_file_is_not_capped(container, tmp_path):
     _write(tmp_path, REPORT_REL, 500)
     service, _ = _build_service(container, tmp_path, 200)
 
-    context = service.get_context(context_files={"Turn": [REPORT_REL]})
+    context = service.get_context(context_files={"Resources": [REPORT_REL]})
 
     assert "line 500" in context.content
     assert "[Showing first 200 of 500 lines.]" not in context.content

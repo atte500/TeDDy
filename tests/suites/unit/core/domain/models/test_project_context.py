@@ -30,7 +30,7 @@ def test_context_item_defaults():
     """
     Verify default values for ContextItem.
     """
-    item = ContextItem(path="p", token_count=1, git_status="", scope="Turn")
+    item = ContextItem(path="p", token_count=1, git_status="", scope="Resources")
     assert item.selected is True
     assert item.auto_prune_reason is None
 
@@ -39,7 +39,7 @@ def test_project_context_expansion():
     """
     Verify the expanded fields in ProjectContext.
     """
-    item = ContextItem(path="p", token_count=1, git_status="", scope="Turn")
+    item = ContextItem(path="p", token_count=1, git_status="", scope="Resources")
     project_context = ProjectContext(
         header="H",
         content="C",

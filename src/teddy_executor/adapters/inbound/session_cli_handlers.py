@@ -1468,7 +1468,7 @@ def detect_session_context() -> Optional[Dict[str, Sequence[str]]]:
 def detect_session_root() -> Optional[str]:
     """Resolves the current session's root, or None outside a session.
 
-    Derives from `detect_session_context` so the three-file session gate lives
+    Derives from `detect_session_context` so the four-file session gate lives
     in one place. The scope map that function returns must not be reused as a
     path source, because `--only` and `-c` override it.
     """

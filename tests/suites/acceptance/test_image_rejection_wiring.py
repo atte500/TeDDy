@@ -96,7 +96,7 @@ def test_an_image_rejection_completes_as_a_text_turn_with_the_digest_recorded(  
     service.generate_plan(
         user_message="describe the banner",
         turn_dir=TURN_DIR,
-        context_files={"Turn": [IMAGE_PATH]},
+        context_files={"Resources": [IMAGE_PATH]},
     )
 
     # Two completions: the image-bearing request, then the stripped confirmation.

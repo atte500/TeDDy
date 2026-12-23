@@ -31,14 +31,14 @@ async def test_reviewer_app_returns_pruned_context_metadata(env):
             path="pruned_1.py",
             token_count=200,
             git_status="M",
-            scope="Turn",
+            scope="Resources",
             selected=False,
         ),
         ContextItem(
             path="pruned_2.py",
             token_count=300,
             git_status="??",
-            scope="Turn",
+            scope="Resources",
             selected=False,
         ),
     ]
@@ -47,7 +47,7 @@ async def test_reviewer_app_returns_pruned_context_metadata(env):
         content="Content",
         scoped_paths={
             "Session": ["selected.py"],
-            "Turn": ["pruned_1.py", "pruned_2.py"],
+            "Resources": ["pruned_1.py", "pruned_2.py"],
         },
         items=items,
         agent_name="Architect",

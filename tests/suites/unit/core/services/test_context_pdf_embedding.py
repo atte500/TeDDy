@@ -73,7 +73,7 @@ def test_a_pdf_only_scope_embeds_extracted_text_without_decoding(
     mock_fs.read_file_bytes.return_value = payload
 
     result = service.get_context(
-        context_files={"Turn": [PDF_PATH]}, include_tokens=False
+        context_files={"Resources": [PDF_PATH]}, include_tokens=False
     )
 
     assert EXTRACTED_TEXT in result.content
@@ -94,7 +94,7 @@ def test_a_mixed_scope_reads_only_the_text_path_through_the_vault(
     mock_fs.read_file_bytes.return_value = build_minimal_pdf()
 
     result = service.get_context(
-        context_files={"Turn": [PDF_PATH, TEXT_PATH]}, include_tokens=False
+        context_files={"Resources": [PDF_PATH, TEXT_PATH]}, include_tokens=False
     )
 
     mock_fs.read_files_in_vault.assert_called_once_with([TEXT_PATH])
@@ -110,7 +110,7 @@ def test_an_uppercase_extension_is_treated_as_a_pdf(
     mock_fs.read_file_bytes.return_value = build_minimal_pdf()
 
     result = service.get_context(
-        context_files={"Turn": [UPPERCASE_PDF_PATH]}, include_tokens=False
+        context_files={"Resources": [UPPERCASE_PDF_PATH]}, include_tokens=False
     )
 
     assert EXTRACTED_TEXT in result.content
@@ -125,7 +125,7 @@ def test_a_missing_pdf_renders_the_not_found_marker(
     mock_fs.read_file_bytes.side_effect = FileNotFoundError(PDF_PATH)
 
     result = service.get_context(
-        context_files={"Turn": [PDF_PATH]}, include_tokens=False
+        context_files={"Resources": [PDF_PATH]}, include_tokens=False
     )
 
     assert "--- FILE NOT FOUND ---" in result.content
@@ -146,7 +146,7 @@ def test_extracted_text_is_head_truncated_at_read_max_lines(
     )
 
     result = service.get_context(
-        context_files={"Turn": [PDF_PATH]}, include_tokens=False
+        context_files={"Resources": [PDF_PATH]}, include_tokens=False
     )
 
     assert cap_extracted_text(text, 3) in result.content
@@ -161,7 +161,9 @@ def test_a_pdf_without_the_extractor_port_fails_the_contract(
     service = service_factory()
 
     with pytest.raises(AssertionError, match="pdf_extractor"):
-        service.get_context(context_files={"Turn": [PDF_PATH]}, include_tokens=False)
+        service.get_context(
+            context_files={"Resources": [PDF_PATH]}, include_tokens=False
+        )
 
 
 def test_a_session_scoped_pdf_hoists_into_session_resources(
@@ -194,7 +196,7 @@ def test_the_pdf_item_token_count_covers_the_extracted_text(
         text
     )
 
-    result = service.get_context(context_files={"Turn": [PDF_PATH]})
+    result = service.get_context(context_files={"Resources": [PDF_PATH]})
 
     item = next(item for item in result.items if item.path == PDF_PATH)
     assert item.token_count == len(EXTRACTED_TEXT)

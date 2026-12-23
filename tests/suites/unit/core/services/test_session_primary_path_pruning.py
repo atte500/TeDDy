@@ -4,10 +4,10 @@ Every normal interactive/pipeline session turn hands
 ``SessionOrchestrator.execute`` a planning-gathered ``project_context``. A
 refactor had relocated the sole ``SessionPruningService.prune()`` call into the
 fallback-only re-gather helper (which runs only when ``project_context is None``),
-so the primary path silently skipped ALL pruning heuristics and ``turn.context``
+so the primary path silently skipped ALL pruning heuristics and ``resources.context``
 grew without bound — sessions ballooned far past ``resources_context_threshold``.
 
-This test drives the primary path with an oversized Turn-scope context and
+This test drives the primary path with an oversized Resources-scope context and
 asserts the configured token budget actually deselects the largest file. It
 fails against the pre-fix code (pruning is skipped) and passes once ``prune()``
 runs on the primary path.
@@ -121,10 +121,10 @@ def orchestrator(config_service, file_system_manager, execution_orchestrator):
     )
 
 
-def test_primary_path_prunes_oversized_turn_scope_context(
+def test_primary_path_prunes_oversized_working_set_context(
     orchestrator, execution_orchestrator
 ):
-    """A planning-gathered context MUST be pruned against the Turn-scope budget."""
+    """A planning-gathered context MUST be pruned against the Resources-scope budget."""
     plan = Plan(
         title="Primary path pruning regression",
         rationale="Pruning was skipped whenever a project_context was provided.",
@@ -137,8 +137,12 @@ def test_primary_path_prunes_oversized_turn_scope_context(
         header="",
         content="",
         items=[
-            ContextItem(path="big1.py", token_count=800, git_status="", scope="Turn"),
-            ContextItem(path="big2.py", token_count=800, git_status="", scope="Turn"),
+            ContextItem(
+                path="big1.py", token_count=800, git_status="", scope="Resources"
+            ),
+            ContextItem(
+                path="big2.py", token_count=800, git_status="", scope="Resources"
+            ),
         ],
     )
 
@@ -154,7 +158,7 @@ def test_primary_path_prunes_oversized_turn_scope_context(
 
     assert pruned_paths, (
         "The primary session path (project_context provided) must run auto-pruning: "
-        "an oversized Turn-scope context (1600 tokens > 1000 threshold) was passed "
+        "an oversized Resources-scope context (1600 tokens > 1000 threshold) was passed "
         "through unpruned."
     )
     assert "big1.py" in pruned_paths

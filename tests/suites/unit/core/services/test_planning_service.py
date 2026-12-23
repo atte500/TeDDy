@@ -307,7 +307,7 @@ def test_generate_plan_auto_resolves_context_from_turn_dir_when_missing(env):
     )
 
     # Setup the session manager to return fake manifests
-    fake_manifests = {"Session": ["s.context"], "Turn": ["t.context"]}
+    fake_manifests = {"Session": ["s.context"], "Resources": ["t.context"]}
     mock_session_manager.resolve_context_paths.return_value = fake_manifests
 
     # Act

@@ -37,7 +37,7 @@ def test_read_action_validator_allows_file_already_in_context(container, mock_fs
         actions=[ActionData(type="READ", params={"resource": "README.md"})],
     )
     # context_paths must be a Dict[str, List[str]]
-    context_paths = {"Session": ["README.md"], "Turn": []}
+    context_paths = {"Session": ["README.md"], "Resources": []}
 
     # Act
     errors = validator.validate(plan, context_paths=context_paths)

@@ -2,8 +2,8 @@
 
 The per-turn manifest split moves this session's own turn records into a
 ``History`` scope and the current working set into a ``Resources`` scope. The
-reviewer groups both beside the retained ``Turn`` scope, reports a Resources
-token row, and opens ``resources.context`` from the Resources root.
+reviewer groups both beside the Session scope, reports a Resources token row,
+and opens ``resources.context`` from the Resources root.
 """
 
 from types import SimpleNamespace
@@ -43,7 +43,7 @@ def _split_driver(mock_env, mock_fs) -> TuiDriver:
         plan=reviewer_plan(),
         system_env=mock_env,
         file_system=mock_fs,
-        project_context=reviewer_project_context("split"),
+        project_context=reviewer_project_context("populated"),
     )
 
 

@@ -41,7 +41,7 @@ async def test_reviewer_app_shows_context_aggregate_detail(env):
             ContextItem(
                 path="tests/test_core.py",
                 token_count=500,
-                scope="Turn",
+                scope="Resources",
                 git_status="??",
                 selected=True,
             ),
@@ -100,7 +100,7 @@ async def test_reviewer_app_shows_context_aggregate_detail(env):
         assert detail_map["Context"] == "3.5k / 128k tokens"
         assert detail_map["• System"] == "2.0k"
         assert detail_map["• Session"] == "1.0k"
-        assert detail_map["• Turn"] == "0.5k"
+        assert detail_map["• Resources"] == "0.5k"
         assert detail_map["• History"] == "0.0k"
 
 
@@ -121,28 +121,28 @@ async def test_reviewer_app_renders_session_history_under_dedicated_node(env):
             ContextItem(
                 path=".teddy/sessions/20260521_134944-test-session/01/plan.md",
                 token_count=4500,
-                scope="Turn",
+                scope="History",
                 git_status=" ",
                 selected=True,
             ),
             ContextItem(
                 path=".teddy/sessions/20260521_134944-test-session/01/report.md",
                 token_count=3200,
-                scope="Turn",
+                scope="History",
                 git_status=" ",
                 selected=True,
             ),
             ContextItem(
                 path=".teddy/sessions/20260521_120000-other-session/03/report.md",
                 token_count=900,
-                scope="Turn",
+                scope="Resources",
                 git_status=" ",
                 selected=True,
             ),
             ContextItem(
                 path="src/main.py",
                 token_count=2500,
-                scope="Turn",
+                scope="Resources",
                 git_status="M",
                 selected=True,
             ),
@@ -178,21 +178,22 @@ async def test_reviewer_app_renders_session_history_under_dedicated_node(env):
         children_labels = [str(c.label) for c in context_root.children]
         children_data = [c.data for c in context_root.children]
 
-        # Verify that .teddy/sessions/ files do NOT appear in the generic Session: or Turn: lists
+        # Verify that .teddy/sessions/ files do NOT appear in the generic
+        # Session: or Resources: lists.
         from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
             SESSION_LABEL,
-            TURN_LABEL,
+            RESOURCES_LABEL,
             HISTORY_LABEL,
         )
 
         idx_session = children_data.index(SESSION_LABEL)
-        idx_turn = children_data.index(TURN_LABEL)
+        idx_resources = children_data.index(RESOURCES_LABEL)
         idx_history = children_data.index(HISTORY_LABEL)
 
-        # Children under Session: (between Session: and Turn:)
-        session_leaves = children_labels[idx_session + 1 : idx_turn]
-        # Children under Turn: (between Turn: and History:)
-        turn_leaves = children_labels[idx_turn + 1 : idx_history]
+        # Children under Session: (between Session: and Resources:)
+        session_leaves = children_labels[idx_session + 1 : idx_resources]
+        # Children under Resources: (between Resources: and History:)
+        resource_leaves = children_labels[idx_resources + 1 : idx_history]
         # Children under History: (after History:)
         history_leaves = children_labels[idx_history + 1 :]
 
@@ -200,16 +201,17 @@ async def test_reviewer_app_renders_session_history_under_dedicated_node(env):
         assert len(session_leaves) == 1
         assert "(None)" in session_leaves[0]
 
-        # 2. The Turn folder holds main.py and the foreign-session read; this
-        # session's own history files never render in their scope group.
-        assert len(turn_leaves) == 2
-        assert any("src/main.py" in label for label in turn_leaves)
-        assert any("report.md" in label for label in turn_leaves)
-        assert not any("01/plan.md" in label for label in turn_leaves)
-        assert not any("01/report.md" in label for label in turn_leaves)
+        # 2. The Resources folder holds main.py and the foreign-session read;
+        # this session's own history files never render in their scope group.
+        assert len(resource_leaves) == 2
+        assert any("src/main.py" in label for label in resource_leaves)
+        assert any("report.md" in label for label in resource_leaves)
+        assert not any("01/plan.md" in label for label in resource_leaves)
+        assert not any("01/report.md" in label for label in resource_leaves)
 
-        # 3. History lists only this session's own turns, chronologically. The
-        # foreign read is a resource, not history, so "Turn 3: Report" is absent.
+        # 3. History lists only this session's own turns, chronologically.
+        # The foreign read is a resource, not history, so "Turn 3: Report" is
+        # absent.
         assert len(history_leaves) == 3
         assert "Initial Request" in history_leaves[0]
         assert "Turn 1: Plan" in history_leaves[1]
@@ -301,14 +303,14 @@ async def test_reviewer_app_shows_history_row_in_context_aggregate_detail(env):
             ContextItem(
                 path=".teddy/sessions/20260521_134944-test-session/01/plan.md",
                 token_count=4500,
-                scope="Turn",
+                scope="History",
                 git_status=" ",
                 selected=True,
             ),
             ContextItem(
                 path="src/main.py",
                 token_count=2500,
-                scope="Turn",
+                scope="Resources",
                 git_status="M",
                 selected=True,
             ),
@@ -365,5 +367,5 @@ async def test_reviewer_app_shows_history_row_in_context_aggregate_detail(env):
 
         assert detail_map["• System"] == "1.0k"
         assert detail_map["• Session"] == "0.0k"
-        assert detail_map["• Turn"] == "2.5k"
+        assert detail_map["• Resources"] == "2.5k"
         assert detail_map["• History"] == "5.7k"

@@ -1,8 +1,8 @@
 """Acceptance coverage for the retention ceiling.
 
 ``auto_pruning.max_history_retention`` is a ceiling on how many turns the
-turn-scoped history may hold, and ``auto_pruning.retention_batch`` is how many
-of the oldest turns fall together once the ceiling is exceeded. This tracer
+History-scoped record list may hold, and ``auto_pruning.retention_batch`` is how
+many of the oldest turns fall together once the ceiling is exceeded. This tracer
 bullet drives the outermost pruning entry point over the real configuration and
 file-system adapters, so both settings are read from a real ``config.yaml`` and
 the ceiling is enforced at the boundary.
@@ -15,7 +15,7 @@ from teddy_executor.adapters.outbound.yaml_config_adapter import YamlConfigAdapt
 from teddy_executor.core.domain.models.project_context import ProjectContext
 from teddy_executor.core.services.edit_simulator import EditSimulator
 from teddy_executor.core.services.session_pruning_service import SessionPruningService
-from tests.harness.setup.pruning_scenarios import sequential_turn_context, turn_path
+from tests.harness.setup.pruning_scenarios import history_context, turn_path
 
 
 class _RecordingConfigAdapter(YamlConfigAdapter):
@@ -50,7 +50,7 @@ def _prune_with(tmp_path, *, limit: int, batch: int, turn_count: int):
     )
     service = SessionPruningService(config_service=config, file_system_manager=files)
     context = ProjectContext(
-        items=sequential_turn_context(turn_count), header="", content=""
+        items=history_context(range(1, turn_count + 1)), header="", content=""
     )
     return service.prune(context), config
 

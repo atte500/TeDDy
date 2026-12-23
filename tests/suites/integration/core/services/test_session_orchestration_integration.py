@@ -132,7 +132,8 @@ def test_history_log_created_on_session_execution(tmp_path, monkeypatch, env):
 
     # Create required files for a session turn
     (session_dir / "session.context").write_text("", encoding="utf-8")
-    (turn_dir / "turn.context").write_text("", encoding="utf-8")
+    (turn_dir / "history.context").write_text("", encoding="utf-8")
+    (turn_dir / "resources.context").write_text("", encoding="utf-8")
     (turn_dir / "meta.yaml").write_text("turn_id: '01'\n", encoding="utf-8")
 
     # Create a minimal plan.md with a READ action so execution proceeds
@@ -193,7 +194,8 @@ def test_history_log_captures_stderr_content(tmp_path, monkeypatch, env):
     turn_dir.mkdir(parents=True)
 
     (session_dir / "session.context").write_text("", encoding="utf-8")
-    (turn_dir / "turn.context").write_text("", encoding="utf-8")
+    (turn_dir / "history.context").write_text("", encoding="utf-8")
+    (turn_dir / "resources.context").write_text("", encoding="utf-8")
     (turn_dir / "meta.yaml").write_text("turn_id: '01'\n", encoding="utf-8")
 
     # Create a plan that references a non-existent file to trigger stderr output
@@ -295,7 +297,8 @@ def test_history_log_append_mode(tmp_path, monkeypatch, env):
     turn1_dir.mkdir(parents=True)
 
     (session_dir / "session.context").write_text("", encoding="utf-8")
-    (turn1_dir / "turn.context").write_text("", encoding="utf-8")
+    (turn1_dir / "history.context").write_text("", encoding="utf-8")
+    (turn1_dir / "resources.context").write_text("", encoding="utf-8")
     (turn1_dir / "meta.yaml").write_text("turn_id: '01'\n", encoding="utf-8")
 
     first_content = "First turn content\n"
@@ -396,7 +399,8 @@ def test_history_log_stream_restoration_on_exception(tmp_path, monkeypatch, env)
     turn_dir.mkdir(parents=True)
 
     (session_dir / "session.context").write_text("", encoding="utf-8")
-    (turn_dir / "turn.context").write_text("", encoding="utf-8")
+    (turn_dir / "history.context").write_text("", encoding="utf-8")
+    (turn_dir / "resources.context").write_text("", encoding="utf-8")
     (turn_dir / "meta.yaml").write_text("turn_id: '01'\n", encoding="utf-8")
 
     # Create a plan with an action that references a valid file but may cause issues
@@ -458,7 +462,8 @@ def test_history_log_tee_failure_isolation(tmp_path, monkeypatch, env):
     turn_dir.mkdir(parents=True)
 
     (session_dir / "session.context").write_text("", encoding="utf-8")
-    (turn_dir / "turn.context").write_text("", encoding="utf-8")
+    (turn_dir / "history.context").write_text("", encoding="utf-8")
+    (turn_dir / "resources.context").write_text("", encoding="utf-8")
     (turn_dir / "meta.yaml").write_text("turn_id: '01'\n", encoding="utf-8")
 
     # Make the session root undeletable but create a file in place of the history log
@@ -563,7 +568,8 @@ def test_history_log_contains_planning_output(tmp_path, monkeypatch, env):
 
     # Required files for a session turn (EMPTY state = no plan.md)
     (session_dir / "session.context").write_text("", encoding="utf-8")
-    (turn_dir / "turn.context").write_text("", encoding="utf-8")
+    (turn_dir / "history.context").write_text("", encoding="utf-8")
+    (turn_dir / "resources.context").write_text("", encoding="utf-8")
     (turn_dir / "meta.yaml").write_text("turn_id: '01'\n", encoding="utf-8")
     (session_dir / "initial_request.md").write_text("My goal", encoding="utf-8")
     (turn_dir / "pathfinder.xml").write_text(
@@ -662,7 +668,8 @@ def test_context_gathered_exactly_once_per_turn(tmp_path, monkeypatch, env):
 
     # Required files for a session turn (EMPTY state = no plan.md)
     (session_dir / "session.context").write_text("", encoding="utf-8")
-    (turn_dir / "turn.context").write_text("", encoding="utf-8")
+    (turn_dir / "history.context").write_text("", encoding="utf-8")
+    (turn_dir / "resources.context").write_text("", encoding="utf-8")
     (turn_dir / "meta.yaml").write_text("turn_id: '01'\n", encoding="utf-8")
     (session_dir / "initial_request.md").write_text("My goal", encoding="utf-8")
     (turn_dir / "pathfinder.xml").write_text(

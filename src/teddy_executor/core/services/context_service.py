@@ -62,13 +62,11 @@ CONTENT_SECTION_ORDER = (
 
 # Scope precedence for deduplication and partitioning: a path listed in more
 # than one scope renders once under its highest-ranked scope (lowest rank).
-# Unknown scopes rank above the legacy ``Turn`` scope so a pre-split caller
-# keeps its behavior while the split scopes take precedence over it.
+# An unknown scope ranks below every known scope, so it never overrides one.
 _SCOPE_RANK = {
     "Session": 0,
     "History": 1,
     "Resources": 2,
-    "Turn": 4,
 }
 _UNKNOWN_SCOPE_RANK = 3
 
@@ -736,14 +734,14 @@ class ContextService(IGetContextUseCase):
         """Split paths into session resources, own history, and the working set.
 
         A path listed in more than one scope lands in the bucket of its
-        highest-ranked scope, so it renders once. ``Turn`` and ``Resources`` load
-        the working set; ``Session``, ``History``, and an unknown scope hoist into
+        highest-ranked scope, so it renders once. ``Resources`` loads the
+        working set; ``Session``, ``History``, and an unknown scope hoist into
         Session Resources. Own-session history never hoists because it renders
         chronologically under Session History. Both session-mode rules need a
         session root: without one there is no history to append to, so a
         ``sessions/`` path is an ordinary resource.
         """
-        working_scopes = {"Turn", "Resources"}
+        working_scopes = {"Resources"}
         winning_scope = _winning_scopes(scoped_paths)
 
         owned = list(winning_scope)

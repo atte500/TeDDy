@@ -49,16 +49,16 @@ def test_global_budget_includes_all_selected_tokens_and_system_prompt(
     service, mock_config
 ):
     """
-    Logic: The global token summation must include selected files from Turn and Session
-    scopes (system prompt excluded). Only Turn-scope files are eligible for pruning.
-    Session files are never pruned.
+    Logic: The global token summation covers only selected Resources-scope files
+    (system prompt and Session scope excluded). Only Resources-scope files are
+    eligible for pruning; Session files are never pruned.
     """
     from teddy_executor.core.domain.models.project_context import ContextItem
 
     # Override threshold to 5000 for this test to trigger pruning.
-    # Turn-scope items: 4000 (history) + 2000 (turn) = 6000
-    # Session-scope item: 2000
-    # Total selected = 8000 > threshold of 5000 → pruning triggered.
+    # Resources-scope items: 4000 + 2000 = 6000
+    # Session-scope item: 2000 (excluded from the budget)
+    # Resources total = 6000 > threshold of 5000 → pruning triggered.
     mock_config.get_setting.side_effect = lambda key, default=None: {
         "auto_pruning.enabled": True,
         "auto_pruning.resources_context_threshold": 5000,
@@ -71,11 +71,13 @@ def test_global_budget_includes_all_selected_tokens_and_system_prompt(
         ),
         ContextItem(
             path=".teddy/sessions/S/01/plan.md",
-            scope="Turn",
+            scope="Resources",
             token_count=4000,
             git_status=" ",
         ),
-        ContextItem(path="02/plan.md", scope="Turn", token_count=2000, git_status=" "),
+        ContextItem(
+            path="02/plan.md", scope="Resources", token_count=2000, git_status=" "
+        ),
     ]
     context = ProjectContext(
         items=items,
@@ -88,16 +90,16 @@ def test_global_budget_includes_all_selected_tokens_and_system_prompt(
     result = service.prune(context)
 
     # Assert
-    # The largest prunable candidate (Turn 1 Plan / History file with 4000 tokens) must be pruned first.
-    # This reduces total tokens from 8000 to 4000, which is below the 5000 threshold.
-    # Therefore, turn_items (2000 tokens) should remain selected.
-    history_item = next(i for i in result.items if "01/plan.md" in i.path)
-    turn_item = next(i for i in result.items if "02/plan.md" in i.path)
+    # The largest Resources-scope item (4000 tokens) must be pruned first.
+    # This reduces the Resources total from 6000 to 2000, which is below the 5000
+    # threshold, so the smaller 2000-token resource stays selected.
+    large_resource = next(i for i in result.items if "01/plan.md" in i.path)
+    small_resource = next(i for i in result.items if "02/plan.md" in i.path)
     session_item = next(i for i in result.items if "src/login.py" in i.path)
 
-    assert history_item.selected is False
-    assert history_item.auto_prune_reason == "Pruned to fit context budget"
-    assert turn_item.selected is True
+    assert large_resource.selected is False
+    assert large_resource.auto_prune_reason == "Pruned to fit context budget"
+    assert small_resource.selected is True
     assert session_item.selected is True
 
 
@@ -126,7 +128,7 @@ def test_resources_context_threshold_no_longer_falls_back(service, mock_config):
     items = [
         ContextItem(
             path=".teddy/sessions/S/turn1/plan.md",
-            scope="Turn",
+            scope="Resources",
             token_count=10000,
             git_status=" ",
         ),
@@ -138,13 +140,13 @@ def test_resources_context_threshold_no_longer_falls_back(service, mock_config):
 
     # Assert: Since resources_context_threshold is None (treated as 0),
     # the global budget heuristic is skipped. The large file should NOT be pruned.
-    turn_item = next(i for i in result.items if "plan.md" in i.path)
-    assert turn_item.selected is True, (
-        "Expected large turn file to remain selected when "
+    resource_item = next(i for i in result.items if "plan.md" in i.path)
+    assert resource_item.selected is True, (
+        "Expected large Resources file to remain selected when "
         "resources_context_threshold is None (budget heuristic skipped), "
-        "but it was pruned. Falls back to global_context_threshold still works."
+        "but it was pruned."
     )
-    assert turn_item.auto_prune_reason is None
+    assert resource_item.auto_prune_reason is None
 
 
 def test_global_budget_strictly_protects_initial_request(service, mock_config):
@@ -154,13 +156,11 @@ def test_global_budget_strictly_protects_initial_request(service, mock_config):
     """
     from teddy_executor.core.domain.models.project_context import ContextItem
 
-    # Total threshold = 10000.
-    # Initial request (History path) = 8000 tokens. (Must NOT be pruned!)
-    # Turn file = 4000 tokens. (Eligible to prune!)
+    # Initial request (Session scope) = 8000 tokens. (Must NOT be pruned!)
+    # Resources file = 4000 tokens. (Eligible to prune!)
     # System prompt = 1000 tokens.
-    # Total selected = 8000 + 4000 + 1000 = 13000 > 10000 threshold.
-    # Override threshold to 3000 to ensure Turn-scope-only sum (4000) exceeds budget.
-    # Session-scope and system prompt tokens are excluded from the sum.
+    # Override threshold to 3000 to ensure the Resources-scope-only sum (4000)
+    # exceeds budget. Session-scope and system prompt tokens are excluded.
     mock_config.get_setting.side_effect = lambda key, default=None: {
         "auto_pruning.enabled": True,
         "auto_pruning.resources_context_threshold": 3000,
@@ -175,7 +175,9 @@ def test_global_budget_strictly_protects_initial_request(service, mock_config):
             token_count=8000,
             git_status=" ",
         ),
-        ContextItem(path="02/plan.md", scope="Turn", token_count=4000, git_status=" "),
+        ContextItem(
+            path="02/plan.md", scope="Resources", token_count=4000, git_status=" "
+        ),
     ]
     context = ProjectContext(
         items=items,
@@ -189,13 +191,13 @@ def test_global_budget_strictly_protects_initial_request(service, mock_config):
 
     # Assert
     init_req_item = next(i for i in result.items if "initial_request.md" in i.path)
-    turn_item = next(i for i in result.items if "02/plan.md" in i.path)
+    resource_item = next(i for i in result.items if "02/plan.md" in i.path)
 
-    # Turn item is pruned because Turn-scope-only sum (4000) > threshold (3000).
-    # Session scope items and system prompt tokens are excluded from the budget calculation.
+    # Resource item is pruned because the Resources-scope-only sum (4000) exceeds
+    # the threshold (3000). Session scope items and system prompt tokens are excluded.
     assert init_req_item.selected is True
-    assert turn_item.selected is False
-    assert turn_item.auto_prune_reason == "Pruned to fit context budget"
+    assert resource_item.selected is False
+    assert resource_item.auto_prune_reason == "Pruned to fit context budget"
 
 
 def test_extract_turn_id_extracts_target_from_markdown_link(service):

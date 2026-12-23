@@ -371,7 +371,6 @@ def _context_target_path(app: ReviewerApp, data: Any) -> Optional[str]:
         HISTORY_LABEL,
         RESOURCES_LABEL,
         SESSION_LABEL,
-        TURN_LABEL,
         is_persona_leaf,
     )
 
@@ -385,11 +384,6 @@ def _context_target_path(app: ReviewerApp, data: Any) -> Optional[str]:
         return _resolve_session_manifest(app)
 
     turn_files = {
-        TURN_LABEL: (
-            "turn.context",
-            "Turn manifest",
-            "Turn context is unavailable for this plan.",
-        ),
         HISTORY_LABEL: (
             "input.md",
             "Turn input",

@@ -1,6 +1,6 @@
 """Unit coverage for the retention ceiling.
 
-``max_history_retention`` is a ceiling on how many distinct turns the turn-scoped
+``max_history_retention`` is a ceiling on how many distinct turns the History-scoped
 context may hold, and ``retention_batch`` is how many of the oldest turns fall
 together once that ceiling is exceeded. Past the ceiling, only the newest
 ``max(1, max_history_retention - retention_batch + 1)`` turns survive, so the
@@ -27,8 +27,7 @@ from teddy_executor.core.ports.outbound.file_system_manager import IFileSystemMa
 from teddy_executor.core.services.session_pruning_service import SessionPruningService
 from tests.harness.setup.fake_config_service import InMemoryConfigService
 from tests.harness.setup.pruning_scenarios import (
-    sequential_turn_context,
-    turn_context,
+    history_context,
     turn_path,
 )
 
@@ -68,7 +67,7 @@ def _selected_by_path(context: ProjectContext) -> dict[str, bool]:
 @pytest.mark.parametrize("turn_count", [3, 8, 9, 10])
 def test_history_at_or_under_the_ceiling_is_untouched(turn_count):
     """A short history and one that never exceeds ten turns are both untouched."""
-    context = _prune(sequential_turn_context(turn_count), limit=10)
+    context = _prune(history_context(range(1, turn_count + 1)), limit=10)
 
     assert [item.selected for item in context.items] == [True] * turn_count
     assert [item.auto_prune_reason for item in context.items] == [None] * turn_count
@@ -76,7 +75,7 @@ def test_history_at_or_under_the_ceiling_is_untouched(turn_count):
 
 def test_the_first_turn_past_the_ceiling_drops_a_full_batch():
     """Eleven turns against a ceiling of 10 drop ids 1-5 and keep six."""
-    context = _prune(sequential_turn_context(11), limit=10)
+    context = _prune(history_context(range(1, 12)), limit=10)
 
     selected = _selected_by_path(context)
     assert [selected[turn_path(turn_id)] for turn_id in range(1, 12)] == (
@@ -89,7 +88,7 @@ def test_the_first_turn_past_the_ceiling_drops_a_full_batch():
 @pytest.mark.parametrize("turn_count", [3, 4, 6])
 def test_a_batch_of_one_reproduces_the_per_turn_cadence(turn_count):
     """The escape hatch keeps dropping one turn per boundary crossing."""
-    context = _prune(sequential_turn_context(turn_count), limit=2, batch=1)
+    context = _prune(history_context(range(1, turn_count + 1)), limit=2, batch=1)
 
     selected = _selected_by_path(context)
     expected = [False] * (turn_count - 2) + [True] * 2
@@ -100,7 +99,7 @@ def test_a_batch_of_one_reproduces_the_per_turn_cadence(turn_count):
 
 def test_a_batch_beyond_the_ceiling_keeps_the_newest_turn():
     """Seven turns against a ceiling of 3 clamp the retained count to one."""
-    context = _prune(sequential_turn_context(7), limit=3, batch=5)
+    context = _prune(history_context(range(1, 8)), limit=3, batch=5)
 
     selected = _selected_by_path(context)
     assert [selected[turn_path(turn_id)] for turn_id in range(1, 8)] == (
@@ -110,7 +109,7 @@ def test_a_batch_beyond_the_ceiling_keeps_the_newest_turn():
 
 def test_an_overage_larger_than_the_batch_lands_on_the_trough():
     """Eight turns against a ceiling of 3 and a batch of 2 keep the newest two."""
-    context = _prune(sequential_turn_context(8), limit=3, batch=2)
+    context = _prune(history_context(range(1, 9)), limit=3, batch=2)
 
     selected = _selected_by_path(context)
     assert [selected[turn_path(turn_id)] for turn_id in range(1, 9)] == (
@@ -120,7 +119,7 @@ def test_an_overage_larger_than_the_batch_lands_on_the_trough():
 
 def test_a_gap_in_turn_ids_does_not_inflate_the_ceiling():
     """Five turns spread to id 10 drop the two oldest and keep the newest three."""
-    context = _prune(turn_context([1, 2, 5, 7, 10]), limit=4, batch=2)
+    context = _prune(history_context([1, 2, 5, 7, 10]), limit=4, batch=2)
 
     assert _selected_by_path(context) == {
         turn_path(1): False,
@@ -135,7 +134,7 @@ def test_a_gap_in_turn_ids_does_not_inflate_the_ceiling():
 def test_a_bad_batch_falls_back_to_one_with_a_warning(bad_batch, caplog):
     """A bad setting must not silently disable retention."""
     with caplog.at_level(logging.WARNING):
-        context = _prune(sequential_turn_context(4), limit=2, batch=bad_batch)
+        context = _prune(history_context(range(1, 5)), limit=2, batch=bad_batch)
 
     selected = _selected_by_path(context)
     assert [selected[turn_path(turn_id)] for turn_id in range(1, 5)] == [
@@ -149,7 +148,7 @@ def test_a_bad_batch_falls_back_to_one_with_a_warning(bad_batch, caplog):
 
 def test_retention_disabled_leaves_every_turn_selected():
     """A ceiling of 0 disables retention, so a long history survives untouched."""
-    context = _prune(sequential_turn_context(12), limit=0)
+    context = _prune(history_context(range(1, 13)), limit=0)
 
     assert all(item.selected for item in context.items)
     assert all(item.auto_prune_reason is None for item in context.items)
@@ -157,7 +156,7 @@ def test_retention_disabled_leaves_every_turn_selected():
 
 def test_pruning_twice_deselects_nothing_further():
     """The second pass finds the history on the trough, so it changes nothing."""
-    first = _prune(sequential_turn_context(11), limit=10)
+    first = _prune(history_context(range(1, 12)), limit=10)
 
     second = _prune(list(first.items), limit=10)
 
@@ -169,7 +168,7 @@ def test_pruning_twice_deselects_nothing_further():
 def test_a_turn_already_deselected_keeps_its_reason_and_the_newest_six():
     """A turn dropped by another heuristic holds no context, so it neither
     counts against the ceiling nor earns a retention reason."""
-    items = sequential_turn_context(12)
+    items = history_context(range(1, 13))
     items[0] = replace(
         items[0], selected=False, auto_prune_reason="Plan failed validation"
     )

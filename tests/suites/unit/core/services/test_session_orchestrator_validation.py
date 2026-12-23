@@ -51,7 +51,7 @@ def test_execute_triggers_replan_on_validation_failure(  # noqa: PLR0913
     # Mock context resolution
     mock_session_manager.resolve_context_paths.return_value = {
         "Session": [],
-        "Turn": [],
+        "Resources": [],
     }
     mock_session_manager.transition_to_next_turn.return_value = "02"
     mock_planning_service.generate_plan.return_value = ("02/plan.md", 0.0, None)
@@ -153,5 +153,4 @@ def test_validation_carries_split_scopes_grouped_by_item_scope(
         "Session": ["docs/session.md"],
         "History": [".teddy/sessions/s/01/plan.md"],
         "Resources": ["src/main.py"],
-        "Turn": [],
     }

@@ -70,7 +70,7 @@ class TestSystemPromptTokenPropagation:
                     path="src/main.py",
                     token_count=100,
                     git_status="M",
-                    scope="Turn",
+                    scope="Resources",
                     selected=True,
                 ),
             ],

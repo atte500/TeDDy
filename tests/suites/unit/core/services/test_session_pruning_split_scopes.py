@@ -2,8 +2,7 @@
 
 Retention and validation prune the session's own turn records in ``History``
 scope, while the token budget trims the current turn's working set in
-``Resources`` scope. The legacy ``Turn`` scope stays handled until the seam
-flips and Cleanup deletes it.
+``Resources`` scope.
 """
 
 from unittest.mock import create_autospec
@@ -19,7 +18,6 @@ from tests.harness.setup.pruning_scenarios import (
     history_context,
     resource_path,
     resources_context,
-    turn_context,
     turn_path,
     turn_record_path,
 )
@@ -203,7 +201,7 @@ def test_a_config_naming_the_legacy_retention_key_does_not_bound_the_turns():
         "auto_pruning.resources_context_threshold": 0,
     }
 
-    context = _prune(turn_context(range(1, 8)), settings=settings)
+    context = _prune(history_context(range(1, 8)), settings=settings)
 
     assert [item.selected for item in context.items] == [True] * 7
 
@@ -215,7 +213,7 @@ def test_a_config_naming_the_legacy_threshold_leaves_the_working_set_untouched()
             path="src/big.py",
             token_count=500,
             git_status="  ",
-            scope="Turn",
+            scope="Resources",
         )
     ]
     settings = {
@@ -226,20 +224,3 @@ def test_a_config_naming_the_legacy_threshold_leaves_the_working_set_untouched()
     context = _prune(items, settings=settings)
 
     assert context.items[0].selected is True
-
-
-def test_turn_scope_is_still_counted_under_the_renamed_ceiling():
-    """The legacy Turn scope stays handled through the migration."""
-    settings = {
-        "auto_pruning.enabled": True,
-        "auto_pruning.max_history_retention": 10,
-        "auto_pruning.retention_batch": 5,
-        "auto_pruning.resources_context_threshold": 0,
-    }
-
-    context = _prune(turn_context(range(1, 12)), settings=settings)
-
-    selected = _selected_by_path(context)
-    assert [selected[turn_path(turn_id)] for turn_id in range(1, 12)] == (
-        [False] * 5 + [True] * 6
-    )

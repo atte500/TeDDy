@@ -1056,7 +1056,7 @@ def test_set_session_agent_updates_meta_yaml_and_copies_prompt(env):
     )
     mock_fs.list_directory.side_effect = lambda d: {
         ".teddy/prompts": ["architect.xml", "Developer.xml"],
-        session_root: [old_prompt_stem, "turn.context"],
+        session_root: [old_prompt_stem, "notes.txt"],
     }.get(d, [])
     mock_fs.read_file.side_effect = lambda p: {
         ".teddy/prompts/Developer.xml": "<prompt>developer content</prompt>",
@@ -1108,8 +1108,8 @@ def test_set_session_agent_removes_stale_prompt_files(env):
     repo.load_meta.return_value = existing_meta
     repo.to_root_relative.return_value = "test.xml"
 
-    # Session root has: pathfinder.xml (current), assistant.xml (stale from previous switch), turn.context
-    session_files = ["pathfinder.xml", "assistant.xml", "turn.context"]
+    # Session root has: pathfinder.xml (current), assistant.xml (stale from previous switch), notes.txt
+    session_files = ["pathfinder.xml", "assistant.xml", "notes.txt"]
     mock_fs.path_exists.side_effect = lambda p: (
         p
         in {
@@ -1148,13 +1148,13 @@ def test_set_session_agent_removes_stale_prompt_files(env):
     )
 
     # 2. Stale prompt files removed (pathfinder.xml and assistant.xml),
-    #    but turn.context is NOT removed
+    #    but notes.txt is NOT removed
     mock_fs.remove_path.assert_any_call(f"{session_root}/pathfinder.xml")
     mock_fs.remove_path.assert_any_call(f"{session_root}/assistant.xml")
 
-    # 3. turn.context should NOT have been removed
+    # 3. notes.txt should NOT have been removed
     remove_calls = [call.args[0] for call in mock_fs.remove_path.call_args_list]
-    assert f"{session_root}/turn.context" not in remove_calls, (
+    assert f"{session_root}/notes.txt" not in remove_calls, (
         "Non-prompt files should not be removed"
     )
 

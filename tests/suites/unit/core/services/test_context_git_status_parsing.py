@@ -96,7 +96,7 @@ def test_get_context_maps_porcelain_status_to_item_badges(  # noqa: PLR0913
         path: "content" for path in scoped_files
     }
 
-    result = service.get_context(context_files={"Turn": scoped_files})
+    result = service.get_context(context_files={"Resources": scoped_files})
 
     assert _status_badges(result) == expected_badges
 
@@ -110,7 +110,7 @@ def test_get_context_renders_no_fence_without_git_status(
     mock_tree_gen.generate_tree.return_value = ""
     mock_fs.read_files_in_vault.return_value = {"file.py": "content"}
 
-    result = service.get_context(context_files={"Turn": ["file.py"]})
+    result = service.get_context(context_files={"Resources": ["file.py"]})
 
     assert _status_badges(result) == {"file.py": ""}
     git_section = result.content.split("## Project Structure")[0]

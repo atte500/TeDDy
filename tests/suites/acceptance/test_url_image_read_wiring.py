@@ -63,7 +63,7 @@ def test_a_url_image_rides_from_attachment_data_as_a_labelled_image_part(  # noq
     container.resolve(IPlanningUseCase).generate_plan(
         user_message="what does the image show?",
         turn_dir=TURN_DIR,
-        context_files={"Turn": [URL]},
+        context_files={"Resources": [URL]},
     )
 
     recorded = fake_llm_client.completion_calls[-1]["messages"]

@@ -11,9 +11,9 @@ from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
     ACTION_PLAN_ROOT,
     CONTEXT_ROOT,
     RATIONALE_ROOT,
+    RESOURCES_LABEL,
     SESSION_LABEL,
     SYSTEM_LABEL,
-    TURN_LABEL,
 )
 from tests.harness.drivers.tui_driver import TuiDriver
 from tests.harness.setup.reviewer_context_scenarios import (
@@ -31,7 +31,7 @@ SECTION_WALK = [
     CONTEXT_ROOT,
     SYSTEM_LABEL,
     SESSION_LABEL,
-    TURN_LABEL,
+    RESOURCES_LABEL,
     RATIONALE_ROOT,
     ACTION_PLAN_ROOT,
 ]
@@ -126,4 +126,4 @@ async def test_alt_down_from_a_file_row_advances_past_its_group(mock_env, mock_f
 
         await _press(pilot, "alt+down")
 
-        assert driver.cursor_data(pilot) == TURN_LABEL
+        assert driver.cursor_data(pilot) == RESOURCES_LABEL

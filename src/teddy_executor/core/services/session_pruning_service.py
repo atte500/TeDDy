@@ -9,9 +9,8 @@ from teddy_executor.core.ports.outbound.file_system_manager import IFileSystemMa
 from teddy_executor.core.utils.paths import normalize_resource_path
 
 _BUDGET_PRUNE_REASON = "Pruned to fit context budget"
-_RECORD_FILENAMES = frozenset({"plan.md", "report.md"})
-_HISTORY_SCOPES = frozenset({"Turn", "History"})
-_WORKING_SET_SCOPES = frozenset({"Turn", "Resources"})
+_HISTORY_SCOPES = frozenset({"History"})
+_WORKING_SET_SCOPES = frozenset({"Resources"})
 
 logger = logging.getLogger(__name__)
 
@@ -342,41 +341,28 @@ class SessionPruningService:
     def _apply_global_budget(self, items):
         """Deselects working-set files until their total fits the token budget.
 
-        Victims are ranked by what losing each file costs, not by size alone. A
-        copy of a project file leaves first, largest-first inside that class,
-        because a single ``READ`` restores it. Once no copy remains, the oldest
-        retained turn leaves with its whole record set, because a turn's plan and
-        its report are one record: nothing re-renders either, and a plan without
-        its report is unrecoverable reasoning.
+        History records live in ``history.context`` and sit outside the budget by
+        scope, so the only victims are selected ``Resources``-scope entries. They
+        leave largest-first, because a single ``READ`` restores any one of them
+        and dropping the biggest costs the fewest files.
         """
         threshold = self._get_resources_context_threshold()
         if threshold <= 0:
             return items
 
-        total_tokens = sum(
-            item.token_count for _, item in self._iter_budget_candidates(items)
-        )
+        candidates = list(self._iter_budget_candidates(items))
+        total_tokens = sum(item.token_count for _, item in candidates)
         if total_tokens <= threshold:
             return items
 
-        copies, turns = self._rank_budget_candidates(items)
-
-        for idx, item in copies:
+        candidates.sort(key=lambda candidate: candidate[1].token_count, reverse=True)
+        for idx, item in candidates:
             if total_tokens <= threshold:
                 break
             items[idx] = replace(
                 item, selected=False, auto_prune_reason=_BUDGET_PRUNE_REASON
             )
             total_tokens -= item.token_count
-
-        for turn_id in sorted(turns):
-            if total_tokens <= threshold:
-                break
-            for idx, item in turns[turn_id]:
-                items[idx] = replace(
-                    items[idx], selected=False, auto_prune_reason=_BUDGET_PRUNE_REASON
-                )
-                total_tokens -= item.token_count
 
         return items
 
@@ -393,35 +379,3 @@ class SessionPruningService:
             if not isinstance(item.token_count, (int, float)):
                 continue
             yield idx, item
-
-    def _rank_budget_candidates(self, items):
-        """Splits the budget candidates into copies and turns.
-
-        ``copies`` returns largest-first, and a tie keeps its manifest order
-        because ``sorted`` is stable. ``turns`` groups each record set under its
-        turn id so the caller can drop the whole set at once, oldest first.
-        """
-        copies: list[tuple[int, Any]] = []
-        turns: Dict[int, list[tuple[int, Any]]] = {}
-        for idx, item in self._iter_budget_candidates(items):
-            turn_id = self._record_turn_id(item.path)
-            if turn_id is None:
-                copies.append((idx, item))
-            else:
-                turns.setdefault(turn_id, []).append((idx, item))
-        copies.sort(key=lambda candidate: candidate[1].token_count, reverse=True)
-        return copies, turns
-
-    def _record_turn_id(self, path: str) -> Optional[int]:
-        """Returns the turn id when ``path`` is a turn record, else ``None``.
-
-        A record is a ``plan.md`` or ``report.md`` under a numeric turn
-        directory: nothing re-renders it, so losing it loses reasoning. Every
-        other path is a restorable copy, including a project file that happens
-        to be named ``plan.md`` somewhere else in the tree.
-        """
-        posix_path = normalize_resource_path(path)
-        if posix_path.rsplit("/", 1)[-1] not in _RECORD_FILENAMES:
-            return None
-        turn_id = self._extract_turn_id(posix_path)
-        return int(turn_id) if turn_id is not None else None

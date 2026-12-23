@@ -45,7 +45,8 @@ def test_session_orchestrator_validation_failure_read_already_in_context(
 
     # Set up context
     (session_dir / "session.context").write_text("README.md", encoding="utf-8")
-    (turn_01_dir / "turn.context").write_text("", encoding="utf-8")
+    (turn_01_dir / "history.context").write_text("", encoding="utf-8")
+    (turn_01_dir / "resources.context").write_text("", encoding="utf-8")
     (tmp_path / "README.md").write_text("content", encoding="utf-8")
 
     # Faulty plan (CREATE file that already exists)
@@ -126,7 +127,8 @@ def test_session_orchestrator_validation_replan_preserves_user_request_integrati
 
     # Set up context
     (session_dir / "session.context").write_text("README.md", encoding="utf-8")
-    (turn_01_dir / "turn.context").write_text("", encoding="utf-8")
+    (turn_01_dir / "history.context").write_text("", encoding="utf-8")
+    (turn_01_dir / "resources.context").write_text("", encoding="utf-8")
     (tmp_path / "README.md").write_text("content", encoding="utf-8")
 
     # Faulty plan (CREATE file that already exists)

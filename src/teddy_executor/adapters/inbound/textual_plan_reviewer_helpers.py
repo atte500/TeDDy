@@ -92,7 +92,6 @@ def populate_context_detail(app: "ReviewerApp", pane: Any, data: Any) -> None:
         RESOURCES_LABEL,
         SESSION_LABEL,
         SYSTEM_LABEL,
-        TURN_LABEL,
     )
     from teddy_executor.adapters.inbound.textual_plan_reviewer_widgets import DetailItem
     from teddy_executor.core.domain.models.project_context import ContextItem
@@ -132,11 +131,6 @@ def populate_context_detail(app: "ReviewerApp", pane: Any, data: Any) -> None:
             if i.scope == "Session"
             and not is_session_history_path(i.path, session_root)
         )
-        turn_tokens = sum(
-            i.token_count
-            for i in selected_items
-            if i.scope == "Turn" and not is_session_history_path(i.path, session_root)
-        )
         history_tokens = sum(
             i.token_count
             for i in selected_items
@@ -169,7 +163,6 @@ def populate_context_detail(app: "ReviewerApp", pane: Any, data: Any) -> None:
         if data not in (
             SYSTEM_LABEL,
             SESSION_LABEL,
-            TURN_LABEL,
             HISTORY_LABEL,
             RESOURCES_LABEL,
         ):
@@ -177,7 +170,6 @@ def populate_context_detail(app: "ReviewerApp", pane: Any, data: Any) -> None:
 
         pane.append(DetailItem("• System", f"{system_tokens / 1000.0:.1f}k"))
         pane.append(DetailItem("• Session", f"{session_tokens / 1000.0:.1f}k"))
-        pane.append(DetailItem("• Turn", f"{turn_tokens / 1000.0:.1f}k"))
         pane.append(DetailItem("• History", f"{history_tokens / 1000.0:.1f}k"))
         pane.append(DetailItem("• Resources", f"{resources_tokens / 1000.0:.1f}k"))
 
@@ -284,7 +276,6 @@ def build_context_section(app: "ReviewerApp", tree: Any) -> Any:
         CONTEXT_ROOT,
         SYSTEM_LABEL,
         SESSION_LABEL,
-        TURN_LABEL,
         HISTORY_LABEL,
     )
     from teddy_executor.core.utils.markdown import (
@@ -309,7 +300,7 @@ def build_context_section(app: "ReviewerApp", tree: Any) -> Any:
     )
 
     # Standard context items grouped by scope
-    for scope, label in [("Session", SESSION_LABEL), ("Turn", TURN_LABEL)]:
+    for scope, label in [("Session", SESSION_LABEL)]:
         con_root.add_leaf(f"[#888888 italic]{scope}:[/]", data=label)
         count = 0
         for item in app.project_context.items:

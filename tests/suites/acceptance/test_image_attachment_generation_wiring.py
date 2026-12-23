@@ -65,7 +65,7 @@ def test_the_request_carries_the_image_directly_after_a_label_naming_it(  # noqa
     container.resolve(IPlanningUseCase).generate_plan(
         user_message="describe the screenshot",
         turn_dir=TURN_DIR,
-        context_files={"Turn": [IMAGE_PATH]},
+        context_files={"Resources": [IMAGE_PATH]},
     )
 
     recorded = fake_llm_client.completion_calls[-1]["messages"]

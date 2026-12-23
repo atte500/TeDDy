@@ -50,14 +50,14 @@ def test_prune_matches_a_padded_turn_directory(service, mock_fs):
     items = [
         ContextItem(
             path="01/report.md",
-            scope="Turn",
+            scope="History",
             selected=True,
             token_count=100,
             git_status="",
         ),
         ContextItem(
             path="02/report.md",
-            scope="Turn",
+            scope="History",
             selected=True,
             token_count=100,
             git_status="",
@@ -96,14 +96,14 @@ def test_prune_ignores_a_year_segment_before_the_turn_directory(service, mock_fs
     items = [
         ContextItem(
             path="projects/2024/sessions/01/report.md",
-            scope="Turn",
+            scope="History",
             selected=True,
             token_count=100,
             git_status="",
         ),
         ContextItem(
             path="projects/2024/sessions/02/report.md",
-            scope="Turn",
+            scope="History",
             selected=True,
             token_count=100,
             git_status="",

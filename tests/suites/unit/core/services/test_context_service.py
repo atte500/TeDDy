@@ -16,9 +16,8 @@ from tests.harness.setup.context_scenarios import (
     SESSION_DOCUMENT,
     SESSION_ROOT,
     SPLIT_SCOPES,
-    TURN_DOCUMENT,
     content_for,
-    context_scenario,
+    split_context_scenario,
 )
 from tests.harness.setup.fake_web_content_cache import FakeWebContentCache
 from tests.harness.setup.mocking import register_mock
@@ -224,7 +223,7 @@ def test_get_context_populates_context_items_with_metadata(
 
     # Act
     result = service.get_context(
-        context_files={"Turn": ["src/core.py", "README.md", "new_file.txt"]}
+        context_files={"Resources": ["src/core.py", "README.md", "new_file.txt"]}
     )
 
     # Assert
@@ -433,11 +432,11 @@ def test_get_context_separates_and_formats_session_history(
                 f"{session_prefix}/initial_request.md",
                 f"{session_prefix}/01/meta.yaml",
             ],
-            "Turn": [
+            "History": [
                 f"{session_prefix}/01/plan.md",
                 f"{session_prefix}/01/report.md",
-                "src/main.py",
             ],
+            "Resources": ["src/main.py"],
         },
         session_root=session_prefix,
     )
@@ -525,8 +524,8 @@ def test_get_context_renders_foreign_session_read_as_resource_content(
     result = service.get_context(
         context_files={
             "Session": [own_plan],
-            "Turn": [
-                own_report,
+            "History": [own_report],
+            "Resources": [
                 foreign_report,
                 "src/sessions/handler.py",
                 "src/main.py",
@@ -586,7 +585,7 @@ def test_export_payload_renders_every_path_under_resource_contents(
     resource_contents = content.split("## Resource Contents")[1].split("## Runtime")[0]
     assert f"### [{OWN_HISTORY_REQUEST}]" in resource_contents
     assert f"### [{SESSION_DOCUMENT}]" in resource_contents
-    assert f"### [{TURN_DOCUMENT}]" in resource_contents
+    assert f"### [{RESOURCE_DOCUMENT}]" in resource_contents
     assert "### Turn" not in content
 
 
@@ -606,14 +605,14 @@ def test_get_context_omits_session_history_if_none_present(
     mock_fs.read_files_in_vault.return_value = {"src/main.py": "print('hello')"}
 
     # Act
-    result = service.get_context(context_files={"Turn": ["src/main.py"]})
+    result = service.get_context(context_files={"Resources": ["src/main.py"]})
 
     # Assert
     assert "## Resource Contents" in result.content
     assert "## Session History" not in result.content
 
 
-def test_get_context_deduplicates_overlapping_paths_prioritizing_non_turn_scope(
+def test_get_context_deduplicates_overlapping_paths_prioritizing_session_scope(
     service: IGetContextUseCase,
     mock_fs,
     mock_tree_gen,
@@ -622,7 +621,7 @@ def test_get_context_deduplicates_overlapping_paths_prioritizing_non_turn_scope(
 ):
     """
     Scenario: Context Deduplication
-    Tests that when a path appears in both 'Session' and 'Turn' scopes,
+    Tests that when a path appears in both 'Session' and 'Resources' scopes,
     only one ContextItem is returned, and it prefers the 'Session' scope.
     """
     # Arrange
@@ -641,7 +640,7 @@ def test_get_context_deduplicates_overlapping_paths_prioritizing_non_turn_scope(
     result = service.get_context(
         context_files={
             "Session": [overlapping_path],
-            "Turn": [overlapping_path],
+            "Resources": [overlapping_path],
         }
     )
 
@@ -800,7 +799,7 @@ def test_get_context_bounds_degenerate_session_history_fence(
 
     # Act
     result = service.get_context(
-        context_files={"Turn": [session_path]},
+        context_files={"History": [session_path]},
         session_root=".teddy/sessions/20260521_134944-test-session",
     )
 
@@ -962,13 +961,13 @@ def test_a_resolved_session_cost_reaches_the_context(
     assert result.session_cost == 0.42
 
 
-def test_session_payload_partitions_resources_history_and_turn_contents(
+def test_session_payload_partitions_session_history_and_resource_contents(
     service: IGetContextUseCase,
     mock_fs,
     mock_tree_gen,
     mock_inspector,
 ):
-    """Session-scoped non-history files hoist; turn files stay in Resource Contents."""
+    """Session-scoped non-history files hoist; the working set stays in Resource Contents."""
     result = _render_session_payload(
         service, mock_fs, mock_tree_gen, mock_inspector, MIXED_SCOPES
     )
@@ -986,14 +985,14 @@ def test_session_payload_partitions_resources_history_and_turn_contents(
     resource_contents = content.split("## Resource Contents")[1]
 
     assert SESSION_DOCUMENT in session_resources
-    assert TURN_DOCUMENT not in session_resources
+    assert RESOURCE_DOCUMENT not in session_resources
     assert OWN_HISTORY_REQUEST not in session_resources
 
     assert "### Initial Request" in session_history
     assert SESSION_DOCUMENT not in session_history
-    assert TURN_DOCUMENT not in session_history
+    assert RESOURCE_DOCUMENT not in session_history
 
-    assert TURN_DOCUMENT in resource_contents
+    assert RESOURCE_DOCUMENT in resource_contents
     assert SESSION_DOCUMENT not in resource_contents
     assert OWN_HISTORY_REQUEST not in resource_contents
 
@@ -1004,8 +1003,10 @@ def test_a_path_listed_in_both_scopes_renders_only_under_session_resources(
     mock_tree_gen,
     mock_inspector,
 ):
-    """Session-over-turn precedence keeps the payload from duplicating content."""
-    scenario = context_scenario(session=[SESSION_DOCUMENT], turn=[SESSION_DOCUMENT])
+    """Session-over-resources precedence keeps the payload from duplicating content."""
+    scenario = split_context_scenario(
+        session=[SESSION_DOCUMENT], resources=[SESSION_DOCUMENT]
+    )
 
     result = _render_session_payload(
         service, mock_fs, mock_tree_gen, mock_inspector, scenario
@@ -1020,8 +1021,8 @@ def test_a_path_listed_in_both_scopes_renders_only_under_session_resources(
 @pytest.mark.parametrize(
     "scenario",
     [
-        context_scenario(session=[OWN_HISTORY_REQUEST]),
-        context_scenario(turn=[TURN_DOCUMENT]),
+        split_context_scenario(session=[OWN_HISTORY_REQUEST]),
+        split_context_scenario(resources=[RESOURCE_DOCUMENT]),
     ],
     ids=["session-context-only-history", "no-session-resources"],
 )
@@ -1090,16 +1091,11 @@ def test_split_scopes_partition_into_session_resources_history_and_resources(
             {"History": [HISTORY_DOCUMENT], "Session": [HISTORY_DOCUMENT]},
             "Session",
         ),
-        (
-            {"Turn": [RESOURCE_DOCUMENT], "Resources": [RESOURCE_DOCUMENT]},
-            "Resources",
-        ),
     ],
     ids=[
         "history-beats-resources",
         "session-beats-resources",
         "session-beats-history",
-        "resources-beats-turn",
     ],
 )
 def test_split_scope_deduplication_keeps_the_highest_ranked_scope(  # noqa: PLR0913 - four fixtures plus two parametrized values

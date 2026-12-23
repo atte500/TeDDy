@@ -17,58 +17,44 @@ from tests.harness.setup.context_scenarios import (
     SESSION_DOCUMENT,
     SESSION_ROOT,
     SPLIT_SCOPES,
-    TURN_DOCUMENT,
     content_for,
-    context_scenario,
     split_context_scenario,
 )
 
 
-def test_mixed_scopes_pairs_a_session_document_own_history_and_a_turn_path():
-    """The canonical bundle carries exactly the three paths the partition needs."""
+def test_mixed_scopes_pairs_a_session_document_own_history_and_a_resource():
+    """The canonical bundle carries the session document, own history, and a resource."""
     scenario = MIXED_SCOPES
 
     assert scenario.session_root == SESSION_ROOT
     assert scenario.context_files == {
         "Session": [SESSION_DOCUMENT, OWN_HISTORY_REQUEST],
-        "Turn": [TURN_DOCUMENT],
+        "History": [],
+        "Resources": [RESOURCE_DOCUMENT],
     }
     assert set(scenario.file_contents) == {
         SESSION_DOCUMENT,
         OWN_HISTORY_REQUEST,
-        TURN_DOCUMENT,
+        RESOURCE_DOCUMENT,
     }
-
-
-def test_both_scope_keys_survive_an_empty_scenario():
-    """An empty mapping reads as "no context files given", so the builder keeps
-    both keys to express an empty payload instead of the default vault."""
-    scenario = context_scenario()
-
-    assert scenario.context_files == {"Session": [], "Turn": []}
-    assert scenario.file_contents == {}
-
-
-def test_scope_lists_preserve_declaration_order():
-    """Session order is the user's knob, so the builder must not sort."""
-    scenario = context_scenario(session=["b.md", "a.md"], turn=["c.py"])
-
-    assert scenario.context_files["Session"] == ["b.md", "a.md"]
-    assert scenario.context_files["Turn"] == ["c.py"]
 
 
 def test_content_is_deterministic_and_unique_per_path():
     assert content_for(SESSION_DOCUMENT) == content_for(SESSION_DOCUMENT)
-    assert content_for(SESSION_DOCUMENT) != content_for(TURN_DOCUMENT)
-    assert content_for(TURN_DOCUMENT) == MIXED_SCOPES.file_contents[TURN_DOCUMENT]
+    assert content_for(SESSION_DOCUMENT) != content_for(RESOURCE_DOCUMENT)
+    assert (
+        content_for(RESOURCE_DOCUMENT) == MIXED_SCOPES.file_contents[RESOURCE_DOCUMENT]
+    )
 
 
 def test_a_path_in_both_scopes_carries_one_content_entry():
-    scenario = context_scenario(session=[TURN_DOCUMENT], turn=[TURN_DOCUMENT])
+    scenario = split_context_scenario(
+        session=[RESOURCE_DOCUMENT], resources=[RESOURCE_DOCUMENT]
+    )
 
-    assert scenario.context_files["Session"] == [TURN_DOCUMENT]
-    assert scenario.context_files["Turn"] == [TURN_DOCUMENT]
-    assert scenario.file_contents == {TURN_DOCUMENT: content_for(TURN_DOCUMENT)}
+    assert scenario.context_files["Session"] == [RESOURCE_DOCUMENT]
+    assert scenario.context_files["Resources"] == [RESOURCE_DOCUMENT]
+    assert scenario.file_contents == {RESOURCE_DOCUMENT: content_for(RESOURCE_DOCUMENT)}
 
 
 def test_get_context_kwargs_forwards_every_seam_keyword():
@@ -100,7 +86,7 @@ def test_each_canonical_path_drives_exactly_one_partition_branch():
     stop exercising the case it is named for."""
     assert is_own_session_path(SESSION_DOCUMENT, SESSION_ROOT) is False
     assert is_own_session_path(OWN_HISTORY_REQUEST, SESSION_ROOT) is True
-    assert is_own_session_path(TURN_DOCUMENT, SESSION_ROOT) is False
+    assert is_own_session_path(RESOURCE_DOCUMENT, SESSION_ROOT) is False
 
 
 def test_split_builder_always_emits_the_three_split_manifest_scopes():

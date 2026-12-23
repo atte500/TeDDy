@@ -23,25 +23,8 @@ def turn_record_path(turn_id: int, name: str) -> str:
 
 
 def turn_path(turn_id: int) -> str:
-    """The canonical Turn-scoped path carrying ``turn_id`` in its directory."""
+    """The canonical History-scoped path carrying ``turn_id`` in its directory."""
     return turn_record_path(turn_id, "plan.md")
-
-
-def turn_context(turn_ids: Iterable[int]) -> list[ContextItem]:
-    """Build one Turn-scoped item per id, preserving the given order.
-
-    Explicit ids let a test express a gap, because the retention heuristic
-    counts turn ids rather than items.
-    """
-    return [
-        ContextItem(
-            path=turn_path(turn_id),
-            token_count=TURN_TOKEN_COUNT,
-            git_status="  ",
-            scope="Turn",
-        )
-        for turn_id in turn_ids
-    ]
 
 
 def history_context(turn_ids: Iterable[int]) -> list[ContextItem]:
@@ -77,8 +60,3 @@ def resources_context(token_counts: Iterable[int]) -> list[ContextItem]:
         )
         for index, token_count in enumerate(token_counts, start=1)
     ]
-
-
-def sequential_turn_context(turn_count: int, start: int = 1) -> list[ContextItem]:
-    """Build ``turn_count`` consecutive turns, ids ``start`` upward."""
-    return turn_context(range(start, start + turn_count))

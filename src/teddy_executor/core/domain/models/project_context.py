@@ -16,7 +16,7 @@ class ContextItem:
         path: The relative file path.
         token_count: Estimated token size.
         git_status: 2-char git status code.
-        scope: Source scope (System/Session/Turn).
+        scope: Source scope (Session/History/Resources).
         selected: Whether the file is selected for the next turn.
         auto_prune_reason: Reason for pre-deselection, if any.
     """
@@ -59,7 +59,7 @@ class ProjectContext:
     Attributes:
         header: A string containing metadata about the context (e.g., CWD, OS).
         content: The main body of the context (e.g., file tree and contents).
-        scoped_paths: A mapping of scope names (e.g., 'Turn', 'Session') to lists of file paths.
+        scoped_paths: A mapping of scope names (e.g., 'Session', 'History', 'Resources') to lists of file paths.
         git_status: An optional string containing the output of 'git status --porcelain -b'.
         items: Structured list of context files and metadata.
         agent_name: Name of the active agent.

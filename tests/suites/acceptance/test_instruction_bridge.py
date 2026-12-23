@@ -33,7 +33,8 @@ def test_resume_uses_discovery_protocol(tmp_path: Path, monkeypatch):
         f".teddy/sessions/{session_name}/initial_request.md"
     )
 
-    (turn_dir / "turn.context").touch()
+    (turn_dir / "history.context").touch()
+    (turn_dir / "resources.context").touch()
     (turn_dir / "pathfinder.xml").touch()
     (turn_dir / "meta.yaml").write_text("turn_id: '01'\nagent_name: 'pathfinder'")
 

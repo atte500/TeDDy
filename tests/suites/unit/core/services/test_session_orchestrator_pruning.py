@@ -80,8 +80,12 @@ def test_execute_prunes_deleted_files_heuristic(
 
     # Mock context with a deleted file
     items = [
-        ContextItem(path="existing.py", token_count=100, git_status="", scope="Turn"),
-        ContextItem(path="deleted.py", token_count=100, git_status="D", scope="Turn"),
+        ContextItem(
+            path="existing.py", token_count=100, git_status="", scope="Resources"
+        ),
+        ContextItem(
+            path="deleted.py", token_count=100, git_status="D", scope="Resources"
+        ),
     ]
     mock_context_service.get_context.return_value = ProjectContext(
         header="", content="", items=items
@@ -111,7 +115,7 @@ def test_execute_prunes_deleted_files_heuristic(
 
 def test_execute_prunes_global_budget_heuristic(orchestrator, mock_context_service):
     """
-    Heuristic 2: Prune largest files in 'Turn' scope if total exceeds budget.
+    Heuristic 2: Prune largest files in 'Resources' scope if total exceeds budget.
     """
     # Arrange
     orchestrator._file_system_manager.path_exists.return_value = True
@@ -124,12 +128,14 @@ def test_execute_prunes_global_budget_heuristic(orchestrator, mock_context_servi
         ContextItem(
             path="system.py", token_count=100, git_status="", scope="System"
         ),  # Exempt
-        ContextItem(path="large.py", token_count=800, git_status="", scope="Turn"),
-        ContextItem(path="medium.py", token_count=300, git_status="", scope="Turn"),
-        ContextItem(path="small.py", token_count=100, git_status="", scope="Turn"),
+        ContextItem(path="large.py", token_count=800, git_status="", scope="Resources"),
+        ContextItem(
+            path="medium.py", token_count=300, git_status="", scope="Resources"
+        ),
+        ContextItem(path="small.py", token_count=100, git_status="", scope="Resources"),
     ]
-    # Total selected = 100 (System) + 1200 (Turn) = 1300. Threshold = 1000.
-    # Must prune large.py (800) to get to 500.
+    # Resources total = 1200 > threshold 1000.
+    # Must prune large.py (800) to get to 400.
 
     mock_context_service.get_context.return_value = ProjectContext(
         items=items, header="", content=""
@@ -168,13 +174,13 @@ def test_execute_prunes_validation_failure_heuristic(
 
     items = [
         ContextItem(
-            path="session/01/plan.md", token_count=100, git_status="", scope="Turn"
+            path="session/01/plan.md", token_count=100, git_status="", scope="History"
         ),
         ContextItem(
             path="session/01/report.md",
             token_count=100,
             git_status="",
-            scope="Turn",
+            scope="History",
         ),
     ]
 
@@ -279,14 +285,14 @@ def test_execute_programmatic_harvest_when_non_interactive(
             path="selected.py",
             token_count=100,
             git_status="",
-            scope="Turn",
+            scope="Resources",
             selected=True,
         ),
         ContextItem(
             path="unselected.py",
             token_count=100,
             git_status="",
-            scope="Turn",
+            scope="Resources",
             selected=False,
         ),
     ]
@@ -327,7 +333,7 @@ def test_execute_programmatic_harvest_clean_pop_when_none_pruned(
             path="selected.py",
             token_count=100,
             git_status="",
-            scope="Turn",
+            scope="Resources",
             selected=True,
         ),
     ]

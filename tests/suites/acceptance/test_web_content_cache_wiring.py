@@ -22,7 +22,7 @@ FAILURE_REASON = "405 Client Error: Method Not Allowed"
 
 def _assemble(container, url: str, session_root: str):
     return container.resolve(IGetContextUseCase).get_context(
-        context_files={"Turn": [url]},
+        context_files={"Resources": [url]},
         include_tokens=False,
         session_root=session_root,
     )

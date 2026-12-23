@@ -10,15 +10,12 @@ from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
     CONTEXT_ROOT,
     HISTORY_LABEL,
     RATIONALE_ROOT,
+    RESOURCES_LABEL,
     SESSION_LABEL,
     SYSTEM_LABEL,
-    TURN_LABEL,
 )
 from teddy_executor.adapters.inbound.textual_plan_reviewer_widgets import ActionTree
-from teddy_executor.core.domain.models.project_context import (
-    ContextItem,
-    ProjectContext,
-)
+from teddy_executor.core.domain.models.project_context import ProjectContext
 
 from tests.harness.drivers.tui_driver import TuiDriver
 from tests.harness.setup.reviewer_context_scenarios import (
@@ -105,7 +102,7 @@ async def test_walk_reaches_every_context_group_before_the_plan(mock_env, mock_f
             CONTEXT_ROOT,
             SYSTEM_LABEL,
             SESSION_LABEL,
-            TURN_LABEL,
+            RESOURCES_LABEL,
             HISTORY_LABEL,
             RATIONALE_ROOT,
             ACTION_PLAN_ROOT,
@@ -121,7 +118,7 @@ async def test_walk_skips_a_history_group_the_panel_did_not_build(mock_env, mock
             CONTEXT_ROOT,
             SYSTEM_LABEL,
             SESSION_LABEL,
-            TURN_LABEL,
+            RESOURCES_LABEL,
             RATIONALE_ROOT,
             ACTION_PLAN_ROOT,
         ]
@@ -140,16 +137,9 @@ async def test_an_empty_scope_group_is_one_stop_not_two(mock_env, mock_fs):
     context = ProjectContext(
         header="H",
         content="C",
-        items=[
-            ContextItem(
-                path=SESSION_ITEM_PATH,
-                token_count=1200,
-                git_status="M",
-                scope="Session",
-            )
-        ],
+        items=[],
         agent_name="Developer",
-        content_tokens=1200,
+        content_tokens=0,
         session_root=SESSION_ROOT,
     )
     driver = TuiDriver(
@@ -164,7 +154,6 @@ async def test_an_empty_scope_group_is_one_stop_not_two(mock_env, mock_fs):
             CONTEXT_ROOT,
             SYSTEM_LABEL,
             SESSION_LABEL,
-            TURN_LABEL,
             RATIONALE_ROOT,
             ACTION_PLAN_ROOT,
         ]

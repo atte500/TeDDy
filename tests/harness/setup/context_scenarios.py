@@ -15,7 +15,6 @@ from typing import NamedTuple
 SESSION_ROOT = ".teddy/sessions/20260101_120000-payload-layout"
 SESSION_DOCUMENT = "docs/project/PROJECT.md"
 OWN_HISTORY_REQUEST = f"{SESSION_ROOT}/initial_request.md"
-TURN_DOCUMENT = "src/teddy_executor/core/services/context_service.py"
 HISTORY_DOCUMENT = f"{SESSION_ROOT}/01/plan.md"
 RESOURCE_DOCUMENT = "src/teddy_executor/core/services/session_service.py"
 
@@ -57,49 +56,7 @@ class ContextScenario(NamedTuple):
         }
 
 
-def context_scenario(
-    session: Sequence[str] | None = None,
-    turn: Sequence[str] | None = None,
-    session_root: str | None = SESSION_ROOT,
-    model: str | None = None,
-    session_cost: float | None = None,
-) -> ContextScenario:
-    """Build a scenario while always emitting both scope keys.
-
-    An empty mapping reads as "no context files given" and falls back to the
-    default vault paths, so the empty scenario keeps both keys present with
-    empty lists to express an empty payload instead.
-    """
-    context_files = {"Session": list(session or []), "Turn": list(turn or [])}
-    return ContextScenario(
-        context_files=context_files,
-        file_contents=_file_contents_for(context_files),
-        session_root=session_root,
-        model=model,
-        session_cost=session_cost,
-    )
-
-
-MIXED_SCOPES = context_scenario(
-    session=[SESSION_DOCUMENT, OWN_HISTORY_REQUEST],
-    turn=[TURN_DOCUMENT],
-)
-
-COSTED_SESSION = context_scenario(
-    session=MIXED_SCOPES.context_files["Session"],
-    turn=MIXED_SCOPES.context_files["Turn"],
-    model="openrouter/~deepseek/deepseek-flash-latest",
-    session_cost=0.42,
-)
-
-EXPORT_SCOPES = context_scenario(
-    session=[SESSION_DOCUMENT, OWN_HISTORY_REQUEST],
-    turn=[TURN_DOCUMENT],
-    session_root=None,
-)
-
-
-def split_context_scenario(  # noqa: PLR0913 - mirrors context_scenario, adding the split Resources scope
+def split_context_scenario(  # noqa: PLR0913 - three manifest scopes plus two reviewer rows
     session: Sequence[str] | None = None,
     history: Sequence[str] | None = None,
     resources: Sequence[str] | None = None,
@@ -131,4 +88,22 @@ SPLIT_SCOPES = split_context_scenario(
     session=[SESSION_DOCUMENT],
     history=[HISTORY_DOCUMENT],
     resources=[RESOURCE_DOCUMENT],
+)
+
+MIXED_SCOPES = split_context_scenario(
+    session=[SESSION_DOCUMENT, OWN_HISTORY_REQUEST],
+    resources=[RESOURCE_DOCUMENT],
+)
+
+COSTED_SESSION = split_context_scenario(
+    session=MIXED_SCOPES.context_files["Session"],
+    resources=MIXED_SCOPES.context_files["Resources"],
+    model="openrouter/~deepseek/deepseek-flash-latest",
+    session_cost=0.42,
+)
+
+EXPORT_SCOPES = split_context_scenario(
+    session=[SESSION_DOCUMENT, OWN_HISTORY_REQUEST],
+    resources=[RESOURCE_DOCUMENT],
+    session_root=None,
 )

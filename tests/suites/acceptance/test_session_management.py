@@ -46,7 +46,8 @@ def test_teddy_resume_executes_pending_plan(tmp_path: Path, monkeypatch):
     turn_dir = tmp_path / ".teddy" / "sessions" / "resume" / "01"
     turn_dir.mkdir(parents=True)
     (turn_dir.parent / "session.context").touch()
-    (turn_dir / "turn.context").touch()
+    (turn_dir / "history.context").touch()
+    (turn_dir / "resources.context").touch()
     (turn_dir / "pathfinder.xml").touch()
     (turn_dir / "meta.yaml").write_text("turn_id: '01'")
 
@@ -72,7 +73,8 @@ def test_teddy_resume_prompts_for_new_plan(tmp_path: Path, monkeypatch):
     turn_dir = tmp_path / ".teddy" / "sessions" / session_name / "02"
     turn_dir.mkdir(parents=True)
     (turn_dir.parent / "session.context").touch()
-    (turn_dir / "turn.context").touch()
+    (turn_dir / "history.context").touch()
+    (turn_dir / "resources.context").touch()
     (turn_dir / "pathfinder.xml").touch()
     (turn_dir / "meta.yaml").write_text("turn_id: '02'\nparent_turn_id: '01'")
 
@@ -137,7 +139,8 @@ def test_teddy_resume_continuous_loop(tmp_path: Path, monkeypatch):
     turn_dir = tmp_path / ".teddy" / "sessions" / "loop-session" / "01"
     turn_dir.mkdir(parents=True)
     (turn_dir.parent / "session.context").touch()
-    (turn_dir / "turn.context").touch()
+    (turn_dir / "history.context").touch()
+    (turn_dir / "resources.context").touch()
     (turn_dir / "pathfinder.xml").touch()
     (turn_dir / "meta.yaml").write_text("turn_id: '01'")
 

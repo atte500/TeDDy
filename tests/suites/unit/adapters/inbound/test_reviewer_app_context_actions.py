@@ -13,9 +13,9 @@ import pytest
 
 from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
     HISTORY_LABEL,
+    RESOURCES_LABEL,
     SESSION_LABEL,
     SYSTEM_LABEL,
-    TURN_LABEL,
     is_persona_leaf,
 )
 from teddy_executor.adapters.outbound.console_tooling import ConsoleToolingHelper
@@ -130,8 +130,8 @@ async def test_edit_details_is_enabled_only_on_openable_context_nodes(env, tmp_p
             session_root.as_posix(),
             [
                 _item("src/app.py", "Session"),
-                _item("docs/project/PROJECT.md", "Turn"),
-                _item((session_root / "01" / "plan.md").as_posix(), "Turn"),
+                _item("docs/project/PROJECT.md", "Resources"),
+                _item((session_root / "01" / "plan.md").as_posix(), "History"),
             ],
         ),
     )
@@ -141,7 +141,7 @@ async def test_edit_details_is_enabled_only_on_openable_context_nodes(env, tmp_p
         assert pilot.app.check_action("edit_details", ()) is True
         assert pilot.app.check_action("toggle_selection", ()) is True
 
-        for payload in (SESSION_LABEL, TURN_LABEL, HISTORY_LABEL):
+        for payload in (SESSION_LABEL, RESOURCES_LABEL, HISTORY_LABEL):
             await driver.park_cursor(pilot, lambda data, p=payload: data == p)
             assert pilot.app.check_action("edit_details", ()) is True
 
@@ -183,7 +183,7 @@ async def test_history_label_opens_the_reviewed_turn_input(env, tmp_path, monkey
         env,
         _panel(
             session_root.as_posix(),
-            [_item((turn_dir / "plan.md").as_posix(), "Turn")],
+            [_item((turn_dir / "plan.md").as_posix(), "History")],
         ),
         plan=_plan(plan_path=(turn_dir / "plan.md").as_posix()),
     )
@@ -205,7 +205,7 @@ async def test_history_label_notifies_when_the_turn_directory_is_unknown(
         env,
         _panel(
             session_root.as_posix(),
-            [_item((session_root / "01" / "plan.md").as_posix(), "Turn")],
+            [_item((session_root / "01" / "plan.md").as_posix(), "History")],
         ),
         plan=_plan(plan_path=None),
     )
@@ -238,22 +238,22 @@ async def test_missing_session_manifest_notifies_instead_of_opening(
 
 
 @pytest.mark.anyio
-async def test_turn_label_notifies_when_the_turn_directory_is_unknown(
+async def test_resources_label_notifies_when_the_turn_directory_is_unknown(
     env, tmp_path, monkeypatch
 ):
     """A ``--plan-content`` run names no turn directory, so ``e`` must say so."""
     monkeypatch.setenv("TEDDY_TEST_MOCK_EDITOR_OUTPUT", EDITOR_REPLACEMENT)
     driver = _driver(
         env,
-        _panel((tmp_path / "session").as_posix(), [_item("src/app.py", "Turn")]),
+        _panel((tmp_path / "session").as_posix(), [_item("src/app.py", "Resources")]),
         plan=_plan(plan_path=None),
     )
     notifications = driver.record_notifications()
 
     async with driver.interaction() as pilot:
-        await _press_e_on(driver, pilot, lambda data: data == TURN_LABEL)
+        await _press_e_on(driver, pilot, lambda data: data == RESOURCES_LABEL)
 
-    assert notifications == ["Turn context is unavailable for this plan."]
+    assert notifications == ["Resources context is unavailable for this plan."]
 
 
 @pytest.mark.anyio

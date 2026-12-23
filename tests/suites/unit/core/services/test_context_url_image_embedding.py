@@ -53,7 +53,9 @@ def test_a_url_image_renders_its_reference_and_rides_as_an_attachment(
     png = build_minimal_png(width=4, height=3)
     service = service_factory(FakeWebScraper(images={URL: ("image/png", png)}))
 
-    result = service.get_context(context_files={"Turn": [URL]}, include_tokens=False)
+    result = service.get_context(
+        context_files={"Resources": [URL]}, include_tokens=False
+    )
 
     assert f"### [{URL}]({URL})" in result.content
     assert "--- IMAGE: image/png" in result.content
@@ -71,7 +73,7 @@ def test_the_url_image_token_count_comes_from_the_image_estimator(
     service = service_factory(FakeWebScraper(images={URL: ("image/png", png)}))
     mock_llm_client.get_text_token_count.return_value = 0
 
-    result = service.get_context(context_files={"Turn": [URL]})
+    result = service.get_context(context_files={"Resources": [URL]})
 
     item = next(item for item in result.items if item.path == URL)
     assert item.token_count == estimate_image_tokens(None, 2, 2)

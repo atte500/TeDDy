@@ -143,7 +143,7 @@ def test_set_session_agent_persists_recomposed_prompt_at_session_root(
     )
     mock_deps["fsm"].list_directory.side_effect = lambda d: {
         ".teddy/prompts": ["architect.xml", "Developer.xml"],
-        session_root: ["pathfinder.xml", "turn.context"],
+        session_root: ["pathfinder.xml", "notes.txt"],
     }.get(d, [])
     mock_deps["fsm"].read_file.side_effect = lambda p: {
         ".teddy/prompts/Developer.xml": "<prompt>developer content</prompt>",

@@ -95,10 +95,10 @@ def test_populate_context_detail_shows_merged_system_line():
                 selected=True,
             ),
             ContextItem(
-                path="turn_file.py",
+                path="resource_file.py",
                 token_count=50,
                 git_status="",
-                scope="Turn",
+                scope="Resources",
                 selected=True,
             ),
             ContextItem(
@@ -137,9 +137,9 @@ def test_populate_context_detail_shows_merged_system_line():
     # System = 500 + 825 = 1325 -> 1.3k
     assert detail_map["• System"] == "1.3k"
 
-    # Session, Turn, History remain in the breakdown
+    # Session, Resources, History remain in the breakdown
     assert "• Session" in detail_map
-    assert "• Turn" in detail_map
+    assert "• Resources" in detail_map
     assert "• History" in detail_map
 
 

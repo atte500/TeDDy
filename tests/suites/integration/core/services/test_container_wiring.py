@@ -64,7 +64,7 @@ def test_composition_root_caps_plan_content_at_plan_max_lines(monkeypatch, tmp_p
 
     context_service = create_container().resolve(IGetContextUseCase)
     context = context_service.get_context(
-        context_files={"Turn": ["plan.md"]}, include_tokens=False
+        context_files={"Resources": ["plan.md"]}, include_tokens=False
     )
 
     assert "[Showing first 5 of 10 lines.]" in context.content
@@ -121,7 +121,7 @@ def test_composition_root_embeds_a_local_pdf_as_extracted_text(monkeypatch, tmp_
 
     context_service = create_container().resolve(IGetContextUseCase)
     context = context_service.get_context(
-        context_files={"Turn": ["report.pdf"]}, include_tokens=False
+        context_files={"Resources": ["report.pdf"]}, include_tokens=False
     )
 
     assert "Quarterly Report" in context.content

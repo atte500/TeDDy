@@ -23,8 +23,8 @@ def test_validator_handles_ambiguity(container, mock_fs, mock_config):
         },
     )
 
-    # Use 'Turn' scope as expected by helpers.is_path_in_context
-    errors = validator.validate(action, context_paths={"Turn": ["test.py"]})
+    # Use 'Resources' scope as expected by helpers.is_path_in_context
+    errors = validator.validate(action, context_paths={"Resources": ["test.py"]})
     assert len(errors) == 1
     assert "ambiguous" in errors[0].message.lower()
     assert "Similarity Score" in errors[0].message
@@ -57,7 +57,7 @@ def test_validator_respects_custom_threshold(container, mock_fs, mock_config):
         },
     )
 
-    errors = validator.validate(action, context_paths={"Turn": ["test.py"]})
+    errors = validator.validate(action, context_paths={"Resources": ["test.py"]})
     assert len(errors) == 1
     # Check rounded score (approx 0.92) and threshold (0.99)
     assert "**Similarity Score:** 0.92" in errors[0].message
@@ -87,5 +87,5 @@ def test_validator_passes_on_successful_fuzzy_match(container, mock_fs, mock_con
         },
     )
 
-    errors = validator.validate(action, context_paths={"Turn": ["test.py"]})
+    errors = validator.validate(action, context_paths={"Resources": ["test.py"]})
     assert len(errors) == 0

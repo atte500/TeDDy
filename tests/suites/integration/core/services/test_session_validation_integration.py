@@ -17,7 +17,8 @@ def test_automated_replan_triggers_on_structure_error(
     turn_01_dir = session_dir / "01"
     turn_01_dir.mkdir(parents=True)
 
-    (turn_01_dir / "turn.context").write_text("", encoding="utf-8")
+    (turn_01_dir / "history.context").write_text("", encoding="utf-8")
+    (turn_01_dir / "resources.context").write_text("", encoding="utf-8")
     (session_dir / "session.context").write_text("", encoding="utf-8")
     (turn_01_dir / "pathfinder.xml").write_text("<p>S</p>", encoding="utf-8")
     (turn_01_dir / "meta.yaml").write_text("turn_id: '01'\n", encoding="utf-8")
@@ -108,7 +109,8 @@ def test_automated_replan_triggers_on_context_error(
     turn_01_dir = session_dir / "01"
     turn_01_dir.mkdir(parents=True)
 
-    (turn_01_dir / "turn.context").write_text("", encoding="utf-8")
+    (turn_01_dir / "history.context").write_text("", encoding="utf-8")
+    (turn_01_dir / "resources.context").write_text("", encoding="utf-8")
     (session_dir / "session.context").write_text("", encoding="utf-8")
     (turn_01_dir / "pathfinder.xml").write_text("<p>S</p>", encoding="utf-8")
     (turn_01_dir / "meta.yaml").write_text("turn_id: '01'\n", encoding="utf-8")

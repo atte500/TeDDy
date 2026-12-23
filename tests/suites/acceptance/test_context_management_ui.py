@@ -51,7 +51,7 @@ async def test_session_context_node_visibility_and_formatting(env: TestEnvironme
             path="src/logic.py",
             token_count=140,
             git_status="M",
-            scope="Turn",
+            scope="Resources",
             selected=True,
         )
     ]
@@ -117,7 +117,7 @@ async def test_auto_pruning_strikes_through_failed_plans(env: TestEnvironment):
             path="turn-01-plan.md",
             token_count=500,
             git_status="",
-            scope="Turn",
+            scope="Resources",
             selected=False,
             auto_prune_reason="Plan failed validation",
         )

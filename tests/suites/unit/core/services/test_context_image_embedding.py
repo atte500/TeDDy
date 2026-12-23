@@ -85,7 +85,7 @@ def test_an_image_renders_its_reference_line_and_never_reaches_the_text_reader(
     mock_fs.read_file_bytes.return_value = png
 
     result = service.get_context(
-        context_files={"Turn": [IMAGE_PATH]}, include_tokens=False
+        context_files={"Resources": [IMAGE_PATH]}, include_tokens=False
     )
 
     assert "--- IMAGE: image/png" in result.content
@@ -107,7 +107,8 @@ def test_images_are_collected_as_attachments_in_render_order(
     }[path]
 
     result = service.get_context(
-        context_files={"Turn": [IMAGE_PATH, SECOND_IMAGE_PATH]}, include_tokens=False
+        context_files={"Resources": [IMAGE_PATH, SECOND_IMAGE_PATH]},
+        include_tokens=False,
     )
 
     collected = {a.path: a for a in result.attachments}
@@ -132,7 +133,7 @@ def test_a_missing_image_renders_the_image_not_found_marker(
     mock_fs.read_file_bytes.side_effect = FileNotFoundError(MISSING_IMAGE_PATH)
 
     result = service.get_context(
-        context_files={"Turn": [MISSING_IMAGE_PATH]}, include_tokens=False
+        context_files={"Resources": [MISSING_IMAGE_PATH]}, include_tokens=False
     )
 
     assert "--- IMAGE NOT FOUND ---" in result.content
@@ -146,7 +147,7 @@ def test_an_svg_stays_on_the_text_path_and_is_not_an_attachment(
     arrange(mock_fs, mock_tree_gen, mock_inspector, {SVG_PATH: "<svg></svg>"})
 
     result = service.get_context(
-        context_files={"Turn": [SVG_PATH]}, include_tokens=False
+        context_files={"Resources": [SVG_PATH]}, include_tokens=False
     )
 
     assert "<svg></svg>" in result.content
@@ -162,7 +163,9 @@ def test_the_image_item_token_count_comes_from_the_family_estimator(
     mock_fs.read_file_bytes.return_value = build_minimal_png(width=512, height=512)
     mock_llm_client.get_text_token_count.return_value = 0
 
-    result = service.get_context(context_files={"Turn": [IMAGE_PATH]}, model="gpt-4o")
+    result = service.get_context(
+        context_files={"Resources": [IMAGE_PATH]}, model="gpt-4o"
+    )
 
     item = next(item for item in result.items if item.path == IMAGE_PATH)
     assert item.token_count == 255

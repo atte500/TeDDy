@@ -388,7 +388,8 @@ def test_resume_m_y_on_non_communication_pending_plan_honors_message(
     turn_dir = tmp_path / ".teddy" / "sessions" / "resume" / "01"
     turn_dir.mkdir(parents=True)
     (turn_dir.parent / "session.context").touch()
-    (turn_dir / "turn.context").touch()
+    (turn_dir / "history.context").touch()
+    (turn_dir / "resources.context").touch()
     (turn_dir / "pathfinder.xml").touch()
     (turn_dir / "meta.yaml").write_text("turn_id: '01'")
 

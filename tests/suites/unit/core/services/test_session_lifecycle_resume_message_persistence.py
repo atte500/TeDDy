@@ -171,7 +171,9 @@ class TestResumeMessageMidSessionPreserved:
             f"{TURN01}/report.md",
             "# Execution Report: Build a login page\n- **Overall Status:** SUCCESS\n",
         )
-        fs.write_file(f"{TURN02}/turn.context", f"{TURN01}/plan.md\n{TURN01}/report.md")
+        fs.write_file(
+            f"{TURN02}/history.context", f"{TURN01}/plan.md\n{TURN01}/report.md"
+        )
 
         config_service = Mock(spec=IConfigService)
         config_service.get_setting.return_value = True

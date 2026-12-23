@@ -28,7 +28,6 @@ RATIONALE_FALLBACK_TITLE = "Untitled"
 CONTEXT_ROOT = "CONTEXT_ROOT"
 SYSTEM_LABEL = "SYSTEM_LABEL"
 SESSION_LABEL = "SESSION_LABEL"
-TURN_LABEL = "TURN_LABEL"
 HISTORY_LABEL = "HISTORY_LABEL"
 RESOURCES_LABEL = "RESOURCES_LABEL"
 RATIONALE_ROOT = "RATIONALE_ROOT"
@@ -42,7 +41,6 @@ SECTION_SENTINELS = frozenset(
         CONTEXT_ROOT,
         SYSTEM_LABEL,
         SESSION_LABEL,
-        TURN_LABEL,
         HISTORY_LABEL,
         RESOURCES_LABEL,
         RATIONALE_ROOT,
@@ -199,8 +197,7 @@ def _is_context_data(data: Any) -> bool:
     from teddy_executor.core.domain.models.project_context import ContextItem
 
     return (
-        data
-        in (CONTEXT_ROOT, SESSION_LABEL, TURN_LABEL, HISTORY_LABEL, RESOURCES_LABEL)
+        data in (CONTEXT_ROOT, SESSION_LABEL, HISTORY_LABEL, RESOURCES_LABEL)
         or is_system_node(data)
         or isinstance(data, ContextItem)
     )
@@ -414,7 +411,6 @@ def check_action_logic(app: ReviewerApp, action_name: str) -> bool:
 
     if node.data in (
         SESSION_LABEL,
-        TURN_LABEL,
         HISTORY_LABEL,
         RESOURCES_LABEL,
     ) or is_system_node(node.data):

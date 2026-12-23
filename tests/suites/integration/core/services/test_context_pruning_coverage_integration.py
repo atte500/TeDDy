@@ -26,7 +26,8 @@ def test_deselecting_a_covered_file_excludes_it_beside_the_directory(
     turn_one.mkdir(parents=True)
     session_context = session_dir / "session.context"
     session_context.write_text("docs/\n", encoding="utf-8")
-    (turn_one / "turn.context").write_text("", encoding="utf-8")
+    (turn_one / "history.context").write_text("", encoding="utf-8")
+    (turn_one / "resources.context").write_text("", encoding="utf-8")
     (turn_one / "meta.yaml").write_text("turn_id: '01'\n", encoding="utf-8")
 
     env.get_service(ISessionManager).transition_to_next_turn(

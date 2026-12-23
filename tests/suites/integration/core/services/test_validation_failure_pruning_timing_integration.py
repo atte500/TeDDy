@@ -44,7 +44,9 @@ def test_validation_failure_pruned_based_on_non_vf_report_anchor(container):
     mock_fs.read_file.return_value = "- **Overall Status:** Validation Failed"
 
     items = [
-        ContextItem(path="01/report.md", scope="Turn", token_count=100, git_status=" "),
+        ContextItem(
+            path="01/report.md", scope="History", token_count=100, git_status=" "
+        ),
     ]
     context = ProjectContext(items=items, header="", content="")
 
@@ -99,8 +101,12 @@ def test_validation_failure_pruned_by_disk_non_vf_report(container):
     service = container.resolve(SessionPruningService)
 
     items = [
-        ContextItem(path="01/report.md", scope="Turn", token_count=100, git_status=" "),
-        ContextItem(path="02/report.md", scope="Turn", token_count=100, git_status=" "),
+        ContextItem(
+            path="01/report.md", scope="History", token_count=100, git_status=" "
+        ),
+        ContextItem(
+            path="02/report.md", scope="History", token_count=100, git_status=" "
+        ),
     ]
     context = ProjectContext(items=items, header="", content="")
 
@@ -135,9 +141,15 @@ def test_vf_chain_without_anchor_all_preserved(container):
     service = container.resolve(SessionPruningService)
 
     items = [
-        ContextItem(path="01/report.md", scope="Turn", token_count=100, git_status=" "),
-        ContextItem(path="02/report.md", scope="Turn", token_count=100, git_status=" "),
-        ContextItem(path="03/report.md", scope="Turn", token_count=100, git_status=" "),
+        ContextItem(
+            path="01/report.md", scope="History", token_count=100, git_status=" "
+        ),
+        ContextItem(
+            path="02/report.md", scope="History", token_count=100, git_status=" "
+        ),
+        ContextItem(
+            path="03/report.md", scope="History", token_count=100, git_status=" "
+        ),
     ]
     context = ProjectContext(items=items, header="", content="")
 
