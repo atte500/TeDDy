@@ -158,9 +158,9 @@ def is_path_in_context(
 
     scopes = []
     if check_session:
-        scopes.append("Session")
+        scopes.extend(["Session", "History"])
     if check_turn:
-        scopes.append("Turn")
+        scopes.extend(["Turn", "Resources"])
 
     # Normalize target via the shared link-aware helper
     normalized_target = normalize_resource_path(path_str)

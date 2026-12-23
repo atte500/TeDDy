@@ -1,6 +1,10 @@
 from unittest.mock import ANY
 from tests.harness.setup.mocking import POSIXPathMock
 from teddy_executor.core.domain.models.plan import Plan, ActionData, ValidationError
+from teddy_executor.core.domain.models.project_context import (
+    ContextItem,
+    ProjectContext,
+)
 from teddy_executor.core.ports.inbound.run_plan_use_case import IRunPlanUseCase
 from teddy_executor.core.ports.outbound.llm_client import ILlmClient
 
@@ -100,3 +104,54 @@ def test_execute_populates_failed_resources_on_validation_failure(
 
     # Then
     assert report.failed_resources == {"src/main.py": "original content"}
+
+
+def test_validation_carries_split_scopes_grouped_by_item_scope(
+    container,
+    mock_plan_validator,
+    mock_session_manager,
+):
+    """Each selected item reaches the validator under its own split scope."""
+    orchestrator = container.resolve(IRunPlanUseCase)
+    plan = Plan(
+        title="Scoped plan",
+        rationale="...",
+        actions=[ActionData(type="READ", params={"resource": "docs/session.md"})],
+    )
+    mock_plan_validator.validate.return_value = []
+    mock_session_manager.load_turn_meta.return_value = {}
+    items = [
+        ContextItem(
+            path="docs/session.md",
+            token_count=1,
+            git_status="",
+            scope="Session",
+        ),
+        ContextItem(
+            path=".teddy/sessions/s/01/plan.md",
+            token_count=1,
+            git_status="",
+            scope="History",
+        ),
+        ContextItem(
+            path="src/main.py",
+            token_count=1,
+            git_status="",
+            scope="Resources",
+        ),
+    ]
+
+    orchestrator._validate_plan_with_context(
+        plan,
+        plan_path=".teddy/sessions/s/01/plan.md",
+        is_session=True,
+        project_context=ProjectContext(header="", content="", items=items),
+    )
+
+    carried = mock_plan_validator.validate.call_args.kwargs["context_paths"]
+    assert carried == {
+        "Session": ["docs/session.md"],
+        "History": [".teddy/sessions/s/01/plan.md"],
+        "Resources": ["src/main.py"],
+        "Turn": [],
+    }

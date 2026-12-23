@@ -92,3 +92,33 @@ def test_is_path_in_context_scrubs_invisible_codepoints_in_target():
     context_paths = {"Turn": ["src/logic.py"]}
 
     assert is_path_in_context(f"src/{ZERO_WIDTH_SPACE}logic.py", context_paths) is True
+
+
+def test_is_path_in_context_accepts_history_and_resources_scopes():
+    """The split manifests add History (session side) and Resources (working set)."""
+    context_paths = {"History": ["history.md"], "Resources": ["resource.py"]}
+
+    assert (
+        is_path_in_context(
+            "history.md", context_paths, check_session=True, check_turn=False
+        )
+        is True
+    )
+    assert (
+        is_path_in_context(
+            "resource.py", context_paths, check_session=True, check_turn=False
+        )
+        is False
+    )
+    assert (
+        is_path_in_context(
+            "resource.py", context_paths, check_session=False, check_turn=True
+        )
+        is True
+    )
+    assert (
+        is_path_in_context(
+            "history.md", context_paths, check_session=False, check_turn=True
+        )
+        is False
+    )

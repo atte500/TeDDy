@@ -754,12 +754,17 @@ class SessionOrchestrator(IRunPlanUseCase):
             effective_allowed = allowed_actions_for(mode)
             # Prefer active project context (respecting pruning) if available
             if project_context and hasattr(project_context, "items"):
+                # Pruning logic already applied; group selected items by scope so
+                # the split Session/History/Resources scopes reach the validator.
                 context_paths = {
-                    "Session": [],  # Pruning logic already applied
-                    "Turn": [
-                        item.path for item in project_context.items if item.selected
-                    ],
+                    "Session": [],
+                    "History": [],
+                    "Resources": [],
+                    "Turn": [],
                 }
+                for item in project_context.items:
+                    if item.selected:
+                        context_paths.setdefault(item.scope, []).append(item.path)
             else:
                 context_paths = self._session_service.resolve_context_paths(plan_path)
 

@@ -60,6 +60,34 @@ CONTENT_SECTION_ORDER = (
     PayloadSection.RESOURCE_CONTENTS,
 )
 
+# Scope precedence for deduplication and partitioning: a path listed in more
+# than one scope renders once under its highest-ranked scope (lowest rank).
+# Unknown scopes rank above the legacy ``Turn`` scope so a pre-split caller
+# keeps its behavior while the split scopes take precedence over it.
+_SCOPE_RANK = {
+    "Session": 0,
+    "History": 1,
+    "Resources": 2,
+    "Turn": 4,
+}
+_UNKNOWN_SCOPE_RANK = 3
+
+
+def _scope_rank(scope: str) -> int:
+    """Return the precedence rank of a context scope; a lower rank wins."""
+    return _SCOPE_RANK.get(scope, _UNKNOWN_SCOPE_RANK)
+
+
+def _winning_scopes(scoped_paths: Dict[str, List[str]]) -> Dict[str, str]:
+    """Map each path to its highest-ranked scope, preserving first-seen order."""
+    winners: Dict[str, str] = {}
+    for scope, paths in scoped_paths.items():
+        for path in paths:
+            current = winners.get(path)
+            if current is None or _scope_rank(scope) < _scope_rank(current):
+                winners[path] = scope
+    return winners
+
 
 # Git C-quotes a path carrying a byte it cannot print plainly, spelling each
 # offending byte as an escape. These are the single-byte escapes it emits; an
@@ -451,7 +479,7 @@ class ContextService(IGetContextUseCase):
     ) -> List[ContextItem]:
         """
         Orchestrates the assembly of ContextItem metadata DTOs.
-        Deduplicates by path, prioritizing non-Turn scopes (e.g. Session).
+        Deduplicates by path, keeping the highest-ranked scope for each path.
         """
         parsed_status = self._parse_git_status(git_status)
         path_to_tokens = self._get_path_to_tokens(
@@ -462,26 +490,17 @@ class ContextService(IGetContextUseCase):
             model,
         )
 
-        # Deduplication map: path -> ContextItem
-        items_map: Dict[str, ContextItem] = {}
-
-        for scope, paths in scoped_paths.items():
-            for path in paths:
-                # Priority logic: Set if new path, or if we can upgrade a "Turn" scope to something else.
-                is_new = path not in items_map
-                can_upgrade = (
-                    not is_new and items_map[path].scope == "Turn" and scope != "Turn"
-                )
-
-                if is_new or can_upgrade:
-                    items_map[path] = ContextItem(
-                        path=path,
-                        token_count=path_to_tokens.get(path, 0),
-                        git_status=_resolve_status(parsed_status, path),
-                        scope=scope,
-                    )
-
-        return list(items_map.values())
+        # Keep the highest-ranked scope for each path; first-seen wins a tie.
+        winning_scope = _winning_scopes(scoped_paths)
+        return [
+            ContextItem(
+                path=path,
+                token_count=path_to_tokens.get(path, 0),
+                git_status=_resolve_status(parsed_status, path),
+                scope=scope,
+            )
+            for path, scope in winning_scope.items()
+        ]
 
     def _count_text_tokens(self, text: str, model: Optional[str]) -> int:
         """Count tokens with the effective model, preserving the no-model shape.
@@ -714,30 +733,33 @@ class ContextService(IGetContextUseCase):
         scoped_paths: Dict[str, List[str]],
         session_root: Optional[str],
     ) -> tuple[List[str], List[str], List[str]]:
-        """Split paths into session resources, own history, and turn resources.
+        """Split paths into session resources, own history, and the working set.
 
-        A non-``Turn`` scope wins over ``Turn``, so a path listed in both renders
-        once. Own-session history never hoists into Session Resources because it
-        renders chronologically under Session History. Both session-mode rules
-        need a session root: without one there is no history to append to, so a
+        A path listed in more than one scope lands in the bucket of its
+        highest-ranked scope, so it renders once. ``Turn`` and ``Resources`` load
+        the working set; ``Session``, ``History``, and an unknown scope hoist into
+        Session Resources. Own-session history never hoists because it renders
+        chronologically under Session History. Both session-mode rules need a
+        session root: without one there is no history to append to, so a
         ``sessions/`` path is an ordinary resource.
         """
-        non_turn: List[str] = []
-        turn: List[str] = []
-        for scope, paths in scoped_paths.items():
-            target = turn if scope == "Turn" else non_turn
-            for path in paths:
-                if path not in non_turn and path not in turn:
-                    target.append(path)
+        working_scopes = {"Turn", "Resources"}
+        winning_scope = _winning_scopes(scoped_paths)
 
-        owned = non_turn + turn
+        owned = list(winning_scope)
         own_history = {
             p: is_own_session_path(p, session_root) if session_root else False
             for p in owned
         }
         session_paths = [p for p in owned if own_history[p]]
         session_resources = (
-            [p for p in non_turn if not own_history[p]] if session_root else []
+            [
+                p
+                for p in owned
+                if not own_history[p] and winning_scope[p] not in working_scopes
+            ]
+            if session_root
+            else []
         )
         resource_paths = [
             p for p in owned if not own_history[p] and p not in session_resources

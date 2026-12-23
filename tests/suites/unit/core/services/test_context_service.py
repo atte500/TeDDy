@@ -7,11 +7,17 @@ from teddy_executor.core.ports.outbound.llm_client import ILlmClient
 from teddy_executor.core.ports.outbound.web_scraper import WebScraper as IWebScraper
 from teddy_executor.core.services.context_service import ContextService
 from tests.harness.setup.context_scenarios import (
+    ContextScenario,
     EXPORT_SCOPES,
+    HISTORY_DOCUMENT,
     MIXED_SCOPES,
     OWN_HISTORY_REQUEST,
+    RESOURCE_DOCUMENT,
     SESSION_DOCUMENT,
+    SESSION_ROOT,
+    SPLIT_SCOPES,
     TURN_DOCUMENT,
+    content_for,
     context_scenario,
 )
 from tests.harness.setup.fake_web_content_cache import FakeWebContentCache
@@ -1033,6 +1039,94 @@ def test_session_resources_section_is_omitted_when_nothing_qualifies(
 
     assert "## Session Resources" not in result.content
     assert "## Runtime" in result.content
+
+
+def test_split_scopes_partition_into_session_resources_history_and_resources(
+    service: IGetContextUseCase,
+    mock_fs,
+    mock_tree_gen,
+    mock_inspector,
+):
+    """Session hoists, History renders chronologically, and Resources stay in the working set."""
+    result = _render_session_payload(
+        service, mock_fs, mock_tree_gen, mock_inspector, SPLIT_SCOPES
+    )
+
+    content = result.content
+    assert content.index("## Session Resources") < content.index("## Session History")
+    assert content.index("## Session History") < content.index("## Resource Contents")
+
+    session_resources = content.split("## Session Resources")[1].split(
+        "## Session History"
+    )[0]
+    session_history = content.split("## Session History")[1].split(
+        "## Resource Contents"
+    )[0]
+    resource_contents = content.split("## Resource Contents")[1]
+
+    assert SESSION_DOCUMENT in session_resources
+    assert RESOURCE_DOCUMENT not in session_resources
+
+    assert "### Turn 1: Plan" in session_history
+    assert HISTORY_DOCUMENT not in session_resources
+    assert HISTORY_DOCUMENT not in resource_contents
+
+    assert RESOURCE_DOCUMENT in resource_contents
+    assert SESSION_DOCUMENT not in resource_contents
+
+
+@pytest.mark.parametrize(
+    ("context_files", "expected_scope"),
+    [
+        (
+            {"Resources": [RESOURCE_DOCUMENT], "History": [RESOURCE_DOCUMENT]},
+            "History",
+        ),
+        (
+            {"Resources": [RESOURCE_DOCUMENT], "Session": [RESOURCE_DOCUMENT]},
+            "Session",
+        ),
+        (
+            {"History": [HISTORY_DOCUMENT], "Session": [HISTORY_DOCUMENT]},
+            "Session",
+        ),
+        (
+            {"Turn": [RESOURCE_DOCUMENT], "Resources": [RESOURCE_DOCUMENT]},
+            "Resources",
+        ),
+    ],
+    ids=[
+        "history-beats-resources",
+        "session-beats-resources",
+        "session-beats-history",
+        "resources-beats-turn",
+    ],
+)
+def test_split_scope_deduplication_keeps_the_highest_ranked_scope(  # noqa: PLR0913 - four fixtures plus two parametrized values
+    service: IGetContextUseCase,
+    mock_fs,
+    mock_tree_gen,
+    mock_inspector,
+    context_files,
+    expected_scope,
+):
+    """A path in two scopes renders once under its highest-ranked scope."""
+    scenario = ContextScenario(
+        context_files=context_files,
+        file_contents={
+            path: content_for(path)
+            for paths in context_files.values()
+            for path in paths
+        },
+        session_root=SESSION_ROOT,
+    )
+
+    result = _render_session_payload(
+        service, mock_fs, mock_tree_gen, mock_inspector, scenario
+    )
+
+    assert len(result.items) == 1
+    assert result.items[0].scope == expected_scope
 
 
 def test_runtime_rows_render_under_the_final_runtime_section(
