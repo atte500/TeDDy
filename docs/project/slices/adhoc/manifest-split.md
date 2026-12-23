@@ -1,5 +1,5 @@
 # Slice: Split Turn Context into History and Resources
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None (ad-hoc)
 - **Depends On:** None
 - **Specs:** [Teddy Directory Structure](/docs/project/specs/teddy-directory-structure.md), [Context Payload Format](/docs/project/specs/context-payload-format.md)
