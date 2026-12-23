@@ -39,6 +39,41 @@ def turn_context(turn_ids: Iterable[int]) -> list[ContextItem]:
     ]
 
 
+def history_context(turn_ids: Iterable[int]) -> list[ContextItem]:
+    """Build one History-scoped item per turn id, preserving the given order.
+
+    History scope carries this session's own turn records, so each item reuses
+    the record path while reporting the History scope.
+    """
+    return [
+        ContextItem(
+            path=turn_path(turn_id),
+            token_count=TURN_TOKEN_COUNT,
+            git_status="  ",
+            scope="History",
+        )
+        for turn_id in turn_ids
+    ]
+
+
+def resource_path(index: int) -> str:
+    """The canonical Resources-scoped path for the ``index``-th working-set file."""
+    return f"src/resource-{index}.txt"
+
+
+def resources_context(token_counts: Iterable[int]) -> list[ContextItem]:
+    """Build one Resources-scoped item per token count, in declaration order."""
+    return [
+        ContextItem(
+            path=resource_path(index),
+            token_count=token_count,
+            git_status="  ",
+            scope="Resources",
+        )
+        for index, token_count in enumerate(token_counts, start=1)
+    ]
+
+
 def sequential_turn_context(turn_count: int, start: int = 1) -> list[ContextItem]:
     """Build ``turn_count`` consecutive turns, ids ``start`` upward."""
     return turn_context(range(start, start + turn_count))

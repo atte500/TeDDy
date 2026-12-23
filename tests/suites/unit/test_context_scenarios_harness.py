@@ -10,13 +10,17 @@ canonical path.
 from teddy_executor.core.utils.markdown import is_own_session_path
 from tests.harness.setup.context_scenarios import (
     COSTED_SESSION,
+    HISTORY_DOCUMENT,
     MIXED_SCOPES,
     OWN_HISTORY_REQUEST,
+    RESOURCE_DOCUMENT,
     SESSION_DOCUMENT,
     SESSION_ROOT,
+    SPLIT_SCOPES,
     TURN_DOCUMENT,
     content_for,
     context_scenario,
+    split_context_scenario,
 )
 
 
@@ -97,3 +101,53 @@ def test_each_canonical_path_drives_exactly_one_partition_branch():
     assert is_own_session_path(SESSION_DOCUMENT, SESSION_ROOT) is False
     assert is_own_session_path(OWN_HISTORY_REQUEST, SESSION_ROOT) is True
     assert is_own_session_path(TURN_DOCUMENT, SESSION_ROOT) is False
+
+
+def test_split_builder_always_emits_the_three_split_manifest_scopes():
+    """An empty split mapping keeps all three scope keys present, exactly as
+    the two-scope builder keeps both."""
+    scenario = split_context_scenario()
+
+    assert scenario.context_files == {"Session": [], "History": [], "Resources": []}
+    assert scenario.file_contents == {}
+
+
+def test_split_scopes_pairs_one_path_per_split_manifest_scope():
+    """The canonical split bundle carries a session document, an own-history
+    record, and a working-set resource, one per scope."""
+    scenario = SPLIT_SCOPES
+
+    assert scenario.context_files == {
+        "Session": [SESSION_DOCUMENT],
+        "History": [HISTORY_DOCUMENT],
+        "Resources": [RESOURCE_DOCUMENT],
+    }
+    assert set(scenario.file_contents) == {
+        SESSION_DOCUMENT,
+        HISTORY_DOCUMENT,
+        RESOURCE_DOCUMENT,
+    }
+
+
+def test_split_builder_preserves_order_and_forwards_the_same_seam_keywords():
+    """Declaration order is the user's knob, and the seam forwarding stays
+    identical to the two-scope builder."""
+    scenario = split_context_scenario(
+        session=["b.md", "a.md"],
+        history=["turn.md"],
+        resources=["c.py"],
+        model="openrouter/~deepseek/deepseek-flash-latest",
+        session_cost=0.5,
+    )
+
+    assert scenario.context_files == {
+        "Session": ["b.md", "a.md"],
+        "History": ["turn.md"],
+        "Resources": ["c.py"],
+    }
+    assert scenario.get_context_kwargs() == {
+        "context_files": scenario.context_files,
+        "session_root": SESSION_ROOT,
+        "model": "openrouter/~deepseek/deepseek-flash-latest",
+        "session_cost": 0.5,
+    }
