@@ -39,7 +39,7 @@ _MRP_TEMPLATE = (
 def _write_template_root(tmp_path: Path) -> Path:
     root = tmp_path / "teddy_executor_resources"
     root.mkdir()
-    (root / "MRP.md").write_text(_MRP_TEMPLATE, encoding="utf-8")
+    (root / "MRP.md.j2").write_text(_MRP_TEMPLATE, encoding="utf-8")
     return root
 
 

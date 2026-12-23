@@ -43,6 +43,7 @@ None — this is an outbound (driven) adapter.
 - **Interpolation forms:** `${VAR}` (empty string when unresolved), `${VAR:-default}` (fallback value), and `$$` (literal `$`).
 - **Typed schema:** The adapter builds an `AppConfig` from the interpolated merged mapping at construction, so an uncoercible or out-of-range declared value raises `ConfigurationError` at load. A key that declares a closed value set — such as `read.image_detail` (`low`/`high`, blank meaning "omit the request key") — additionally rejects a value outside that set with a `ConfigurationError` naming the key and the allowed choices. Every `llm.*` key bypasses the typed schema and reads from the live mapping.
 - **`ConfigurationError`** (`teddy_executor.core.domain.models.exceptions`): Raised on uncoercible config values or post-load duplicate keys.
+- **Action-mode configuration:** The bundled baseline ships `default_mode: execute` and the four built-in modes (`execute`, `edit`, `read`, `chat`). A user `modes` entry replaces a matching built-in's action list rather than merging; `actions: null` yields a message-only mode; malformed YAML keeps the bundled baseline. Mode-shaped problems surface through resolution as `InvalidModeActionError` (a `TeddyError`), an unknown mode name as `UnknownModeError`, and a stored mode removed from configuration as `StoredModeUnavailableError`.
 
 ## Operations
 

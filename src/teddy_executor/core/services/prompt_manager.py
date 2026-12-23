@@ -19,7 +19,7 @@ from teddy_executor.core.utils.serialization import scrub_dict_for_serialization
 # prompts, and is loaded as a package resource rather than via the file system
 # port.
 _MRP_PACKAGE = "teddy_executor.resources"
-_MRP_FILENAME = "MRP.md"
+_MRP_FILENAME = "MRP.md.j2"
 
 
 class PromptManager(IPromptManager):
@@ -37,7 +37,7 @@ class PromptManager(IPromptManager):
         self._user_interactor = user_interactor
         # Injectable resource seam: a Traversable (or any object exposing the
         # ``Traversable`` contract — ``is_file`` + ``read_text``) that anchors
-        # ``MRP.md``. When ``None``, the bundled package resource is resolved
+        # ``MRP.md.j2``. When ``None``, the bundled package resource is resolved
         # lazily. Tests inject a real ``pathlib.Path`` to avoid global patching.
         self._mrp_resource_root = mrp_resource_root
 

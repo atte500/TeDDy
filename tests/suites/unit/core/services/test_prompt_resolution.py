@@ -20,7 +20,7 @@ class TestPromptCaseSensitivity:
         """fetch_system_prompt with 'Pathfinder' must find 'pathfinder.xml'."""
         mrp_root = tmp_path / "teddy_executor_resources"
         mrp_root.mkdir()
-        (mrp_root / "MRP.md").write_text("<mrp/>", encoding="utf-8")
+        (mrp_root / "MRP.md.j2").write_text("<mrp/>", encoding="utf-8")
         prompt_manager = PromptManager(
             file_system_manager=mock_fs,
             user_interactor=mock_user_interactor,

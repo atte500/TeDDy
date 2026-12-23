@@ -84,10 +84,10 @@ The system uses a top-level `.teddy/` directory to store all persistent data. Se
 
 When `PromptManager` resolves an agent prompt (used by `teddy get-prompt`, `teddy start`, and `teddy resume`), it constructs the prompt through the following deterministic pipeline:
 
-1. **Session Root Check:** Within a session, if `<session>/<agent>.md` already exists (a customized session prompt), it is loaded directly without modification. The `get-prompt` path has no session root and starts at step 2.
+1. **Session Root Check:** Within a session, if `<session>/<agent>.md` already exists (a customized session prompt), it is loaded directly without modification. The `get-prompt` path has no session root and starts at step 2. A persona switch (`-a`, the reviewer picker) or a mode switch (`--mode`) recomposes the prompt from step 2 through `ISessionManager.set_session_agent` and overwrites the session-root file, so the stored prompt advertises the active mode's allow-list.
 2. **Agent Content Resolution:** Otherwise, the prompt is resolved from `.teddy/prompts/<agent>.md`, the canonical user-editable source seeded by `teddy init`. There is no bundled fallback at resolution time: when no prompt file resolves, the composed prompt is empty and no MRP block is appended.
 3. **Agent Name Source:** The agent name is read from the prompt's own `# {AgentName}` H1; no header line is injected.
-4. **Base Protocol Injection (`MRP.md`):** If the resolved prompt does not already contain a `<response_format>` tag, the bundled Markdown Response Protocol (`MRP.md`) is appended to the prompt, separated by a Markdown horizontal rule (`---`) padded by a blank line above and below. `MRP.md` is a package resource that is never copied into `.teddy/prompts/`, so its content cannot be edited in place; its injection is conditional, so a customized prompt that carries its own `<response_format>` — or a session-root prompt, which is returned verbatim — is delivered without the shared protocol.
+4. **Base Protocol Injection (`MRP.md.j2`):** If the resolved prompt does not already contain a `<response_format>` tag, the bundled Markdown Response Protocol template (`MRP.md.j2`) is appended to the prompt, separated by a Markdown horizontal rule (`---`) padded by a blank line above and below. The template renders as a Jinja2 template with the active allow-list as the `actions` set (`trim_blocks`, `lstrip_blocks`, strict undefined variables): an omitted allow-list renders the seven actionable actions (`execute` behavior), a restricted mode renders only its actions, and an empty allow-list renders the message-only plan envelope with `## Message` and no `## Available Actions`. A template compile or render failure surfaces as `PromptTemplateError` (a `TeddyError`). `MRP.md.j2` is a package resource that is never copied into `.teddy/prompts/`, so its content cannot be edited in place; its injection is conditional, so a customized prompt that carries its own `<response_format>` — or a session-root prompt, which is returned verbatim — is delivered without the shared protocol.
 
 ### Context Management
 
@@ -131,6 +131,7 @@ Initializes a new session directory, generates the first plan, and immediately e
     -   `-m, --message <text>`: (Optional) The initial request or message for the agent.
     -   `-c, --context <paths>`: (Optional) A comma-separated list of additional files or directories to add to the session context (additive to `init.context`).
     -   `--model`: (Optional) Overrides the configured model for this session.
+    -   `--mode <mode-name>`: (Optional) Restricts the plan actions the agent may use. Resolution uses `--mode`, then the stored session mode, then `default_mode`, then `execute`; the effective mode is persisted in turn metadata.
 -   **Behavior:**
     1.  Creates the session directory inside `.teddy/sessions/`.
     2.  Ensures `.teddy/init.context` exists. If the file is missing, it is created with a default content (`README.md`, `docs/project/PROJECT.md`, and `docs/architecture/ARCHITECTURE.md`). **An existing `init.context` file will not be overwritten.**
@@ -202,6 +203,7 @@ The primary "continue" command for a session. It intelligently determines the ne
     2.  **State Check:**
         -   If the turn has a `plan.md` but no `report.md`, it behaves like `teddy execute`.
         -   If the turn is complete (has a `report.md`), it prompts the user for a new message. It then runs the internal Plan Generation phase for the *next* turn (which includes implicitly generating a new `input.md`).
+    3.  **Action Mode:** `--mode <mode-name>` records the session's mode on the latest turn and recomposes the session-root prompt for the existing agent through the persona-switch seam. A stored mode removed from configuration fails as a `TeddyError` naming `--mode`.
 
 ---
 
@@ -267,6 +269,8 @@ The plan is validated against a comprehensive set of structural and logical rule
 
 The complete, canonical list of these checks is defined in the **[Plan Validation Specification](./plan-format-validation.md)**.
 
+The active action mode's allow-list is enforced in this pre-flight gate: every non-`MESSAGE` action outside the allow-list is rejected with a structured error naming the action and the allowed set, and the standard validation-failure replan path follows. `MESSAGE` stays available in every mode, including a message-only mode whose allow-list is empty.
+
 #### The Automated Re-plan Loop
 
 If any of the pre-flight checks fail, the following automated process is initiated to preserve a full audit trail while providing the AI with the context to self-correct.
@@ -327,6 +331,8 @@ User-specific behavior for the `teddy` tool can be defined in an optional `.tedd
     -   *Example for VS Code:* `preview_command: "code"` # Note: Use without `--wait` for a non-blocking preview.
 
 -   **`turn_context_threshold`**: (Optional) An integer defining the token budget for the active working set (`turn.context`) before auto-pruning is triggered. This threshold applies ONLY to the sum of files in the `Turn` scope; it excludes `session.context` (Session scope) and system prompts (System scope). Defaults to `50000`.
+
+-   **`default_mode` and `modes`**: (Optional) Select the action mode applied when `--mode` is omitted: `default_mode` names a built-in or configured mode (defaults to `execute`). Under `modes`, each mode maps to `{actions: [...]}` using the seven non-`MESSAGE` actions; the bundled defaults are `execute`, `edit`, `read`, and `chat` (empty list, message-only). A user entry replaces a matching built-in's list rather than merging; an unknown action name or non-list `actions` fails as a `TeddyError`, and a typo in `--mode` fails naming the available modes rather than widening to `execute`.
 
 - **Editor & Diff Logic:** When the user triggers an edit (`e`), the tool will use the following logic:
     1.  **Explicit Tool:** If `diff_tool` is set in `config.yaml`, it will be used for comparisons.

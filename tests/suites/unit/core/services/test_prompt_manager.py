@@ -17,7 +17,7 @@ _MRP_SENTINEL = "<mrp>SHARED_PROTOCOL</mrp>"
 
 
 def _write_mrp_root(tmp_path: Path, content: str = _MRP_SENTINEL) -> Path:
-    """Creates a real, ``Traversable``-compatible resource root holding MRP.md.
+    """Creates a real, ``Traversable``-compatible resource root holding MRP.md.j2.
 
     Injecting a real directory (instead of patching ``importlib.resources``)
     keeps the test hermetic and patch-free while fully controlling the MRP
@@ -25,7 +25,7 @@ def _write_mrp_root(tmp_path: Path, content: str = _MRP_SENTINEL) -> Path:
     """
     root = tmp_path / "teddy_executor_resources"
     root.mkdir()
-    (root / "MRP.md").write_text(content, encoding="utf-8")
+    (root / "MRP.md.j2").write_text(content, encoding="utf-8")
     return root
 
 
@@ -294,10 +294,10 @@ def test_fetch_system_prompt_skips_mrp_when_response_format_present(
 def test_fetch_system_prompt_raises_when_mrp_missing(
     tmp_path, mock_fs, mock_user_interactor
 ):
-    """Missing ``MRP.md`` is a fatal protocol error: fail fast, never degrade
+    """Missing ``MRP.md.j2`` is a fatal protocol error: fail fast, never degrade
     silently."""
     empty_root = tmp_path / "teddy_executor_resources"
-    empty_root.mkdir()  # no MRP.md written
+    empty_root.mkdir()  # no MRP.md.j2 written
     prompt_manager = PromptManager(
         file_system_manager=mock_fs,
         user_interactor=mock_user_interactor,
@@ -316,7 +316,7 @@ def test_fetch_system_prompt_raises_when_mrp_missing(
 def test_fetch_system_prompt_appends_empty_mrp_without_error(
     tmp_path, mock_fs, mock_user_interactor
 ):
-    """An existing but empty ``MRP.md`` is a degenerate-but-valid case: the
+    """An existing but empty ``MRP.md.j2`` is a degenerate-but-valid case: the
     assembly succeeds and appends an empty MRP block after the separator."""
     prompt_manager = PromptManager(
         file_system_manager=mock_fs,

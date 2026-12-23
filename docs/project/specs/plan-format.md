@@ -288,6 +288,8 @@ Used when the agent needs to talk to the user, hand off to another agent, or sig
 - **Reference Files:** Included as standard Markdown links within the body of the message (e.g., `[report.md](/path/to/report.md)`).
 - **Handoffs:** To hand off to another agent, the message should include the specific CLI instruction for the user to start a new session (e.g., `teddy start -a developer ...`).
 -   **Mutual Exclusivity:** A plan cannot contain both `## Action Plan` and `## Message`. Together with the one-plan-per-response rule, a response therefore carries exactly one of the two sections.
+-   **Arbitrary Headings:** The message body stores Markdown headings verbatim, including `#` through `####` headings and repeated `## Message` or `## Rationale` H2s. The single rejection is an H2 whose rendered plain text equals `Action Plan` (plain, bold, or inline-code), because mutual-exclusivity validation scans every H2 before the body is extracted; reply guidance therefore keeps section titles at `###` and avoids `## Action Plan` as a reply title.
+-   **Always Available:** `MESSAGE` is a communication turn, not an allow-list member: every action mode permits a `## Message` plan, including a message-only mode whose allow-list is empty. In a message-only mode the plan keeps the standard envelope (H1 title, metadata list, `## Rationale`, `## Message`) while the prompt omits `## Available Actions` and any action outside the empty allow-list fails pre-flight validation.
 
 #### [Deprecated] `PRUNE`, `PROMPT`, `INVOKE`, `RETURN`
 

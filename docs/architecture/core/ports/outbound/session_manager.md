@@ -30,12 +30,13 @@ None — this is an outbound (driven) port.
 - **`SessionState`** (str Enum): `EMPTY`, `PENDING_PLAN`, `COMPLETE_TURN`.
 - **`EXECUTION_STARTED_MARKER`** (str constant, `"execution.started"`): The turn-scoped filename written into a session turn directory when execution begins; the resume gate reads it to tell a mid-execution kill from a never-dispatched turn. It lives only while the turn is in flight: `SessionLifecycleManager.finalize_turn` removes it once `report.md` is written, `SessionLifecycleManager.clear_execution_marker` removes it on an abandoned turn that records no report, and a leftover marker beside a report is inert because `get_session_state` resolves `COMPLETE_TURN` from the report first.
 - **`TURN_USAGE_META_KEYS`** (tuple constant): The four turn-metadata keys carrying provider cache accounting — `prompt_tokens`, `cached_tokens`, `cumulative_prompt_tokens`, `cumulative_cached_tokens`. Every value is an `int`, and absent provider data persists as `0`.
+- **`mode`** (str, optional): The session's resolved action mode name, persisted on each turn's `meta.yaml` and carried to successor turns.
 
 ## Operations
 
 ### `create_session(options) -> str`
 - **Preconditions:** `options.name` is exactly one portable path segment, submitted verbatim as the folder fragment; neither the port nor its implementation slugifies or normalizes it.
-- **Postconditions:** Creates the session directory as `<YYYYmmdd_HHMMSS>-<options.name>`, bootstraps Turn 1, and returns its path.
+- **Postconditions:** Creates the session directory as `<YYYYmmdd_HHMMSS>-<options.name>`, bootstraps Turn 1 with the resolved action mode recorded as `mode`, and returns its path.
 - **Exceptions:**
   - `InvalidSessionNameError`: `options.name` cannot serve as one portable path segment; no directory is created.
 
@@ -95,4 +96,6 @@ None — this is an outbound (driven) port.
 
 ### `set_session_agent(session_name, agent_name) -> None`
 - **Preconditions:** The session exists.
-- **Postconditions:** Updates the session's agent in metadata and replaces its prompt file with the new agent's prompt.
+- **Postconditions:** Updates the session's agent in metadata and recomposes and replaces its session-root prompt with the new agent's prompt filtered by the session's stored action mode.
+- **Exceptions:**
+  - `StoredModeUnavailableError`: The stored mode no longer exists in configuration.
