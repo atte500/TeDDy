@@ -17,14 +17,15 @@ def _ledger_snapshot(session_dir: Path) -> dict[str, bytes]:
     }
 
 
-def test_transition_to_next_turn_handles_missing_turn_context(tmp_path, container):
+def test_transition_to_next_turn_handles_missing_split_manifests(tmp_path, container):
     """
     Scenario: Fix Session Service FileNotFoundError (Refactoring)
     Given a session transition is triggered.
-    And the turn.context file is missing in the current turn directory.
+    And the history.context and resources.context files are missing in the
+    current turn directory.
     When SessionService.transition_to_next_turn is called.
     Then it MUST NOT raise a FileNotFoundError.
-    And it MUST treat the missing file as an empty context.
+    And it MUST treat the missing files as an empty history and working set.
     """
     # Arrange
     service = container.resolve(ISessionManager)
@@ -37,7 +38,7 @@ def test_transition_to_next_turn_handles_missing_turn_context(tmp_path, containe
     (turn_01_dir / "meta.yaml").write_text("turn_id: '01'")
     (turn_01_dir / "pathfinder.xml").write_text("<prompt>test</prompt>")
 
-    # IMPORTANT: turn.context is NOT created here
+    # IMPORTANT: neither split manifest is created here
 
     plan_path = (turn_01_dir / "plan.md").as_posix()
 
@@ -48,12 +49,13 @@ def test_transition_to_next_turn_handles_missing_turn_context(tmp_path, containe
     # Assert
     next_turn_path = Path(next_turn_dir)
     assert next_turn_path.exists()
-    assert (next_turn_path / "turn.context").exists()
+    assert (next_turn_path / "history.context").exists()
+    assert (next_turn_path / "resources.context").exists()
 
-    # The context should contain BOTH the plan and report from turn 01
-    context_content = (next_turn_path / "turn.context").read_text()
-    assert ".teddy/sessions/test-session/01/plan.md" in context_content
-    assert ".teddy/sessions/test-session/01/report.md" in context_content
+    # The history manifest should contain BOTH the plan and report from turn 01
+    history_content = (next_turn_path / "history.context").read_text()
+    assert ".teddy/sessions/test-session/01/plan.md" in history_content
+    assert ".teddy/sessions/test-session/01/report.md" in history_content
 
 
 def test_concurrent_session_creation_claims_distinct_root_and_preserves_sibling(
@@ -148,7 +150,7 @@ def test_transition_from_turn_99_to_100_stays_in_same_session(tmp_path, containe
     next_turn_path = Path(next_turn_dir)
     assert next_turn_path.name == "100"
     assert next_turn_path.parent.name == "feat-x"
-    assert (next_turn_path / "turn.context").exists()
+    assert (next_turn_path / "history.context").exists()
 
     # Assert: NO "-2" continuation session root was created.
     assert not (next_turn_path.parent.parent / "feat-x-2").exists()

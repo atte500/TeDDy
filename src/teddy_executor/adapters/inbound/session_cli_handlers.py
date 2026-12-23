@@ -1444,15 +1444,22 @@ def _validate_editor_config(container: Container) -> None:
 
 
 def detect_session_context() -> Optional[Dict[str, Sequence[str]]]:
-    """Helper to detect turn and session context files."""
+    """Helper to detect the split turn manifests and the session context file."""
     cwd = Path.cwd()
-    turn_context = cwd / "turn.context"
+    history_context = cwd / "history.context"
+    resources_context = cwd / "resources.context"
     session_context = cwd.parent / "session.context"
     meta_yaml = cwd / "meta.yaml"
 
-    if turn_context.exists() and session_context.exists() and meta_yaml.exists():
+    if (
+        history_context.exists()
+        and resources_context.exists()
+        and session_context.exists()
+        and meta_yaml.exists()
+    ):
         return {
-            "Turn": [str(turn_context)],
+            "History": [str(history_context)],
+            "Resources": [str(resources_context)],
             "Session": [str(session_context)],
         }
     return None

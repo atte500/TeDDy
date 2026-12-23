@@ -3,7 +3,7 @@
 The ceiling and its batch cadence are pinned in isolation at the service
 boundary, but nothing proved what a *real* session carries from turn to turn.
 These tests drive an actual session end to end with one canned LLM plan per
-turn and read the manifested ``turn.context`` and the written ``input.md``
+turn and read the manifested ``history.context`` and the written ``input.md``
 payload of every turn.
 
 The drive is a single bounded ``start`` invocation: ``--max-turns`` binds the
@@ -113,7 +113,7 @@ def _drive_session(
 
 def _manifest_turn_ids(session_root: Path, turn: int) -> set[int]:
     """The turn ids whose records the given turn carries forward."""
-    manifest = session_root / f"{turn:02d}" / "turn.context"
+    manifest = session_root / f"{turn:02d}" / "history.context"
     if not manifest.exists():
         return set()
     found: set[int] = set()

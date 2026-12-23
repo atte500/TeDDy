@@ -202,15 +202,17 @@ class SessionRepository(ISessionRepository):
         return f"{session_root}/{latest_turn_id}"
 
     def resolve_context_paths(self, plan_path: str) -> Dict[str, list[str]]:
-        """Locates and returns the contents of session and turn context files."""
+        """Locates and returns the session, history, and resources manifests."""
         plan_p = Path(plan_path)
         turn_dir = plan_p.parent
         session_dir = turn_dir.parent
 
         session_context_path = (session_dir / "session.context").as_posix()
-        turn_context_path = (turn_dir / "turn.context").as_posix()
+        history_context_path = (turn_dir / "history.context").as_posix()
+        resources_context_path = (turn_dir / "resources.context").as_posix()
 
         return {
             "Session": sorted(list(self.read_context_file(session_context_path))),
-            "Turn": sorted(list(self.read_context_file(turn_context_path))),
+            "History": sorted(list(self.read_context_file(history_context_path))),
+            "Resources": sorted(list(self.read_context_file(resources_context_path))),
         }

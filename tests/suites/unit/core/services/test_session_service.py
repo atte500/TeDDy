@@ -173,7 +173,7 @@ def test_create_session_seeds_initial_request_into_session_context(env):
 
 def test_transition_to_next_turn_prevents_context_leakage_on_failure(env):
     """
-    Ensures that READ actions only update turn.context if they were successful.
+    Ensures that READ actions only update resources.context if they were successful.
     """
     # Arrange
     from teddy_executor.core.domain.models import (
@@ -240,9 +240,11 @@ def test_transition_to_next_turn_prevents_context_leakage_on_failure(env):
     service.transition_to_next_turn(plan_path=plan_path, execution_report=report)
 
     # Assert
-    # Extract the written turn.context content
+    # Extract the written resources.context content
     context_write_call = [
-        call for call in fs.write_file.call_args_list if "turn.context" in str(call)
+        call
+        for call in fs.write_file.call_args_list
+        if "resources.context" in str(call)
     ][0]
     written_context = context_write_call.args[1]
     context_lines = written_context.splitlines()
@@ -309,7 +311,9 @@ def test_transition_excludes_absent_allow_missing_probe_but_keeps_present_one(en
     service.transition_to_next_turn(plan_path=plan_path, execution_report=report)
 
     context_write_call = [
-        call for call in fs.write_file.call_args_list if "turn.context" in str(call)
+        call
+        for call in fs.write_file.call_args_list
+        if "resources.context" in str(call)
     ][0]
     context_lines = context_write_call.args[1].splitlines()
 

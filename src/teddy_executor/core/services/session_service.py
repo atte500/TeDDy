@@ -92,6 +92,14 @@ class SessionService(ISessionManager):
         self._file_system_manager.write_file(
             f"{session_root}/session.context", clean_context
         )
+        # Bootstrap the split turn manifests so Turn 01 is a recognized session
+        # turn before any transition has run and both files always exist.
+        self._file_system_manager.write_file(
+            f"{turn_dir}/history.context", render_context_entries([])
+        )
+        self._file_system_manager.write_file(
+            f"{turn_dir}/resources.context", render_context_entries([])
+        )
 
         # 2. Prompt population — compose the full system prompt and persist it.
         # `_resolve_agent_prompt` validates the agent and resolves the target
@@ -315,19 +323,26 @@ class SessionService(ISessionManager):
             next_dir, next_id, meta, turn_cost, is_validation_failure
         )
 
-        # 4. Handle context
-        paths = self._repository.read_context_file(f"{cur_dir.as_posix()}/turn.context")
+        # 4. Handle split manifests
+        history_paths = self._repository.read_context_file(
+            f"{cur_dir.as_posix()}/history.context"
+        )
+        resource_paths = self._repository.read_context_file(
+            f"{cur_dir.as_posix()}/resources.context"
+        )
 
         # FIX: Apply pruning BEFORE execution effects so READ/CREATE/EDIT can re-add files.
         if pruned_paths:
-            self._prune_context_paths(paths, pruned_paths, next_session_dir)
+            self._prune_context_paths(
+                history_paths, resource_paths, pruned_paths, next_session_dir
+            )
 
-        self._apply_execution_effects(paths, execution_report)
+        self._apply_execution_effects(resource_paths, execution_report)
         self._sync_manifests_after_path_changes(
-            paths, next_session_dir, execution_report
+            (history_paths, resource_paths), next_session_dir, execution_report
         )
 
-        # Check if this turn should be preserved in session.context instead of turn.context
+        # Check if this turn should be preserved in session.context instead of history.context
         preserve_messages = bool(
             self._config_service.get_setting(
                 "auto_pruning.preserve_message_turns", True
@@ -338,26 +353,30 @@ class SessionService(ISessionManager):
         report_md_path = self.to_root_relative(cur_dir, "report.md")
 
         if preserve_messages and self._is_preserved_turn(cur_dir):
-            # Append to session.context instead of turn.context
+            # Append to session.context instead of history.context
             self._append_to_session_context(cur_dir, {plan_md_path, report_md_path})
         else:
-            # Always append BOTH plan.md and report.md to the next turn's context
+            # Always append BOTH plan.md and report.md to the next turn's history
             # to ensure the AI has its previous intent and the resulting outcome.
-            paths.add(plan_md_path)
-            paths.add(report_md_path)
+            history_paths.add(plan_md_path)
+            history_paths.add(report_md_path)
 
         self._file_system_manager.write_file(
-            f"{next_dir}/turn.context", render_context_entries(paths)
+            f"{next_dir}/history.context", render_context_entries(history_paths)
+        )
+        self._file_system_manager.write_file(
+            f"{next_dir}/resources.context", render_context_entries(resource_paths)
         )
         return next_dir
 
     def _prune_context_paths(
         self,
-        paths: set[str],
+        history_paths: set[str],
+        resource_paths: set[str],
         pruned_paths: list[str],
         next_session_dir: Path,
     ) -> None:
-        """Discards pruned paths from the next turn's context set and records the
+        """Discards pruned paths from both next-turn manifests and records the
         decision in the session's persisted session.context.
 
         A path that no entry names literally was pulled in by an entry that
@@ -366,12 +385,13 @@ class SessionService(ISessionManager):
         untouched cover, which keeps the entry's meaning and keeps files added
         beneath it later appearing.
         """
-        turn_pruning = prune_context_entries(
-            sorted(paths), pruned_paths, self._file_system_manager
-        )
-        if turn_pruning.changed:
-            paths.clear()
-            paths.update(turn_pruning.entries)
+        for paths in (history_paths, resource_paths):
+            turn_pruning = prune_context_entries(
+                sorted(paths), pruned_paths, self._file_system_manager
+            )
+            if turn_pruning.changed:
+                paths.clear()
+                paths.update(turn_pruning.entries)
 
         session_context_path = (next_session_dir / "session.context").as_posix()
         if not self._file_system_manager.path_exists(session_context_path):
@@ -422,22 +442,24 @@ class SessionService(ISessionManager):
 
     def _sync_manifests_after_path_changes(
         self,
-        paths: set[str],
+        manifests: Sequence[set[str]],
         next_session_dir: Path,
         report: Optional[ExecutionReport],
     ) -> None:
         """Rewrites the live manifests so no entry points at a stale path.
 
-        Only the next turn's ``turn.context`` (the ``paths`` set) and the
-        session-scoped ``session.context`` are rewritten; archived turns keep
-        their own manifests, because rewriting them would falsify payloads that
-        were already sent.
+        Only the next turn's ``history.context`` and ``resources.context``
+        manifests (the ``manifests`` sets) and the session-scoped
+        ``session.context`` are rewritten; archived turns keep their own
+        manifests, because rewriting them would falsify payloads that were
+        already sent.
         """
         rewrites = self._manifest_rewrites(report)
         if not rewrites:
             return
 
-        self._apply_manifest_rewrites(paths, rewrites)
+        for paths in manifests:
+            self._apply_manifest_rewrites(paths, rewrites)
 
         session_context_path = (next_session_dir / "session.context").as_posix()
         if not self._file_system_manager.path_exists(session_context_path):
@@ -691,8 +713,8 @@ class SessionService(ISessionManager):
 
     def resolve_context_paths(self, plan_path: str) -> dict[str, list[str]]:
         """
-        Locates session.context and turn.context relative to plan_path
-        and returns their contents.
+        Locates session.context, history.context, and resources.context relative
+        to plan_path and returns their contents under their scope names.
         """
         return self._repository.resolve_context_paths(plan_path)
 

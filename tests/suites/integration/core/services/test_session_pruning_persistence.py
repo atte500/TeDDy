@@ -23,7 +23,8 @@ def setup_session_workspace(tmp_path, session_name="test-session"):
     )  # Larger file
 
     (session_dir / "session.context").write_text("file_a.txt", encoding="utf-8")
-    (turn_01_dir / "turn.context").write_text("file_b.txt", encoding="utf-8")
+    (turn_01_dir / "history.context").write_text("", encoding="utf-8")
+    (turn_01_dir / "resources.context").write_text("file_b.txt", encoding="utf-8")
     (turn_01_dir / "meta.yaml").write_text("turn_id: '01'\n", encoding="utf-8")
     (turn_01_dir / "pathfinder.xml").write_text("<p>S</p>", encoding="utf-8")
 
@@ -80,11 +81,12 @@ def test_pruning_persistence_in_interactive_execution(container, tmp_path):
     orchestrator.execute(plan_path=str(plan_path), require_approval=True)
 
     # Assert
-    next_turn_context = (session_dir / "02" / "turn.context").read_text()
-    assert "file_a.txt" not in next_turn_context  # file_a is in session.context
-    assert "file_b.txt" not in next_turn_context  # file_b was pruned
-    assert ".teddy/sessions/test-session/01/plan.md" in next_turn_context
-    assert ".teddy/sessions/test-session/01/report.md" in next_turn_context
+    next_resources = (session_dir / "02" / "resources.context").read_text()
+    next_history = (session_dir / "02" / "history.context").read_text()
+    assert "file_a.txt" not in next_resources  # file_a is in session.context
+    assert "file_b.txt" not in next_resources  # file_b was pruned
+    assert ".teddy/sessions/test-session/01/plan.md" in next_history
+    assert ".teddy/sessions/test-session/01/report.md" in next_history
 
 
 def test_pruning_persistence_in_replan_loop(container, tmp_path):
@@ -133,9 +135,10 @@ def test_pruning_persistence_in_replan_loop(container, tmp_path):
     orchestrator.execute(plan_path=str(plan_path))
 
     # Assert
-    next_turn_context = (session_dir / "02" / "turn.context").read_text()
-    assert "file_b.txt" not in next_turn_context  # file_b should still be pruned
-    assert ".teddy/sessions/test-session/01/plan.md" in next_turn_context
+    next_resources = (session_dir / "02" / "resources.context").read_text()
+    next_history = (session_dir / "02" / "history.context").read_text()
+    assert "file_b.txt" not in next_resources  # file_b should still be pruned
+    assert ".teddy/sessions/test-session/01/plan.md" in next_history
 
 
 def test_deduplication_prevents_aggressive_pruning(container, tmp_path):
@@ -175,8 +178,8 @@ def test_deduplication_prevents_aggressive_pruning(container, tmp_path):
     orchestrator = container.resolve(IRunPlanUseCase)
     session_dir, turn_01_dir = setup_session_workspace(tmp_path)
 
-    # Add file_a to turn.context as well (it's already in session.context)
-    (turn_01_dir / "turn.context").write_text(
+    # Add file_a to resources.context as well (it's already in session.context)
+    (turn_01_dir / "resources.context").write_text(
         "file_a.txt\nfile_b.txt", encoding="utf-8"
     )
 
@@ -189,6 +192,6 @@ def test_deduplication_prevents_aggressive_pruning(container, tmp_path):
     orchestrator.execute(plan_path=str(plan_path), require_approval=False)
 
     # Assert
-    next_turn_context = (session_dir / "02" / "turn.context").read_text()
+    next_resources = (session_dir / "02" / "resources.context").read_text()
     # If deduplication works, file_b should NOT be pruned
-    assert "file_b.txt" in next_turn_context
+    assert "file_b.txt" in next_resources

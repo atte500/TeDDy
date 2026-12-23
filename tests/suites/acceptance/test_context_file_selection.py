@@ -55,7 +55,8 @@ def _seed_session_workspace(tmp_path: Path) -> Path:
     (tmp_path / "extra.py").write_text("# Explicit extra\n", encoding="utf-8")
 
     (turn_dir / "meta.yaml").write_text("agent: developer\n", encoding="utf-8")
-    (turn_dir / "turn.context").write_text("turn_only.py\n", encoding="utf-8")
+    (turn_dir / "history.context").write_text("", encoding="utf-8")
+    (turn_dir / "resources.context").write_text("turn_only.py\n", encoding="utf-8")
     (session_root / "session.context").write_text("README.md\n", encoding="utf-8")
     return turn_dir
 

@@ -39,7 +39,8 @@ def test_teddy_context_aggregates_cascading_context(tmp_path, monkeypatch):
     turn_dir.mkdir(parents=True)
 
     (session_dir / "session.context").write_text("file_a.py", encoding="utf-8")
-    (turn_dir / "turn.context").write_text("file_b.py", encoding="utf-8")
+    (turn_dir / "history.context").write_text("", encoding="utf-8")
+    (turn_dir / "resources.context").write_text("file_b.py", encoding="utf-8")
     (turn_dir / "meta.yaml").write_text("turn_id: '01'\n", encoding="utf-8")
 
     monkeypatch.chdir(turn_dir)
@@ -64,7 +65,8 @@ def test_teddy_execute_triggers_turn_transition(tmp_path, monkeypatch, env):
     turn_dir.mkdir(parents=True)
 
     (session_dir / "session.context").write_text("", encoding="utf-8")
-    (turn_dir / "turn.context").write_text("", encoding="utf-8")
+    (turn_dir / "history.context").write_text("", encoding="utf-8")
+    (turn_dir / "resources.context").write_text("", encoding="utf-8")
     (turn_dir / "pathfinder.xml").write_text("prompt_content", encoding="utf-8")
     (turn_dir / "meta.yaml").write_text(
         "turn_id: 'abc'\nagent_name: 'pathfinder'\n", encoding="utf-8"
@@ -96,9 +98,10 @@ Testing turn transition.
     assert result.exit_code == 0
     next_turn_dir = session_dir / "02"
     assert next_turn_dir.is_dir()
-    turn_context_content = (next_turn_dir / "turn.context").read_text(encoding="utf-8")
-    assert "new_file.py" in turn_context_content
-    assert "01/report.md" in turn_context_content
+    resource_content = (next_turn_dir / "resources.context").read_text(encoding="utf-8")
+    history_content = (next_turn_dir / "history.context").read_text(encoding="utf-8")
+    assert "new_file.py" in resource_content
+    assert "01/report.md" in history_content
 
     with open(next_turn_dir / "meta.yaml", "r", encoding="utf-8") as f:
         meta_data = yaml.safe_load(f)

@@ -287,7 +287,9 @@ def test_transition_records_the_exclusion_in_both_manifests(service, mock_deps):
     session_context = ".teddy/sessions/s/session.context"
     mock_deps["repo"].load_meta.return_value = {"turn_id": "01", "agent_name": "pf"}
     mock_deps["repo"].read_context_file.side_effect = lambda path: (
-        {"docs/"} if path.endswith(("turn.context", "session.context")) else set()
+        {"docs/"}
+        if path.endswith(("history.context", "resources.context", "session.context"))
+        else set()
     )
     mock_deps["repo"].to_root_relative.side_effect = lambda turn_dir, filename: (
         f".teddy/sessions/s/01/{filename}"
@@ -304,9 +306,10 @@ def test_transition_records_the_exclusion_in_both_manifests(service, mock_deps):
         for call in mock_deps["fsm"].write_file.call_args_list
     }
     assert written[session_context] == "docs/\n!docs/a.md"
-    assert written[".teddy/sessions/s/02/turn.context"] == (
+    assert written[".teddy/sessions/s/02/history.context"] == (
         ".teddy/sessions/s/01/plan.md\n"
         ".teddy/sessions/s/01/report.md\n"
         "docs/\n"
         "!docs/a.md"
     )
+    assert written[".teddy/sessions/s/02/resources.context"] == "docs/\n!docs/a.md"

@@ -20,13 +20,13 @@ def setup_transition_harness(env, meta_id="abc", context="file_a.py"):
     valid_paths = {
         ".teddy/sessions/feat-x/01/meta.yaml",
         ".teddy/sessions/feat-x/pathfinder.xml",
-        ".teddy/sessions/feat-x/01/turn.context",
+        ".teddy/sessions/feat-x/01/resources.context",
     }
     mock_fs.path_exists.side_effect = lambda p: p in valid_paths
     mock_fs.read_file.side_effect = lambda path: {
         ".teddy/sessions/feat-x/01/meta.yaml": yaml.dump(current_meta),
         ".teddy/sessions/feat-x/pathfinder.xml": current_prompt,
-        ".teddy/sessions/feat-x/01/turn.context": context,
+        ".teddy/sessions/feat-x/01/resources.context": context,
     }.get(path, "")
     return plan_path
 
@@ -66,11 +66,13 @@ def test_transition_to_next_turn_creates_directory_and_linkage(env):
         "02/pathfinder.xml" in c.args[0] for c in mock_fs.write_file.call_args_list
     )
 
-    # Verify report.md is added to context
-    context_call = next(
-        c for c in mock_fs.write_file.call_args_list if "02/turn.context" in c.args[0]
+    # Verify report.md is appended to the next turn's history manifest
+    history_call = next(
+        c
+        for c in mock_fs.write_file.call_args_list
+        if "02/history.context" in c.args[0]
     )
-    assert "01/report.md" in context_call.args[1]
+    assert "01/report.md" in history_call.args[1]
 
 
 def test_transition_to_next_turn_applies_read_side_effects(env):
@@ -105,14 +107,20 @@ def test_transition_to_next_turn_applies_read_side_effects(env):
     service.transition_to_next_turn(plan_path, report)
 
     # Assert
-    context_call = next(
-        c for c in mock_fs.write_file.call_args_list if "02/turn.context" in c.args[0]
+    resource_call = next(
+        c
+        for c in mock_fs.write_file.call_args_list
+        if "02/resources.context" in c.args[0]
     )
-    next_context = context_call.args[1]
+    history_call = next(
+        c
+        for c in mock_fs.write_file.call_args_list
+        if "02/history.context" in c.args[0]
+    )
 
-    assert "file_a.py" in next_context  # Persisted
-    assert "new_file.py" in next_context  # Added
-    assert "01/report.md" in next_context  # Always added
+    assert "file_a.py" in resource_call.args[1]  # Persisted
+    assert "new_file.py" in resource_call.args[1]  # Added
+    assert "01/report.md" in history_call.args[1]  # Always added
 
 
 def test_transition_to_next_turn_appends_plan_and_report_on_validation_failure(env):
@@ -129,15 +137,15 @@ def test_transition_to_next_turn_appends_plan_and_report_on_validation_failure(e
     service.transition_to_next_turn(plan_path, execution_report=None)
 
     # Assert
-    context_call = next(
-        c for c in mock_fs.write_file.call_args_list if "02/turn.context" in c.args[0]
+    history_call = next(
+        c
+        for c in mock_fs.write_file.call_args_list
+        if "02/history.context" in c.args[0]
     )
-    next_context = context_call.args[1]
+    next_history = history_call.args[1]
 
-    assert "01/plan.md" in next_context
-    assert "01/report.md" in next_context
-    assert "01/plan.md" in next_context
-    assert "01/report.md" in next_context
+    assert "01/plan.md" in next_history
+    assert "01/report.md" in next_history
 
 
 def test_transition_to_next_turn_propagates_replan_and_user_request_on_validation_failure(
@@ -161,13 +169,13 @@ def test_transition_to_next_turn_propagates_replan_and_user_request_on_validatio
     valid_paths = {
         ".teddy/sessions/feat-x/01/meta.yaml",
         ".teddy/sessions/feat-x/pathfinder.xml",
-        ".teddy/sessions/feat-x/01/turn.context",
+        ".teddy/sessions/feat-x/01/resources.context",
     }
     mock_fs.path_exists.side_effect = lambda p: p in valid_paths
     mock_fs.read_file.side_effect = lambda path: {
         ".teddy/sessions/feat-x/01/meta.yaml": yaml.dump(current_meta),
         ".teddy/sessions/feat-x/pathfinder.xml": current_prompt,
-        ".teddy/sessions/feat-x/01/turn.context": "existing.py",
+        ".teddy/sessions/feat-x/01/resources.context": "existing.py",
     }.get(path, "")
 
     # Act
@@ -203,13 +211,13 @@ def test_transition_to_next_turn_handles_no_parent_user_request(env):
     valid_paths = {
         ".teddy/sessions/feat-x/01/meta.yaml",
         ".teddy/sessions/feat-x/pathfinder.xml",
-        ".teddy/sessions/feat-x/01/turn.context",
+        ".teddy/sessions/feat-x/01/resources.context",
     }
     mock_fs.path_exists.side_effect = lambda p: p in valid_paths
     mock_fs.read_file.side_effect = lambda path: {
         ".teddy/sessions/feat-x/01/meta.yaml": yaml.dump(current_meta),
         ".teddy/sessions/feat-x/pathfinder.xml": current_prompt,
-        ".teddy/sessions/feat-x/01/turn.context": "existing.py",
+        ".teddy/sessions/feat-x/01/resources.context": "existing.py",
     }.get(path, "")
 
     # Act

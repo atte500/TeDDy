@@ -317,15 +317,15 @@ def test_teddy_non_interactive_auto_pruning_and_physical_removal(
     # Specify the exact validation failure indicator
     turn_01_report.write_text("# Report 1\n- **Overall Status:** Validation Failed")
 
-    # Let's write files that will be in Turn 02 turn.context
+    # Let's write files that will be in Turn 02's split context manifests
     readme = tmp_path / "README.md"
     readme.write_text("Readme contents")
 
-    # Seed the Turn 02 context
-    turn_02_context = turn_02_dir / "turn.context"
-    # It tracks README.md and the failed Turn 01 plan and report
-    turn_02_context.write_text(
-        "README.md\n"
+    # Seed the Turn 02 working set and the failed Turn 01 history records
+    turn_02_resources = turn_02_dir / "resources.context"
+    turn_02_resources.write_text("README.md")
+    turn_02_history = turn_02_dir / "history.context"
+    turn_02_history.write_text(
         ".teddy/sessions/20260515_120000-prune-non-int/01/plan.md\n"
         ".teddy/sessions/20260515_120000-prune-non-int/01/report.md"
     )
@@ -355,15 +355,18 @@ def test_teddy_non_interactive_auto_pruning_and_physical_removal(
     turn_03_dir = session_dir / "03"
     assert turn_03_dir.exists()
 
-    # The next turn's turn.context should be written to disk
-    turn_03_context = turn_03_dir / "turn.context"
-    assert turn_03_context.exists()
-    turn_03_context_content = turn_03_context.read_text()
+    # The next turn's split manifests should be written to disk
+    turn_03_history = turn_03_dir / "history.context"
+    turn_03_resources = turn_03_dir / "resources.context"
+    assert turn_03_history.exists()
+    assert turn_03_resources.exists()
+    history_content = turn_03_history.read_text()
+    resources_content = turn_03_resources.read_text()
 
     # Since Turn 01 failed validation, it must be auto-pruned and physically excluded
-    # from the next turn's turn.context!
-    assert "01/plan.md" not in turn_03_context_content
-    assert "01/report.md" not in turn_03_context_content
+    # from the next turn's history manifest!
+    assert "01/plan.md" not in history_content
+    assert "01/report.md" not in history_content
 
-    # However, README.md (the clean file) should still be in turn.context
-    assert "README.md" in turn_03_context_content
+    # However, README.md (the clean file) should still be in the working set
+    assert "README.md" in resources_content

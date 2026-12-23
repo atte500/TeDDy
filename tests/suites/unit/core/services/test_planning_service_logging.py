@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import yaml
 from teddy_executor.core.services.planning_service import PlanningService
 from teddy_executor.core.ports.outbound import (
@@ -63,18 +65,16 @@ def test_generate_plan_logs_input_and_uses_agent_prompt(env, mock_prompt_manager
     mock_fs = env.get_service(IFileSystemManager)
     turn_dir = "session/01"
 
-    mock_fs.read_file.side_effect = [
-        yaml.dump({"agent_name": "pathfinder", "turn_id": "01"}),  # meta.yaml
-        "<prompt>Pathfinder prompt</prompt>",  # pathfinder.xml
-    ]
+    mock_fs.read_file.side_effect = lambda path: {
+        "meta.yaml": yaml.dump({"agent_name": "pathfinder", "turn_id": "01"}),
+        "pathfinder.xml": "<prompt>Pathfinder prompt</prompt>",
+    }.get(Path(path).name, "")
     mock_fs.path_exists.return_value = True
 
     # Act
     service.generate_plan("Hello", turn_dir)
 
     # Assert
-    from pathlib import Path
-
     # Verify PlanningService delegated message resolution and metadata lookup
     mock_prompt_manager.resolve_message.assert_called_once_with("Hello", Path(turn_dir))
     mock_prompt_manager.resolve_agent_metadata.assert_called_once_with(Path(turn_dir))

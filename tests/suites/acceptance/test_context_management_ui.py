@@ -190,10 +190,13 @@ def _setup_acceptance_session(env, session_dir):
     )
     env.workspace.joinpath("README.md").write_text("Hello")
 
-    env.workspace.joinpath(f"{session_dir}/03/turn.context").write_text(
+    env.workspace.joinpath(f"{session_dir}/03/history.context").write_text(
         f"{session_dir}/01/plan.md\n{session_dir}/01/report.md\n{session_dir}/02/plan.md\n"
         f"{session_dir}/02/report.md\n{session_dir}/03/plan.md\n"
         f"{session_dir}/03/report.md"
+    )
+    env.workspace.joinpath(f"{session_dir}/03/resources.context").write_text(
+        "", encoding="utf-8"
     )
     env.workspace.joinpath(f"{session_dir}/03/meta.yaml").write_text(
         "turn_id: '03'\nagent_name: pf"
@@ -261,7 +264,7 @@ def test_auto_pruning_heuristics_acceptance(env, monkeypatch):
 
 
 def _setup_over_budget_session(env, session_dir, current_plan):
-    """Write a two-turn session whose newest turn context also holds a large copy."""
+    """Write a two-turn session whose newest turn carries history records and a large resource."""
     env.workspace.joinpath(f"{session_dir}/01").mkdir(parents=True)
     env.workspace.joinpath(f"{session_dir}/02").mkdir(parents=True)
 
@@ -286,16 +289,19 @@ def _setup_over_budget_session(env, session_dir, current_plan):
     # target present before the CLI runs.
     env.workspace.joinpath("README.md").write_text("Hello", encoding="utf-8")
 
-    env.workspace.joinpath(f"{session_dir}/02/turn.context").write_text(
+    env.workspace.joinpath(f"{session_dir}/02/history.context").write_text(
         "\n".join(
             [
                 f"{session_dir}/01/plan.md",
                 f"{session_dir}/01/report.md",
                 f"{session_dir}/02/plan.md",
                 f"{session_dir}/02/report.md",
-                "src/huge_module.py",
             ]
         ),
+        encoding="utf-8",
+    )
+    env.workspace.joinpath(f"{session_dir}/02/resources.context").write_text(
+        "src/huge_module.py",
         encoding="utf-8",
     )
     env.workspace.joinpath(f"{session_dir}/02/meta.yaml").write_text(
@@ -303,15 +309,14 @@ def _setup_over_budget_session(env, session_dir, current_plan):
     )
 
 
-def test_global_budget_keeps_a_turn_record_over_a_larger_copy(env, monkeypatch):
-    """An over-budget assembly drops the restorable copy, keeping every record.
+def test_budget_prunes_a_large_resource_while_keeping_history_records(env, monkeypatch):
+    """An over-budget assembly drops the working-set copy, keeping every history record.
 
     The harness pins the token counter to zero, which makes an over-budget
     assembly unreachable, so this case supplies a counter proportional to
-    content length: the large project file then outweighs the records it
-    travels with. The threshold sits above the records' combined weight, so
-    evicting the copy alone brings the assembly under budget and no record is
-    dragged out by the whole-turn fallback.
+    content length: the large project file then outweighs the resource budget.
+    History records live in ``history.context`` and are immune to the budget, so
+    only the oversized resource is evicted under ``resources_context_threshold``.
     """
     env.setup().with_real_filesystem()
     session_dir = ".teddy/sessions/20260511_120000-budget"
