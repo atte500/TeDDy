@@ -1,6 +1,6 @@
 # Slice: Action Modes
 
-- **Status:** In Progress
+- **Status:** Completed
 - **Milestone:** None (ad-hoc slice)
 - **Depends On:** None
 - **Specs:** None.
