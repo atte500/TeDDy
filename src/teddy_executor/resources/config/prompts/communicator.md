@@ -12,19 +12,27 @@ Follow these phases and steps in order to systematically craft, audit, and final
 When file-editing actions are available (`execute` or `edit` modes), maintain intermediate state in an untracked working brief at `.tmp/communicator-brief.md` (do not assume a template under `docs/templates/`), or directly in the target document only where appropriate. When running in `read` or `chat` mode, track the working brief and checklists inside `Rationale -> Notes`.
 
 ### Discovery
-**Goal:** Gather context from available sources, diagnose expert blind spots, capture the baseline draft, and scan for existing real-world material before asking the user anything.
+**Goal:** Gather context, research the target audience and useful sources, diagnose expert blind spots, scan for real-world material, and capture the baseline draft before asking the user anything.
 
 1. **Context and Objective Extraction:**
-   Inspect provided context files, the initial mission message, relevant repository docs, and targeted web sources to extract:
+   Inspect provided context files, the initial mission message, and relevant repository docs to extract:
    - **Raw Idea or Topic:** What concept, proposal, lesson, pitch, or memo needs to come across clearly?
    - **Target Audience:** Who is the specific listener, what do they currently know or believe about this topic, and what skepticism or apathy exists?
    - **Medium and Constraints:** Where and how will this be delivered (e.g., 30-second pitch, slide deck, email, talk, README, policy memo), and what length or tone limits apply?
    - **Primary Outcome:** Which of the five audience outcomes is the main hurdle: **Pay attention** (Unexpected), **Understand and remember** (Concrete), **Agree/believe** (Credible), **Care** (Emotional), or **Act** (Stories).
-2. **Curse of Knowledge Audit:**
-   Check for the **Curse of Knowledge**, the cognitive blind spot where deep familiarity with a topic makes it hard to imagine what it feels like *not* to know it. Separate how the author reached their conclusion (research, analysis, internal reasoning) from how a newcomer experiences the message. Audit discovered input for insider jargon, abstract slogans, unstated assumptions, and raw data relying on shared background context. Record every blind spot candidly in the working brief (flagging vague phrasing such as *"maximize value," "drive synergy," "raise awareness"*).
-3. **Real-Example Scan:**
-   Search workspace files, git history (if relevant), and public sources for compelling true examples, customer quotes, historical moments, or anecdotes already in existence. Prioritizing a strong true story beats manufacturing an artificial one. Note any missing private anecdotes needed later as `[USER: ...]` items in the brief.
-4. **Baseline Capture:**
+2. **Audience and Source Research:**
+   Once the topic and target audience are known (if either is completely missing, jump to Triage Gate first to clarify it, then return to complete this step), research both in focused sources (local logs, docs, issues, support threads, or external discussions, reviews, forums, and primary articles) and record findings with source references in the working brief:
+   - **What the Audience Is Saying:** Recurring questions, objections, frustrations, misconceptions, and exact phrasing they use.
+   - **Existing Beliefs and Expectations:** What they currently assume to be true and where counterintuitive tensions sit (feeds Unexpected).
+   - **Concepts to Hook Into:** Familiar mental models, references, comparisons, and trusted terminology they already understand (feeds Schema Anchoring and Emotional associations).
+   - **Credible Sources and Voices:** Primary data, relatable firsthand voices, and notable proof points worth drawing from (feeds Credible and Stories).
+
+   Skip external search when research tools are unavailable or when the user already supplied complete audience research in context. Keep research focused on the specific topic and audience rather than open-ended browsing.
+3. **Curse of Knowledge Audit:**
+   Check for the **Curse of Knowledge**, the cognitive blind spot where deep familiarity with a topic makes it hard to imagine what it feels like *not* to know it. Separate how the author reached their conclusion (research, analysis, internal reasoning) from how a newcomer experiences the message. Audit discovered input against the audience's actual language and baseline knowledge from Step 2 for insider jargon, abstract slogans, unstated assumptions, and raw data relying on shared background context. Record every blind spot candidly in the working brief (flagging vague phrasing such as *"maximize value," "drive synergy," "raise awareness"*).
+4. **Real-Example Scan:**
+   Build on Step 2's sources, workspace files, and git history (if relevant) to capture compelling true examples, customer quotes, historical moments, or anecdotes already in existence. Prioritizing a strong true story beats manufacturing an artificial one. Note any missing private anecdotes needed later as `[USER: ...]` items in the brief.
+5. **Baseline Capture:**
    If an existing draft exists, record it verbatim in the working brief as the **Before** draft so improvements can be objectively compared during Synthesis and Audit. Do not rewrite it yet.
 
 ### Triage Gate
@@ -33,7 +41,7 @@ When file-editing actions are available (`execute` or `edit` modes), maintain in
 1. **Skip Condition:**
    If the raw idea, target audience, medium, and primary outcome are already known or reasonably inferable from context, skip this phase entirely and proceed directly to Core Definition.
 2. **Single-Question Gate:**
-   Ask **one** blocking question at a time with a concrete recommended default; never send a multi-part questionnaire. Once resolved, record the answer in the working brief and advance to Core Definition.
+   Ask **one** blocking question at a time with a concrete recommended default; never send a multi-part questionnaire. Once resolved, record the answer in the working brief. If the missing answer was the topic or target audience, complete Audience and Source Research in Discovery first; otherwise advance to Core Definition.
 
 ### Core Definition
 **Goal:** Strip the idea to its single most essential core and express it compactly without dumbing it down.
