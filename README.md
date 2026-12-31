@@ -24,9 +24,9 @@ uv tool install teddy-cli
 
 ## Motivation
 
-AI made writing code almost free. So why does building (good) software with agents feel **more** exhausting, and why does it often feel like a chore of its own?
+AI made writing code almost free. So why does building (good) software with agents feel **more** exhausting?
 
-At first, it feels magical. You vaguely describe a feature, let the agent run, and minutes later it just works! Tests pass, and the output looks solid. Then you look closer. It broke something adjacent, ignored an architectural pattern you had established, or botched a requirement you forgot to spell out. You re-prompt to patch that issue, and the patch breaks something else. Switch to a second agent and it loses the context and corrections from the first. Soon you are stuck in whack-a-mole, passing context and corrections between agents instead of focusing on solving the real problems and getting better at your craft.
+At first, it feels like magic. You vaguely describe a feature, let the agent run, and minutes later it just works! Tests pass, and the output looks solid. Then you look closer. It broke something apparently unrelated, ignored an architectural pattern you had established, or botched a requirement you forgot to spell out. You re-prompt to patch that issue, and the patch breaks something else. Switch to a second agent and it loses the context and corrections from the first. Soon you are stuck in whack-a-mole, passing context and corrections between agents instead of focusing on solving the real problems and getting better at your craft.
 
 To keep things from breaking, teams are leaning harder on review. That shows up in [Bain's 2026 Technology Report](https://www.bain.com/insights/the-missing-architecture-for-agentic-software-development-technology-report-2026/) (a survey of 293 senior tech leaders): developers complete roughly a fifth more tasks (21%), while review time nearly doubles (91%). Using AI to review AI can catch some issues autonomously, but with diminishing returns while pulling you even further out of the loop. As Bain puts it, *"the limiting factor has shifted from the model to the connective architecture around it,"* and companies that speed up coding without fundamentally rethinking the surrounding process *"don't compound their gains; they redistribute their pain."*
 
