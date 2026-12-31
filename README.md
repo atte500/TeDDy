@@ -56,7 +56,7 @@ This mirrors Brooks' most forward-looking idea in [*No Silver Bullet*](https://w
 TeDDy is designed to work as that kind of expert system. It ships with opinionated defaults distilled from established software engineering practices, and it is built so you can fold your own domain expertise into your repo's rules, prompts, templates, and checks, strengthening the system around your agents alongside you. That treats the software development life cycle as a continuously improved product (another core takeaway from [Bain's report](https://www.bain.com/insights/the-missing-architecture-for-agentic-software-development-technology-report-2026/)). TeDDy is built as a community project: any improvements shared back upstream make the defaults better for everyone else too. As Brooks put it in *No Silver Bullet* (echoing Euclid): *"There is no royal road, but there is a road."*
 
 > [!NOTE]
-> **TeDDy is built with TeDDy.** Browse the codebase itself to see how a project built this way is structured, starting with [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) (and [`docs/project/PROJECT.md`](docs/project/PROJECT.md) for what is still planned).
+> **TeDDy is built with TeDDy.** Browse the codebase itself to see how a project built this way is structured, starting with [`docs/architecture/ARCHITECTURE.md`](https://github.com/atte500/teddy/blob/main/docs/architecture/ARCHITECTURE.md) (and [`docs/project/PROJECT.md`](https://github.com/atte500/teddy/blob/main/docs/project/PROJECT.md) for what is still planned).
 
 ---
 
@@ -78,9 +78,9 @@ At the heart of TeDDy is iterative, incremental software engineering applied to 
   <img src="https://raw.githubusercontent.com/atte500/teddy/main/assets/matrix.png" alt="Workflow Matrix" width="100%" />
 </p>
 
-### How the Components Fit Together
+### Agents & Templates
 
-Rather than forcing a rigid linear pipeline, TeDDy splits the SDLC into two kinds of plain-text building blocks: **templates** (analogous to data structures holding state and decisions) and **agents** (each with a workflow, analogous to algorithms operating on those data structures):
+Rather than forcing a rigid linear pipeline, TeDDy's SDLC is composed of two kinds of modular building blocks: **templates** (analogous to data structures holding state and decisions) and **agents** (each with a designated workflow, analogous to algorithms operating on those data structures):
 
 | Agent                                                                                                                  | Relevant Templates                                                                                                                                                                                                                                           | What it does                                                                                                                                  |
 | :--------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- |
