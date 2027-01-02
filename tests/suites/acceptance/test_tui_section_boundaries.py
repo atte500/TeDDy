@@ -1,7 +1,8 @@
 """Acceptance coverage for boundary-aware section navigation.
 
-Alt+Down walks the sections the tree actually built, so the context subsections
-are reachable, and the walk stops at both ends instead of wrapping: the tree
+Alt+Down walks the sections the tree currently shows, so the Context root's
+subsections are reachable once it is expanded while a collapsed group's children
+are skipped, and the walk stops at both ends instead of wrapping: the tree
 scrolls to its last row at the bottom and back to its first row at the top.
 """
 
@@ -59,7 +60,8 @@ async def test_alt_down_visits_every_context_group_before_the_plan(mock_env, moc
 
     async with driver.interaction() as pilot:
         context_root = driver.find_node(pilot, lambda data: data == CONTEXT_ROOT)
-        assert context_root.is_expanded is False
+        context_root.expand()
+        await pilot.pause()
 
         visited = [driver.cursor_data(pilot)]
         for _ in range(len(SECTION_WALK) - 1):
@@ -67,7 +69,6 @@ async def test_alt_down_visits_every_context_group_before_the_plan(mock_env, moc
             visited.append(driver.cursor_data(pilot))
 
         assert visited == SECTION_WALK
-        assert context_root.is_expanded is True
 
 
 @pytest.mark.anyio

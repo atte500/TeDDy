@@ -558,6 +558,17 @@ async def handle_list_view_selected(
 
     action, key, val = node.data, item.data.get("key"), item.data.get("val")
     from teddy_executor.core.domain.models.plan import ActionData
+    from teddy_executor.adapters.inbound.textual_plan_reviewer_logic import (
+        is_persona_leaf,
+    )
+
+    if is_persona_leaf(node.data) and key == "Agent":
+        from teddy_executor.adapters.inbound.textual_plan_reviewer_previews import (
+            _open_agent_selector,
+        )
+
+        _open_agent_selector(app)
+        return
 
     if not isinstance(action, ActionData) or action.executed:
         return

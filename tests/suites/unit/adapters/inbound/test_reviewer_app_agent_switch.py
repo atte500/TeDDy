@@ -330,3 +330,22 @@ async def test_switch_updates_the_system_node_persona_leaf(env, tmp_path):
 
     assert "Developer" in label
     assert "Pathfinder" not in label
+
+
+@pytest.mark.anyio
+async def test_selecting_the_agent_field_in_the_right_pane_opens_the_picker(
+    env, tmp_path
+):
+    """Pressing the Agent field in the right pane opens the same persona picker."""
+    driver = _driver(env, tmp_path)
+
+    async with driver.interaction() as pilot:
+        await driver.park_cursor(pilot, _is_persona_leaf)
+        await pilot.press("tab")
+        await pilot.pause()
+        await pilot.press("enter")
+        await pilot.pause()
+        await pilot.pause()
+
+        assert isinstance(pilot.app.screen, AgentSelectScreen)
+        assert pilot.app.screen.current == "Pathfinder"

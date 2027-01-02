@@ -701,8 +701,9 @@ class ContextService(IGetContextUseCase):
 
         parts = [f"\n## {heading}"]
         attachments: List[ImageAttachment] = []
-        for path in paths:
-            parts.append("\n---")
+        for index, path in enumerate(paths):
+            if index > 0:
+                parts.append("\n---")
             if is_url(path):
                 parts.append(f"### [{path}]({path})")
             else:

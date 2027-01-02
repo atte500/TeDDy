@@ -71,6 +71,21 @@ def _section_index(sections: list[Any], node: Any) -> int:
     return -1
 
 
+def _is_visible(node: Any) -> bool:
+    """Whether ``node`` is shown: every ancestor up to the root is expanded."""
+    ancestor = node.parent
+    while ancestor is not None:
+        if not ancestor.is_expanded:
+            return False
+        ancestor = ancestor.parent
+    return True
+
+
+def _visible_sections(tree: Any) -> list[Any]:
+    """Section nodes a jump may land on, skipping children of collapsed nodes."""
+    return [node for node in section_sequence(tree) if _is_visible(node)]
+
+
 class ReviewerApp(App):
     """
     The Textual application for reviewing and modifying plans.
@@ -341,7 +356,7 @@ class ReviewerApp(App):
         plan back to the top of the panel.
         """
         tree = self.query_one(ActionTree)
-        sections = section_sequence(tree)
+        sections = _visible_sections(tree)
         cursor = tree.cursor_node
         current = containing_section(cursor) if cursor is not None else None
         index = _section_index(sections, current) if current is not None else -1
@@ -360,7 +375,7 @@ class ReviewerApp(App):
         governs it, so one press never skips past its own group.
         """
         tree = self.query_one(ActionTree)
-        sections = section_sequence(tree)
+        sections = _visible_sections(tree)
         cursor = tree.cursor_node
         current = containing_section(cursor) if cursor is not None else None
         index = _section_index(sections, current) if current is not None else -1

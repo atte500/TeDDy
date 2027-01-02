@@ -357,7 +357,12 @@ class SessionOrchestrator(IRunPlanUseCase):
             # harvesting. prune() previously lived only in the fallback-only
             # re-gather helper, so the primary path (planning-gathered context)
             # was never pruned and resources.context grew unbounded.
-            if is_session and project_context is not None and self._pruning_service:
+            if (
+                is_session
+                and project_context is not None
+                and self._pruning_service
+                and not plan.is_communication_turn()
+            ):
                 status = plan.metadata.get("Status") if plan else None
                 project_context = self._pruning_service.prune(
                     project_context, current_status=status

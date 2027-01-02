@@ -1018,6 +1018,22 @@ def test_a_path_listed_in_both_scopes_renders_only_under_session_resources(
     assert session_resources.count(f"### [{SESSION_DOCUMENT}]") == 1
 
 
+def test_session_resources_heading_is_not_followed_by_a_horizontal_rule(
+    service: IGetContextUseCase,
+    mock_fs,
+    mock_tree_gen,
+    mock_inspector,
+):
+    """The first file follows the heading directly; no leading ``---`` separator."""
+    scenario = split_context_scenario(session=[SESSION_DOCUMENT])
+    result = _render_session_payload(
+        service, mock_fs, mock_tree_gen, mock_inspector, scenario
+    )
+
+    after_heading = result.content.split("## Session Resources", 1)[1]
+    assert after_heading.startswith("\n### [")
+
+
 @pytest.mark.parametrize(
     "scenario",
     [

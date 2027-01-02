@@ -149,6 +149,7 @@ def test_session_orchestrator_passes_status_to_pruning_service(  # noqa: PLR0913
     mock_plan = register_mock(container, Plan)
     mock_plan.metadata = {"Status": "SUCCESS 🟢"}
     mock_plan.is_session = True
+    mock_plan.is_communication_turn.return_value = False
 
     # Setup execution mocks
     mock_plan_parser.parse.return_value = mock_plan
@@ -165,6 +166,37 @@ def test_session_orchestrator_passes_status_to_pruning_service(  # noqa: PLR0913
     orchestrator._pruning_service.prune.assert_called_once_with(
         ANY, current_status="SUCCESS 🟢"
     )
+
+
+def test_session_orchestrator_skips_pruning_on_a_communication_turn(  # noqa: PLR0913
+    orchestrator,
+    mock_run_plan,
+    mock_fs,
+    mock_plan_parser,
+    mock_plan_validator,
+    container,
+):
+    """A message turn prunes nothing: the reviewer is never shown, so the user cannot prevent it."""
+    from teddy_executor.core.domain.models import Plan
+
+    mock_plan = register_mock(container, Plan)
+    mock_plan.metadata = {"Status": "SUCCESS 🟢"}
+    mock_plan.is_session = True
+    mock_plan.is_communication_turn.return_value = True
+
+    mock_plan_parser.parse.return_value = mock_plan
+    mock_plan_validator.validate.return_value = []
+    mock_fs.path_exists.return_value = True
+    orchestrator._context_service.get_context.return_value = MagicMock()
+
+    report = MagicMock()
+    report.action_logs = []
+    report.run_summary.status = RunStatus.SUCCESS
+    mock_run_plan.execute.return_value = report
+
+    orchestrator.execute(plan_path="path/to/01/plan.md", require_approval=True)
+
+    orchestrator._pruning_service.prune.assert_not_called()
 
 
 def test_execute_overrides_plan_agent_with_canonical_context_persona(  # noqa: PLR0913
@@ -279,6 +311,7 @@ def test_session_orchestrator_resolves_context_when_non_interactive(
     mock_plan = MagicMock(spec=Plan)
     mock_plan.metadata = {"Status": "SUCCESS 🟢"}
     mock_plan.is_session = True
+    mock_plan.is_communication_turn.return_value = False
 
     # Setup execution mocks
     mock_plan_parser.parse.return_value = mock_plan

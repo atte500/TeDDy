@@ -91,7 +91,9 @@ def test_execute_prunes_deleted_files_heuristic(
         header="", content="", items=items
     )
 
-    orchestrator._plan_parser.parse.return_value = MagicMock()
+    parsed_plan = MagicMock()
+    parsed_plan.is_communication_turn.return_value = False
+    orchestrator._plan_parser.parse.return_value = parsed_plan
     orchestrator._plan_validator.validate.return_value = []
 
     # Act
@@ -140,7 +142,9 @@ def test_execute_prunes_global_budget_heuristic(orchestrator, mock_context_servi
     mock_context_service.get_context.return_value = ProjectContext(
         items=items, header="", content=""
     )
-    orchestrator._plan_parser.parse.return_value = MagicMock()
+    parsed_plan = MagicMock()
+    parsed_plan.is_communication_turn.return_value = False
+    orchestrator._plan_parser.parse.return_value = parsed_plan
     orchestrator._plan_validator.validate.return_value = []
 
     # Act
@@ -196,7 +200,9 @@ def test_execute_prunes_validation_failure_heuristic(
 
     orchestrator._file_system_manager.read_file.side_effect = mock_read
 
-    orchestrator._plan_parser.parse.return_value = MagicMock()
+    parsed_plan = MagicMock()
+    parsed_plan.is_communication_turn.return_value = False
+    orchestrator._plan_parser.parse.return_value = parsed_plan
     orchestrator._plan_validator.validate.return_value = []
 
     # Act

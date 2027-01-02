@@ -187,3 +187,23 @@ async def test_containing_section_finds_nothing_above_the_invisible_root(
 
     async with driver.interaction() as pilot:
         assert containing_section(driver.tree(pilot).root) is None
+
+
+@pytest.mark.anyio
+async def test_jump_keys_skip_children_of_a_collapsed_context_node(mock_env, mock_fs):
+    driver = _driver(mock_env, mock_fs, "populated")
+
+    async with driver.interaction() as pilot:
+        tree = driver.tree(pilot)
+        assert tree.cursor_node.data == CONTEXT_ROOT
+        assert tree.cursor_node.is_expanded is False
+
+        await pilot.press("alt+down")
+        await pilot.pause()
+
+        assert tree.cursor_node.data == RATIONALE_ROOT
+
+        await pilot.press("alt+up")
+        await pilot.pause()
+
+        assert tree.cursor_node.data == CONTEXT_ROOT
