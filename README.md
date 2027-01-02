@@ -308,6 +308,16 @@ teddy context -c "review.context"
 
 ## Advanced Usage
 
+### Utility Agents
+
+Beyond the core software delivery lifecycle agents, TeDDy ships three standalone personas invoked with `-a <name>` for tactical work, communication, and research:
+
+| Agent                                                                                                                    | Relevant Templates                                                                                                                 | What it does                                                                                                                                            |
+| :----------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [**Assistant**](https://github.com/atte500/teddy/blob/main/src/teddy_executor/resources/config/prompts/assistant.md)       | None                                                                                                                               | Executes tactical chores, one-off scripts, document updates, and simple file edits via a fast iterative loop. Default agent in `--pipeline` mode.       |
+| [**Communicator**](https://github.com/atte500/teddy/blob/main/src/teddy_executor/resources/config/prompts/communicator.md) | [`communication-brief.md`](https://github.com/atte500/teddy/blob/main/src/teddy_executor/resources/templates/communication-brief.md) | Shapes raw ideas into clear, action-driving messages by researching the audience, drafting iteratively from the opening lead, and pruning clutter.        |
+| [**Researcher**](https://github.com/atte500/teddy/blob/main/src/teddy_executor/resources/config/prompts/researcher.md)     | [`research-brief.md`](https://github.com/atte500/teddy/blob/main/src/teddy_executor/resources/templates/research-brief.md)           | Produces evidence-graded answers by verifying primary sources, testing competing hypotheses, hunting for disconfirming evidence, and tracking dead ends. |
+
 ### Workspace Layout
 
 On first run, TeDDy creates a `.teddy/` directory (ignored by Git by default) in your project root holding your configuration (`config.yaml`), agent prompts (`.teddy/prompts/`), and session history. To reset any of those files to their bundled defaults, use the `teddy init` subcommands (`teddy init prompts`, `teddy init config`, or `teddy init templates`; bare `teddy init` will not overwrite existing files). See [Command Reference](#command-reference).
