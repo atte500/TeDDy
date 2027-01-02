@@ -28,10 +28,12 @@ def setup_teddy_dir(temp_dir: str) -> None:
     prompt_files = [
         "architect.md",
         "assistant.md",
+        "communicator.md",
         "debugger.md",
         "developer.md",
         "pathfinder.md",
         "prototyper.md",
+        "researcher.md",
     ]
     for fname in prompt_files:
         (prompts_path / fname).write_text("<!-- existing prompt -->", encoding="utf-8")
@@ -76,7 +78,7 @@ class TestInitCliRegression:
                 result = runner.invoke(app, ["init", "prompts"])
                 assert result.exit_code == 0, f"Non-zero exit: {result.stderr}"
                 # The subcommand output should contain "Prompts overwritten"
-                assert "Prompts overwritten (6 files modified)." in result.stdout
+                assert "Prompts overwritten (8 files modified)." in result.stdout
                 # There should be no "Prompts: unchanged." (either from callback summary
                 # or the subcommand). The callback should skip when subcommand active.
                 assert "Prompts: unchanged." not in result.stdout, (

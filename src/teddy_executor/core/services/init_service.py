@@ -45,6 +45,8 @@ _CREATE_ONLY_CONFIG_FILES = frozenset({".env"})
 _TEMPLATE_FILES = [
     "specification-document.md",
     "case-file.md",
+    "communication-brief.md",
+    "research-brief.md",
     "vertical-slice.md",
     "milestone.md",
     "component-design.md",
@@ -62,10 +64,12 @@ _TEMPLATE_FILES = [
 _PROMPT_FILES = [
     "architect.md",
     "assistant.md",
+    "communicator.md",
     "debugger.md",
     "developer.md",
     "pathfinder.md",
     "prototyper.md",
+    "researcher.md",
 ]
 
 

@@ -67,6 +67,8 @@ Before creating or modifying any documentation artifact, agents MUST read the co
 | `vertical-slice.md`         | Vertical slice definitions                                            |
 | `component-design.md`       | Component design documents (ports and contracts)                      |
 | `case-file.md`              | Debugger case files                                                   |
+| `communication-brief.md`    | Communicator working briefs                                           |
+| `research-brief.md`         | Researcher investigation briefs                                       |
 | `PROJECT.md`                | This project dashboard                                                |
 | `ARCHITECTURE.md`           | System architecture document                                          |
 | `tooling.md`                | Project tooling (command runner contract, `scripts/`, and probing)    |

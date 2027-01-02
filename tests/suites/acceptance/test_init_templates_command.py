@@ -17,6 +17,8 @@ from tests.harness.drivers.cli_adapter import CliTestAdapter
 EXPECTED_TEMPLATES = [
     "specification-document.md",
     "case-file.md",
+    "communication-brief.md",
+    "research-brief.md",
     "vertical-slice.md",
     "milestone.md",
     "component-design.md",

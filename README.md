@@ -62,7 +62,7 @@ TeDDy is designed to work as that kind of expert system. It ships with opinionat
 
 ## Core Principles
 
-1. **Markdown as the interface.** Inspired by [Obsidian](https://obsidian.md/), plain Markdown documents mediate the entire workflow, from short-lived turn-by-turn responses and tool calls to long-lived specs, architecture contracts, and milestones. You read, edit, and diff them in your own editor instead of trapping decisions inside a chat thread.
+1. **Markdown as the interface.** Inspired by [Obsidian](https://obsidian.md/), plain Markdown documents mediate the entire workflow, from short-lived turn-by-turn responses and tool calls to long-lived specs, architecture contracts, and milestones. You read, edit, and diff them in your own editor instead of trapping decisions inside an ephemeral chat.
 2. **Local-first ownership.** Inspired by the [UNIX philosophy](https://en.wikipedia.org/wiki/Unix_philosophy) of small, sharp tools, TeDDy runs inside your existing repository with no cloud dependencies, proprietary databases, or telemetry. Instead of reinventing the wheel or pulling you into an isolated environment designed for vendor lock-in, it works alongside the tools you already use, like your terminal, editor, and Git.
 3. **Simple interface, deep control.** Inspired by [Git](https://git-scm.com/)'s split between high-level commands and low-level building blocks, TeDDy lets you drive your workflow at the level of abstraction you need: simple defaults to get started quickly, with deep customization down to individual prompts, templates, and plain-text turn records when you want it.
 

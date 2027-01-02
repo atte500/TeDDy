@@ -5,15 +5,17 @@ from importlib import resources
 PROMPT_FILES = [
     "architect.md",
     "assistant.md",
+    "communicator.md",
     "debugger.md",
     "developer.md",
     "pathfinder.md",
     "prototyper.md",
+    "researcher.md",
 ]
 
 
 def test_bundled_prompt_files_exist_at_config_prompts():
-    """Verify all 6 bundled Markdown prompts live under resources/config/prompts/."""
+    """Verify all 8 bundled Markdown prompts live under resources/config/prompts/."""
     prompt_pkg = resources.files("teddy_executor.resources.config.prompts")
     for fname in PROMPT_FILES:
         target = prompt_pkg.joinpath(fname)

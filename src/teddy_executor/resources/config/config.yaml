@@ -93,6 +93,8 @@ agents:
 #     model: "provider/model-name"
   assistant:
 #     model: "provider/model-name"
+  communicator:
+#     model: "provider/model-name"
   debugger:
 #     model: "provider/model-name"
   developer:
@@ -100,4 +102,6 @@ agents:
   pathfinder:
 #     model: "provider/model-name"
   prototyper:
+#     model: "provider/model-name"
+  researcher:
 #     model: "provider/model-name"

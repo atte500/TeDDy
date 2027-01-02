@@ -82,10 +82,12 @@ def test_init_service_default_path_resolution(mock_fs):
 PROMPT_FILES = [
     "architect.md",
     "assistant.md",
+    "communicator.md",
     "debugger.md",
     "developer.md",
     "pathfinder.md",
     "prototyper.md",
+    "researcher.md",
 ]
 
 
@@ -108,10 +110,12 @@ def test_ensure_initialized_copies_prompts_to_teddy(service, mock_fs):
             "/mock/config/init.context": "mock context",
             "/mock/config/prompts/architect.md": "architect prompt",
             "/mock/config/prompts/assistant.md": "assistant prompt",
+            "/mock/config/prompts/communicator.md": "communicator prompt",
             "/mock/config/prompts/debugger.md": "debugger prompt",
             "/mock/config/prompts/developer.md": "developer prompt",
             "/mock/config/prompts/pathfinder.md": "pathfinder prompt",
             "/mock/config/prompts/prototyper.md": "prototyper prompt",
+            "/mock/config/prompts/researcher.md": "researcher prompt",
         }.get(p, "")
 
     mock_fs.read_file.side_effect = mock_read
@@ -158,13 +162,13 @@ def test_ensure_initialized_returns_summary_when_files_missing(service, mock_fs)
     mock_fs.read_file.return_value = "mock content"
 
     result = service.ensure_initialized()
-    assert result == "Config: updated (4 files). Prompts: updated (6 files)."
+    assert result == "Config: updated (4 files). Prompts: updated (8 files)."
 
 
 def test_ensure_prompts_initialized_overwrite_true(service, mock_fs):
-    """All prompts exist with stale content, overwrite=True → rewrites all 6.
+    """All prompts exist with stale content, overwrite=True → rewrites all 8.
 
-    Every on-disk prompt differs from its bundled default, so all six count as
+    Every on-disk prompt differs from its bundled default, so all eight count as
     changed.
     """
     mock_fs.path_exists.return_value = True
@@ -173,8 +177,8 @@ def test_ensure_prompts_initialized_overwrite_true(service, mock_fs):
     )
 
     result = service.ensure_prompts_initialized(overwrite=True)
-    assert mock_fs.write_file.call_count == 6
-    assert result == "Prompts overwritten (6 files modified)."
+    assert mock_fs.write_file.call_count == 8
+    assert result == "Prompts overwritten (8 files modified)."
 
 
 def test_ensure_prompts_initialized_overwrite_skips_unchanged_prompts(service, mock_fs):
@@ -241,7 +245,7 @@ def test_ensure_prompts_initialized_overwrite_false(service, mock_fs):
 
 
 def test_ensure_prompts_initialized_missing_prompts_non_overwrite(service, mock_fs):
-    """No prompts exist, overwrite=False → write 6, returns "Prompts updated (6 files)." """
+    """No prompts exist, overwrite=False → write 8, returns "Prompts updated (8 files)." """
 
     def mock_exists(p):
         if p.startswith("/mock/config"):
@@ -252,8 +256,8 @@ def test_ensure_prompts_initialized_missing_prompts_non_overwrite(service, mock_
     mock_fs.read_file.return_value = "mock content"
 
     result = service.ensure_prompts_initialized(overwrite=False)
-    assert mock_fs.write_file.call_count == 6
-    assert result == "Prompts updated (6 files)."
+    assert mock_fs.write_file.call_count == 8
+    assert result == "Prompts updated (8 files)."
 
 
 # ── Stem-identity copy: a stale .xml is replaced by the new .md ───────────────
@@ -463,7 +467,7 @@ def test_ensure_config_initialized_overwrite_skips_unchanged_files(service, mock
 
 
 def test_init_templates_copies_all_when_missing(templates_service, mock_fs):
-    """No docs/templates/ exists, overwrite=False → creates dir and writes all 10 templates."""
+    """No docs/templates/ exists, overwrite=False → creates dir and writes all 12 templates."""
 
     def mock_exists(p: str) -> bool:
         # Bundled templates exist; docs/templates/ does not.
@@ -479,8 +483,8 @@ def test_init_templates_copies_all_when_missing(templates_service, mock_fs):
         mock_fs.write_file.assert_any_call(
             f"docs/templates/{fname}", f"content::/mock/templates/{fname}"
         )
-    assert mock_fs.write_file.call_count == 10
-    assert result == "updated (10 files)"
+    assert mock_fs.write_file.call_count == len(_TEMPLATE_FILES)
+    assert result == f"updated ({len(_TEMPLATE_FILES)} files)"
 
 
 def test_init_templates_partial_population_non_destructive(templates_service, mock_fs):
