@@ -116,7 +116,7 @@ TeDDy still uses specs, but only for permanent system rules (formats, protocols,
 
 Skill files work best as reusable instructions for recurring tasks. Using them to coordinate every micro and macro step of an entire software delivery lifecycle quickly becomes unmanageable. Even more cohesive skill packs (like the community-authored [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills), Matt Pocock's [skills](https://github.com/mattpocock/skills), or the [BMad Method](https://github.com/bmad-code-org/BMAD-METHOD)) run into a second constraint: their instructions sit on top of the host tool's base prompt, where they can conflict with your own rules and change behavior unexpectedly under upstream updates.
 
-TeDDy's agents are instead designed to have coherent, interacting workflows directly embedded at the system prompt level, giving you full control. For recurring tasks outside the main SDLC, we recommend using skill files alongside TeDDy by passing them as context with `-c`. You can also [use TeDDy's prompts and templates inside other coding harnesses](#alternative-workflows), keeping those inconsistencies and trade-offs in mind.
+TeDDy separates process from state instead of burying both in ad-hoc instructions. Its agents embed coherent, interacting workflows directly at the system prompt level, while shared templates act as persistent Markdown data structures holding plans, contracts, and working state across turns. For recurring tasks outside the main SDLC, we recommend using skill files alongside TeDDy by passing them as context with `-c`. You can also [use TeDDy's prompts and templates inside other coding harnesses](#alternative-workflows), keeping those inconsistencies and trade-offs in mind.
 
 </details>
 
