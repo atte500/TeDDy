@@ -32,7 +32,7 @@ Dependency contracts this component requires injected:
 - **`PortName`**: Signature and operations consumed.
 
 ## Data Contracts
-Specify boundary contracts in full: data transfer objects (fields, types, constraints) and custom domain or boundary exceptions (inheriting from the project root base exception rather than bare `Exception` or generic built-in types). Model discrete states and constrained values as enumerations, unions, or value objects rather than boolean flags or raw primitives:
+Specify boundary contracts in full: data transfer objects (fields, types, constraints) and custom domain or boundary exceptions (inheriting from the project root base exception rather than bare `Exception` or generic built-in types). Model closed discrete states, mutually exclusive flags, and fixed domain taxonomies as typed enumerations, unions, or value objects on the contract fields and signatures themselves rather than boolean flags or raw primitives. Keep open or extensible data-driven identifiers, such as content IDs, hook names, or tokens, as validated strings, and avoid positional integer enums across persistence or wire boundaries where reordering silently corrupts data:
 - **`DtoOrPayloadName`**: Structure, fields, types, and constraints.
 - **`DomainErrorName`**: Specific error type, payload attributes, and base class hierarchy (inheriting from the project root base exception).
 
