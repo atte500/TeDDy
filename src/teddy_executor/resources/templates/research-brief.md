@@ -17,7 +17,7 @@ Compute Confidence strictly from observable brief state, never intuition:
 Exact question under investigation and the decision it informs.
 
 ## Answer
-Bottom-line answer written in plain top-down prose, leading with the main verdict followed by grouped supporting reasons, updated in place as evidence evolves.
+Bottom-line answer written in plain top-down prose using Minto Pyramid structure: lead with the main verdict, followed by logically grouped supporting reasons and the evidence backing each group. Update it in place as evidence evolves.
 
 ## Scope
 Boundaries, fixed framing premises, and explicit exclusions for this investigation.

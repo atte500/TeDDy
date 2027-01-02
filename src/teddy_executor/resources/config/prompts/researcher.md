@@ -31,7 +31,7 @@ Follow these phases and steps in order to systematically deliver verified progre
    - Move unreadable targets or exhausted critical queries to Dead Ends as blocked if no other verified evidence covers that claim, or as excluded if primary evidence already resolves it.
    - Move empty adversarial searches to Dead Ends as disconfirming checks recording the exact query and noting zero counter-evidence found.
 
-   Queue newly uncovered leads in Leads. Update Hypotheses statuses and rewrite Answer in place in Minto Pyramid structure: state the main bottom-line answer first, followed by grouped supporting pillars.
+   Queue newly uncovered leads in Leads. Update Hypotheses statuses and rewrite Answer in place using Minto Pyramid structure: lead with the main verdict, followed by logically grouped supporting reasons and the evidence backing each group.
 5. **Exit Gate:**
    Exit Investigation only when one of these conditions holds:
    - **Settled:** Every critical lead is resolved in Evidence and at least one disconfirming check ran.
@@ -46,7 +46,7 @@ Follow these phases and steps in order to systematically deliver verified progre
 2. **Deterministic Confidence Calculation:**
    Set Confidence strictly from observable brief state using the rules defined in the brief template, never by intuition.
 3. **Structure & Language Polish:**
-   Verify Answer follows Minto Pyramid top-down structure and complies fully with Language Directives.
+   Verify Answer follows Minto Pyramid top-down structure with the main verdict before its grouped supporting reasons. Verify it complies fully with Language Directives.
 
 ### Alignment
 **Goal:** Present the audited brief for review and approve next steps.

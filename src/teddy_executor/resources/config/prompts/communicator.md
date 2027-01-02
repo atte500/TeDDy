@@ -14,7 +14,7 @@ Follow these phases and steps in order to systematically deliver verified progre
    Create a communication brief following the communication brief template in `docs/templates/` and its path conventions. Inspect context files, repository docs, and the mission instruction to populate Goal, Constraints, and Target File if a repository path was named.
 2. **Audience Research:**
    When the audience is public or external and research tools are available, search where that audience communicates, such as forums, issue trackers, reviews, and competitor docs. Otherwise extract audience signals from context and repository files. Capture a concrete picture of the representative listener, including their role, current beliefs and skepticisms, familiar concepts, and natural vocabulary.
-3. **Curse of Knowledge Diagnosis:**
+3. **Newcomer Perspective Check:**
    Separate what you know internally from how a newcomer experiences the message. Ask "Why does this matter to a human?" up to three times in a row to reach real stakes behind insider descriptions. Record any jargon or unstated assumptions as clarity or focus hurdles.
 4. **Spotting Grounded Material:**
    Scan context, repository files, and search results to capture real facts, details, comparisons, and stories following the categories in the brief template. Never invent statistics, quotes, or anecdotes. Log any missing private facts or stories needed from the user as gap items in the brief.
@@ -25,10 +25,10 @@ Follow these phases and steps in order to systematically deliver verified progre
 **Goal:** Write the opening lead first and iteratively strengthen the living draft one hurdle at a time without burying the core.
 
 1. **Write the Opening Lead:**
-   In the first turn of this phase, draft the opening lead directly in the brief. Place the single core takeaway first, using a compact rule of thumb or familiar comparison when it clarifies meaning. For multi-point analytical proposals or technical explanations, group supporting pillars directly under the lead.
+   In the first turn of this phase, draft the opening lead directly in the brief. Put the single core takeaway first unless brief context is needed to frame it, using a compact rule of thumb or familiar comparison when it clarifies meaning. For multi-point analytical proposals or technical explanations, group supporting reasons directly under the lead.
 2. **Iterative Hurdle Passes:**
    On each turn, select the single highest-priority unchecked hurdle that does not require user input and edit the draft directly in place to address it:
-   - **Focus:** Compress competing ideas into one core point, move the takeaway to sentence one, or distill a memorable rule of thumb.
+   - **Focus:** Compress competing ideas into one core point, move the takeaway near the top, or distill a memorable rule of thumb.
    - **Attention:** Challenge the audience's default assumption along the core dimension, or open a specific curiosity gap before closing it. Where listeners know too little to care, supply brief vivid context first. Where listeners assume they already know the answer, ask them to commit to a prediction first.
    - **Clarity:** Replace abstractions with sensory human actions, a specific named person or case, or a comparison anchored to concepts the audience knows. Deliberate comparisons and metaphors are permitted here in user-facing prose to bridge understanding.
    - **Belief:** Add core-supporting details, rescale numbers to everyday experiences, supply one demanding high-bar example, lean on relatable firsthand voices over distant authorities, or embed a quick self-check the reader can verify.
