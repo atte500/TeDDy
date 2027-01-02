@@ -76,7 +76,7 @@ These checks validate the *content* of an action against the current state of th
 
 ##### `EXECUTE`
 -   **[✓] Must contain a core command:** The command code block must not be empty.
--   **[✓] Multi-line Failure Reporting:** If a multi-line block fails, the system must identify the specific command that failed using shell-side reporting (traps/wrappers). The failure must be documented in the `ActionLog` under `failed_command`.
+-   **[✓] Multi-line Failure Reporting:** If a multi-line block fails, the system must identify the specific command that failed using shell-side reporting. The failure must be documented in that action's execution report entry as the failed command.
 -   **[✓] Allow Failure is optional:** Defaults to `false` if omitted. If present, the value MUST be `true` or `false`.
 -   **[✓] Background is optional:** Defaults to `false` if omitted. If present, the value MUST be `true` or `false`.
 -   **[✓] Timeout is optional:** If present, the value MUST be an integer representing seconds.

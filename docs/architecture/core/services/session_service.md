@@ -43,7 +43,7 @@ None — the service implements an outbound port and is consumed through `ISessi
 ## Data Contracts
 - **`SessionOptions`** (`teddy_executor.core.domain.models.session`): The session creation DTO; `name` is the final single-segment folder fragment, kept verbatim, and `mode` carries an explicit `--mode` selection.
 - **`InvalidSessionNameError`** (`teddy_executor.core.domain.models.exceptions`): Raised by `validate_session_segment` when `options.name` cannot serve as one portable path segment, and propagated unchanged; carries the rejected `fragment` and the `reason`.
-- **`SessionState`** (str Enum): `EMPTY`, `PENDING_PLAN`, `COMPLETE_TURN`.
+- **`SessionState`** (`Enum` with string values): `EMPTY`, `PENDING_PLAN`, `COMPLETE_TURN`.
 - **`ExecutionReport`** (`teddy_executor.core.domain.models`): Carried into `transition_to_next_turn`.
 - **`TURN_USAGE_META_KEYS`** (`teddy_executor.core.ports.outbound.session_manager`): The four usage counters seeded to `0` on turn 1 and accumulated on each transition.
 

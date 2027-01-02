@@ -40,7 +40,7 @@ None — concrete service with no inbound port. [`SessionOrchestrator`](./sessio
 - **`SessionPorts`**: The bundle listed under Dependencies; `plan_parser`, `time_service`, `report_assembler`, and `system_environment` are optional, and the dataclass ships no concrete defaults.
 
 ## Data Contracts
-- **`SessionState`** (str Enum, [`session_manager`](../ports/outbound/session_manager.md)): The resume state machine's input; this service branches on `READY`, `PENDING_PLAN`, and `COMPLETE_TURN`.
+- **`SessionState`** (`Enum` with string values, [`session_manager`](../ports/outbound/session_manager.md)): The resume state machine's input; this service branches on `EMPTY`, `PENDING_PLAN`, and `COMPLETE_TURN`.
 - **`EXECUTION_STARTED_MARKER`** (str constant, [`session_manager`](../ports/outbound/session_manager.md)): The turn-scoped in-flight filename that tells a mid-execution kill from a never-dispatched turn.
 - **`InvalidPlanError`** (from `core/ports/inbound/plan_parser.py`, inheriting `TeddyError`): A structurally invalid pending plan, propagated to the CLI boundary.
 - **`EmptyModelResponseError`** (from `core/domain/models/exceptions.py`, inheriting `TeddyError`): An empty or whitespace-only completion caught in the turn handler and routed through `trigger_replan` as a validation failure titled `Empty Model Response`.
