@@ -299,6 +299,7 @@ async def launch_editor(
 
     temp_file = persistent_path or app._system_env.create_temp_file(suffix=suffix)
     is_temp = persistent_path is None
+    deferred_cleanup = False
 
     try:
         if is_temp or (
@@ -341,8 +342,17 @@ async def launch_editor(
                     _restore_terminal_cooked_mode()
                 _flush_stdin()
         else:
-            # GUI editor (any platform): background Popen + ConfirmScreen
+            # GUI editor (any platform): background Popen + ConfirmScreen.
+            # The editor reads the file asynchronously after spawn, so a fresh
+            # temp file must outlive this call: hand it to the app's deferred
+            # cleanup instead of deleting it in ``finally`` before the editor
+            # opens it (which would show an empty buffer).
             spawn_editor(editor_cmd, temp_file)
+            if is_temp:
+                preview_files = getattr(app, "_log_preview_files", None)
+                if isinstance(preview_files, list):
+                    preview_files.append(temp_file)
+                    deferred_cleanup = True
             return await _confirm_and_harvest(
                 app, temp_file, initial_content, is_temp, skip_confirm=skip_confirm
             )
@@ -359,7 +369,7 @@ async def launch_editor(
         logger.debug("Failed to launch editor flow: %s", e)
         return None
     finally:
-        if is_temp:
+        if is_temp and not deferred_cleanup:
             app._system_env.delete_file(temp_file)
 
 

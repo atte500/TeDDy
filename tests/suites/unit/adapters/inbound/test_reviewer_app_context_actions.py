@@ -275,14 +275,16 @@ async def test_pruned_context_file_notifies_with_its_path(env, tmp_path, monkeyp
 
 
 def _capture_editor_handovers(env, tmp_path):
-    """Route editor handovers through real temp files and record their content.
+    """Route editor handovers through real temp files and record what happens.
 
-    Runs the real launch_editor branch instead of the mock-editor hook, so the
-    content written for the editor can be read back just before launch_editor
-    cleans the temp file up.
+    Runs the real launch_editor branch instead of the mock-editor hook. The GUI
+    branch defers a fresh temp file's cleanup to the app's submit/cancel exit, so
+    the file outlives the asynchronous editor spawn: ``deleted`` stays empty
+    until the app closes, letting a caller read the persisted content instead of
+    a file that was already removed before the editor read it.
     """
     created: list[str] = []
-    contents: list[str] = []
+    deleted: list[str] = []
     system_env = env.get_service(ISystemEnvironment)
 
     def _create_temp(suffix: str = "", **_port_options: Any) -> str:
@@ -291,15 +293,15 @@ def _capture_editor_handovers(env, tmp_path):
         created.append(str(path))
         return str(path)
 
-    def _capture_and_delete(path: str) -> None:
+    def _record_delete(path: str) -> None:
+        deleted.append(str(path))
         candidate = pathlib.Path(path)
         if candidate.exists():
-            contents.append(candidate.read_text(encoding="utf-8"))
             candidate.unlink()
 
     system_env.create_temp_file.side_effect = _create_temp
-    system_env.delete_file.side_effect = _capture_and_delete
-    return created, contents
+    system_env.delete_file.side_effect = _record_delete
+    return created, deleted
 
 
 def _editor_tooling():
@@ -325,7 +327,7 @@ async def test_context_url_row_opens_the_cached_body_without_fetching(
     session_root = tmp_path / "session"
     scraper = FakeWebScraper()
     cache = FakeWebContentCache(entries={url: CachedWebContent.of_body(cached_body)})
-    created, contents = _capture_editor_handovers(env, tmp_path)
+    created, deleted = _capture_editor_handovers(env, tmp_path)
     driver = _driver(
         env,
         _panel(session_root.as_posix(), [_item(url)]),
@@ -336,8 +338,10 @@ async def test_context_url_row_opens_the_cached_body_without_fetching(
     async with driver.interaction() as pilot:
         await _press_e_on(driver, pilot, lambda data: isinstance(data, ContextItem))
 
-    assert contents == [cached_body]
-    assert created != []
+    assert len(created) == 1
+    assert pathlib.Path(created[0]).read_text(encoding="utf-8") == cached_body
+    assert created[0] in driver.app._log_preview_files
+    assert deleted == []
     assert scraper.calls == []
 
 
@@ -352,7 +356,7 @@ async def test_context_url_row_fetches_and_caches_an_uncached_url(
     session_root = tmp_path / "session"
     scraper = FakeWebScraper(contents={url: fresh_body})
     cache = FakeWebContentCache()
-    _, contents = _capture_editor_handovers(env, tmp_path)
+    created, deleted = _capture_editor_handovers(env, tmp_path)
     driver = _driver(
         env,
         _panel(session_root.as_posix(), [_item(url)]),
@@ -363,7 +367,10 @@ async def test_context_url_row_fetches_and_caches_an_uncached_url(
     async with driver.interaction() as pilot:
         await _press_e_on(driver, pilot, lambda data: isinstance(data, ContextItem))
 
-    assert contents == [fresh_body]
+    assert len(created) == 1
+    assert pathlib.Path(created[0]).read_text(encoding="utf-8") == fresh_body
+    assert created[0] in driver.app._log_preview_files
+    assert deleted == []
     assert scraper.calls == [(url, {})]
     assert cache.load_entries(session_root.as_posix())[url].body == fresh_body
 
@@ -378,7 +385,7 @@ async def test_context_url_row_notifies_the_recorded_fetch_failure(
     session_root = tmp_path / "session"
     scraper = FakeWebScraper(failures={url: RuntimeError("connection refused")})
     cache = FakeWebContentCache()
-    created, contents = _capture_editor_handovers(env, tmp_path)
+    created, deleted = _capture_editor_handovers(env, tmp_path)
     driver = _driver(
         env,
         _panel(session_root.as_posix(), [_item(url)]),
@@ -392,7 +399,7 @@ async def test_context_url_row_notifies_the_recorded_fetch_failure(
 
     assert notifications == [f"Failed to fetch context URL: {url} (connection refused)"]
     assert created == []
-    assert contents == []
+    assert deleted == []
 
 
 @pytest.mark.anyio
