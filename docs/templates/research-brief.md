@@ -24,7 +24,7 @@ Boundaries, fixed framing premises, and explicit exclusions for this investigati
 
 ## Hypotheses
 Competing answers tracked from evaluation through verification or falsification:
-- `[Supported | Active | Weakened | Falsified]` Statement of hypothesis and the observable condition that would falsify it.
+- `[Supported | Active | Weakened | Falsified]` — Statement of hypothesis and the observable condition that would falsify it.
 
 ## Leads
 Prioritized investigation queue using one tag per entry, removed as moved to `Evidence` or `Dead Ends`:
